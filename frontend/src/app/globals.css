@@ -1,6 +1,15 @@
 :root {
-  --background: #ffffff;
+  --background: #f8f9fa;
   --foreground: #171717;
+  --primary: #0d6efd;
+  --primary-hover: #0b5ed7;
+  --card-bg: #ffffff;
+  --border-color: #e5e7eb;
+  --text-muted: #6b7280;
+  --success: #10b981;
+  --success-bg: #d1fae5;
+  --danger: #ef4444;
+  --danger-bg: #fee2e2;
 }
 
 @media (prefers-color-scheme: dark) {
