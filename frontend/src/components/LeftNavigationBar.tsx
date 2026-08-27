@@ -58,7 +58,7 @@ export default function LeftNavigationBar() {
       ],
     },
     {
-      name: "Jobs",
+      name: "Project Jobs",
       path: `/user/dashboard/project/${projectId}/list`,
       icon: ListTodo,
       subMenus: [
