@@ -3,11 +3,26 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { toast } from 'react-toastify';
 import { Eye, EyeOff } from 'lucide-react';
 import styles from './sign-in.module.css';
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const router = useRouter();
+
+  const handleSignIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email || !password) {
+      toast.warn('Please fill in both email and password.');
+      return;
+    }
+    toast.success('Login successful!');
+    router.push('/user/dashboard');
+  };
 
   return (
     <div className={styles.container}>
@@ -39,10 +54,16 @@ export default function LoginPage() {
           <h1 className={styles.title}>Welcome to ProjectFlow</h1>
           <p className={styles.subtitle}>Sign in your account</p>
 
-          <form className={styles.form}>
+          <form className={styles.form} onSubmit={handleSignIn}>
             <div className={styles.inputGroup}>
               <label htmlFor="email">Email</label>
-              <input type="email" id="email" placeholder="Enter your email" />
+              <input 
+                type="email" 
+                id="email" 
+                placeholder="Enter your email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)} 
+              />
             </div>
 
             <div className={styles.inputGroup}>
@@ -52,6 +73,8 @@ export default function LoginPage() {
                   type={showPassword ? "text" : "password"}
                   id="password"
                   placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                 />
                 <button
                   type="button"
@@ -78,7 +101,7 @@ export default function LoginPage() {
               </Link>
             </div>
 
-            <button type="button" className={styles.signInButton}>
+            <button type="submit" className={styles.signInButton}>
               Sign In
             </button>
           </form>
