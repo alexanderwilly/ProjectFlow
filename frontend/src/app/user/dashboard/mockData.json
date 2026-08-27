@@ -1,0 +1,30 @@
+[
+  {
+    "id": "1",
+    "title": "Arcane Sweeper",
+    "startDate": "10 Agt 2026",
+    "endDate": "5 Sep 2026",
+    "projectLeader": "Humairah Maidina"
+  },
+  {
+    "id": "2",
+    "title": "Sistem Manajemen Logbook",
+    "startDate": "1 Feb 2026",
+    "endDate": "30 Jun 2026",
+    "projectLeader": "Rasyid Ridho"
+  },
+  {
+    "id": "3",
+    "title": "Sistem Monitoring",
+    "startDate": "15 Agt 2026",
+    "endDate": "28 Agt 2026",
+    "projectLeader": "Budi Santoso"
+  },
+  {
+    "id": "4",
+    "title": "Sistem Dokumentasi",
+    "startDate": "21 Agt 2026",
+    "endDate": "24 Agt 2026",
+    "projectLeader": "Siti Aminah"
+  }
+]
