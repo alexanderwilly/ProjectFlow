@@ -1,0 +1,289 @@
+"use client";
+
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { useParams, usePathname } from 'next/navigation';
+import {
+  User,
+  Mail,
+  Menu,
+  X,
+  ChevronLeft,
+  ChevronDown,
+  ChevronUp,
+  LayoutDashboard,
+  CheckSquare,
+  ListTodo,
+  ScrollText,
+  CalendarRange,
+  Users,
+  Settings,
+  Shield,
+} from 'lucide-react';
+import projects from '@/db/projects.json';
+import styles from './TopNavigationBar.module.css';
+
+interface SubMenuItem {
+  name: string;
+  path: string;
+}
+
+interface MenuItem {
+  name: string;
+  path?: string;
+  icon: React.ComponentType<{ className?: string; size?: number }>;
+  exact?: boolean;
+  subMenus?: SubMenuItem[];
+}
+
+export default function TopNavigationBar() {
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const pathname = usePathname();
+  const params = useParams();
+  const projectId = (params?.project_id as string) || '';
+
+  // Get Project details
+  const currentProject = projects.find((p) => p.id === projectId);
+  const projectName = currentProject ? currentProject.name : `Project ${projectId}`;
+
+  const menuItems: MenuItem[] = [
+    {
+      name: 'Dashboard',
+      path: `/user/dashboard/project/${projectId}`,
+      icon: LayoutDashboard,
+      exact: true,
+    },
+    {
+      name: "My Workspace",
+      path: `/user/dashboard/project/${projectId}/workspace`,
+      icon: CheckSquare,
+      subMenus: [
+        {
+          name: "My Tasks",
+          path: `/user/dashboard/project/${projectId}/workspace/tasks`,
+        },
+        {
+          name: "My Claims",
+          path: `/user/dashboard/project/${projectId}/workspace/claims`,
+        },
+      ],
+    },
+    {
+      name: 'Project Jobs',
+      path: `/user/dashboard/project/${projectId}/list`,
+      icon: ListTodo,
+      subMenus: [
+        {
+          name: 'Job List',
+          path: `/user/dashboard/project/${projectId}/list/jobs`,
+        },
+        {
+          name: 'Task List',
+          path: `/user/dashboard/project/${projectId}/list/tasks`,
+        },
+        {
+          name: 'Claim List',
+          path: `/user/dashboard/project/${projectId}/list/claims`,
+        },
+      ],
+    },
+    {
+      name: 'Logs',
+      icon: ScrollText,
+      subMenus: [
+        {
+          name: 'Daily Work Log',
+          path: `/user/dashboard/project/${projectId}/logs/daily-work`,
+        },
+        {
+          name: 'Validator Log',
+          path: `/user/dashboard/project/${projectId}/logs/validator`,
+        },
+        {
+          name: 'Assignment Log',
+          path: `/user/dashboard/project/${projectId}/logs/assignment`,
+        },
+      ],
+    },
+    {
+      name: 'Gantt Chart',
+      path: `/user/dashboard/project/${projectId}/gantt`,
+      icon: CalendarRange,
+    },
+    {
+      name: 'Team & Workload',
+      path: `/user/dashboard/project/${projectId}/team`,
+      icon: Users,
+    },
+    {
+      name: 'Project Settings',
+      path: `/user/dashboard/project/${projectId}/settings`,
+      icon: Settings,
+    },
+    {
+      name: 'Admin Panel',
+      path: `/user/dashboard/project/${projectId}/admin-panel`,
+      icon: Shield,
+    },
+  ];
+
+  const [openMenus, setOpenMenus] = useState<{ [key: string]: boolean }>(() => {
+    const initialState: { [key: string]: boolean } = {};
+    menuItems.forEach((item) => {
+      if (item.subMenus?.some((sub) => pathname.startsWith(sub.path))) {
+        initialState[item.name] = true;
+      }
+    });
+    return initialState;
+  });
+
+  // Close mobile menu on route change & keep active submenus open
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+    menuItems.forEach((item) => {
+      if (item.subMenus?.some((sub) => pathname.startsWith(sub.path))) {
+        setOpenMenus((prev) => ({ ...prev, [item.name]: true }));
+      }
+    });
+  }, [pathname]);
+
+  const toggleSubMenu = (menuName: string) => {
+    setOpenMenus((prev) => ({
+      ...prev,
+      [menuName]: !prev[menuName],
+    }));
+  };
+
+  return (
+    <header className={styles.headerWrapper}>
+      <div className={styles.topbar}>
+        <div className={styles.logoContainer}>
+          {/* Back button (mobile & tablet view only) */}
+          {projectId && (
+            <Link
+              href="/user/dashboard"
+              className={styles.backButton}
+              aria-label="Back to main dashboard"
+              title="Back to Projects"
+            >
+              <ChevronLeft size={20} />
+            </Link>
+          )}
+
+          {/* Logo */}
+          <Link href="/user/dashboard" className={styles.logo}>
+            <span className={styles.projectText}>Project</span>
+            <span className={styles.flowText}>Flow</span>
+          </Link>
+
+          {/* Show Project Name */}
+          {projectId && (
+            <div className={styles.breadcrumbWrapper}>
+              <span className={styles.separator}>/</span>
+              <span className={styles.projectName}>{projectName}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Inbox Mail & Profile */}
+        <div className={styles.actionsContainer}>
+          <button className={styles.iconButton} aria-label="Mail">
+            <Mail size={20} />
+          </button>
+          <button className={styles.iconButton} aria-label="Profile">
+            <User size={20} />
+          </button>
+
+          {/* Three dashed line icon for navigation menu (mobile & tablet view only) */}
+          {projectId && (
+            <button
+              className={styles.menuButton}
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
+            >
+              {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Show navigation menu on mobile & tablet */}
+      {projectId && isMobileMenuOpen && (
+        <nav className={styles.mobileNav} aria-label="Mobile project navigation">
+          <ul className={styles.mobileNavList}>
+            {menuItems.map((item) => {
+              const Icon = item.icon;
+              const hasSubMenus = item.subMenus && item.subMenus.length > 0;
+              const isOpen = openMenus[item.name];
+
+              const isSubMenuActive = hasSubMenus
+                ? item.subMenus?.some((sub) => pathname === sub.path || pathname.startsWith(`${sub.path}/`))
+                : false;
+              const isActive = item.exact
+                ? pathname === item.path
+                : item.path
+                  ? pathname === item.path || pathname.startsWith(`${item.path}/`)
+                  : isSubMenuActive;
+
+              if (hasSubMenus) {
+                return (
+                  <li key={item.name} className={styles.mobileNavItem}>
+                    {/* Menu button with submenu */}
+                    <button
+                      type="button"
+                      className={`${styles.mobileNavLink} ${styles.mobileParentBtn} ${isSubMenuActive ? styles.mobileNavActive : ''}`}
+                      onClick={() => toggleSubMenu(item.name)}
+                    >
+                      <div className={styles.mobileParentTitle}>
+                        <Icon className={styles.mobileNavIcon} />
+                        <span className={styles.mobileNavText}>{item.name}</span>
+                      </div>
+                      {isOpen ? (
+                        <ChevronUp className={styles.mobileChevronIcon} size={16} />
+                      ) : (
+                        <ChevronDown className={styles.mobileChevronIcon} size={16} />
+                      )}
+                    </button>
+
+                    {/* Submenu */}
+                    {isOpen && (
+                      <ul className={styles.mobileSubmenuList}>
+                        {item.subMenus?.map((subItem) => {
+                          const isChildActive = pathname === subItem.path || pathname.startsWith(`${subItem.path}/`);
+                          return (
+                            <li key={subItem.name} className={styles.mobileSubmenuItem}>
+                              <Link
+                                href={subItem.path}
+                                className={`${styles.mobileSubmenuLink} ${isChildActive ? styles.mobileSubmenuLinkActive : ''}`}
+                                onClick={() => setIsMobileMenuOpen(false)}
+                              >
+                                <span className={styles.mobileSubmenuText}>{subItem.name}</span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </li>
+                );
+              }
+
+              return (
+                <li key={item.name} className={styles.mobileNavItem}>
+                  <Link
+                    href={item.path || '#'}
+                    className={`${styles.mobileNavLink} ${isActive ? styles.mobileNavActive : ''}`}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                  >
+                    <Icon className={styles.mobileNavIcon} />
+                    <span className={styles.mobileNavText}>{item.name}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
+    </header>
+  );
+}

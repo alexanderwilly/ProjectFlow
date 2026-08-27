@@ -1,0 +1,18 @@
+.projectLayout {
+  display: flex;
+  flex: 1;
+  min-height: calc(100vh - 61px);
+  width: 100%;
+}
+
+.projectContent {
+  flex: 1;
+  padding: 2rem;
+  overflow-y: auto;
+}
+
+@media (max-width: 768px) {
+  .projectContent {
+    padding: 1.25rem 1rem;
+  }
+}

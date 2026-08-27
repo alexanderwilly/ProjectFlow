@@ -1,0 +1,160 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 61px);
+  width: 240px;
+  background-color: #ffffff;
+  border-right: 1px solid #e5e7eb;
+  position: sticky;
+  top: 61px;
+  z-index: 40;
+  flex-shrink: 0;
+}
+
+.sidebarContent {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 1.25rem 0.75rem;
+  overflow-y: auto;
+}
+
+.nav {
+  flex: 1;
+}
+
+.navList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+}
+
+.navItem {
+  margin: 0;
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.65rem 0.875rem;
+  border-radius: 0.5rem;
+  color: #4b5563;
+  font-weight: 500;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  text-decoration: none;
+  border: none;
+  background: none;
+  width: 100%;
+  cursor: pointer;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.parentBtn {
+  justify-content: space-between;
+}
+
+.parentTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.chevronIcon {
+  color: inherit;
+  transition: transform 0.2s ease;
+}
+
+.navLink:hover {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
+.navLink.active {
+  background-color: var(--primary, #0d6efd);
+  color: #ffffff;
+}
+
+.navLink.active .navIcon,
+.navLink.active .chevronIcon {
+  color: #ffffff;
+}
+
+.navIcon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.navText {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Submenu Hierarchy Styles */
+.submenuList {
+  list-style: none;
+  margin: 0.375rem 0 0.5rem 1.35rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  animation: slideDown 0.15s ease-out;
+}
+
+.submenuItem {
+  margin: 0;
+}
+
+.submenuLink {
+  display: flex;
+  align-items: center;
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.375rem;
+  color: #6b7280;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.submenuLink:hover {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
+.submenuLinkActive {
+  color: var(--primary, #0d6efd);
+  font-weight: 600;
+  background-color: #eff6ff;
+}
+
+.submenuText {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 1024px) {
+  .sidebar {
+    display: none;
+  }
+}
