@@ -1,18 +1,16 @@
 .projectLayout {
   display: flex;
   flex: 1;
-  min-height: calc(100vh - 61px);
+  height: 100%;
+  max-height: 100%;
   width: 100%;
+  overflow: hidden;
 }
 
 .projectContent {
   flex: 1;
-  padding: 2rem;
+  height: 100%;
   overflow-y: auto;
-}
-
-@media (max-width: 768px) {
-  .projectContent {
-    padding: 1.25rem 1rem;
-  }
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
 }

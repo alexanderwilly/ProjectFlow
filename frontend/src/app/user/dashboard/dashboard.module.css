@@ -216,11 +216,14 @@
   border-radius: 0.75rem;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
   border: 1px solid #f3f4f6;
-  overflow: hidden;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
 }
 
 .listHeader {
   display: flex;
+  align-items: center;
   padding: 1rem 1.5rem;
   background-color: #f9fafb;
   border-bottom: 1px solid #e5e7eb;
@@ -228,6 +231,8 @@
   font-weight: 600;
   color: #6b7280;
   letter-spacing: 0.05em;
+  width: max-content;
+  min-width: 100%;
 }
 
 .listItem {
@@ -237,6 +242,8 @@
   border-bottom: 1px solid #f3f4f6;
   transition: background-color 0.2s;
   cursor: pointer;
+  width: max-content;
+  min-width: 100%;
 }
 
 .listItem:last-child {
@@ -248,10 +255,13 @@
 }
 
 .colTitle {
-  flex: 2;
+  flex: 2 0 220px;
+  width: 220px;
+  min-width: 220px;
   display: flex;
   align-items: center;
   gap: 0.25rem;
+  padding-right: 1.5rem;
 }
 
 .itemTitle {
@@ -260,7 +270,11 @@
 }
 
 .colLeader {
-  flex: 1.5;
+  flex: 1.5 0 200px;
+  width: 200px;
+  min-width: 200px;
+  padding-right: 1.5rem;
+  white-space: nowrap;
 }
 
 .listLeaderInfo {
@@ -280,6 +294,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .sortableHeader {
@@ -288,6 +303,7 @@
   align-items: center;
   gap: 0.25rem;
   user-select: none;
+  white-space: nowrap;
 }
 
 .sortableHeader:hover {
@@ -295,7 +311,11 @@
 }
 
 .colDate {
-  flex: 1;
+  flex: 1 0 130px;
+  width: 130px;
+  min-width: 130px;
   color: #6b7280;
   font-size: 0.875rem;
+  padding-right: 1rem;
+  white-space: nowrap;
 }
