@@ -43,17 +43,17 @@ export default function LeftNavigationBar() {
       exact: true,
     },
     {
-      name: "My Tasks",
-      path: `/user/dashboard/project/${projectId}/tasks`,
+      name: "My Workspace",
+      path: `/user/dashboard/project/${projectId}/workspace`,
       icon: CheckSquare,
       subMenus: [
         {
-          name: "My Activities",
-          path: `/user/dashboard/project/${projectId}/tasks/activities`,
+          name: "My Tasks",
+          path: `/user/dashboard/project/${projectId}/workspace/tasks`,
         },
         {
           name: "My Claims",
-          path: `/user/dashboard/project/${projectId}/tasks/claims`,
+          path: `/user/dashboard/project/${projectId}/workspace/claims`,
         },
       ],
     },
@@ -67,8 +67,8 @@ export default function LeftNavigationBar() {
           path: `/user/dashboard/project/${projectId}/list/jobs`,
         },
         {
-          name: "Activity List",
-          path: `/user/dashboard/project/${projectId}/list/activities`,
+          name: "Task List",
+          path: `/user/dashboard/project/${projectId}/list/tasks`,
         },
         {
           name: "Claim List",

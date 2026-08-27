@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-export default async function TasksRedirectPage({
+export default async function WorkspaceRedirectPage({
   params,
 }: {
   params: Promise<{ project_id: string }>;
