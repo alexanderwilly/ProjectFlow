@@ -3,8 +3,20 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, LayoutGrid, List as ListIcon, Plus, Calendar, User } from 'lucide-react';
-import mockData from './mockData.json';
+import projectsData from '@/db/projects.json';
+import usersData from '@/db/users.json';
 import styles from './dashboard.module.css';
+
+const projects = projectsData.map((project) => {
+  const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
+  return {
+    ...project,
+    title: project.name,
+    startDate: project.start_date,
+    endDate: project.end_date,
+    projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
+  };
+});
 
 type ViewMode = 'grid' | 'list';
 type SortField = 'title' | 'projectLeader' | 'startDate' | 'endDate' | null;
@@ -46,7 +58,7 @@ export default function DashboardPage() {
   };
 
   // Filter project
-  const filteredProjects = mockData.filter(project =>
+  const filteredProjects = projects.filter(project =>
     project.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
 

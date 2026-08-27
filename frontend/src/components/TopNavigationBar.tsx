@@ -15,7 +15,7 @@ import {
   ScrollText,
   Shield,
 } from 'lucide-react';
-import mockData from '../app/user/dashboard/mockData.json';
+import projects from '@/db/projects.json';
 import styles from './TopNavigationBar.module.css';
 
 export default function TopNavigationBar() {
@@ -25,8 +25,8 @@ export default function TopNavigationBar() {
   const projectId = (params?.project_id as string) || '';
 
   // Get Project details
-  const currentProject = mockData.find((p) => p.id === projectId);
-  const projectName = currentProject ? currentProject.title : `Project ${projectId}`;
+  const currentProject = projects.find((p) => p.id === projectId);
+  const projectName = currentProject ? currentProject.name : `Project ${projectId}`;
 
   // Show Menu
   const menuItems = [
