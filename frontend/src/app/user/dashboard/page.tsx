@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Search, LayoutGrid, List as ListIcon, Plus, Calendar, User } from 'lucide-react';
 import mockData from './mockData.json';
 import styles from './dashboard.module.css';
@@ -23,11 +24,18 @@ const parseIndonesianDate = (dateStr: string) => {
 };
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState<SortField>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
 
+  // Redirect to project dashboard
+  const handleProjectClick = (projectId: string) => {
+    router.push(`/user/dashboard/project/${projectId}`);
+  };
+
+  // Handle sorting logic
   const handleSort = (field: SortField) => {
     if (sortField === field) {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
@@ -37,10 +45,12 @@ export default function DashboardPage() {
     }
   };
 
+  // Filter project
   const filteredProjects = mockData.filter(project =>
     project.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  // Sort Project
   const sortedProjects = [...filteredProjects].sort((a, b) => {
     if (!sortField) return 0;
 
@@ -108,7 +118,11 @@ export default function DashboardPage() {
         <div className={styles.gridView}>
           {/* Project card (Grid) */}
           {sortedProjects.map(project => (
-            <button key={project.id} className={styles.gridCard}>
+            <button
+              key={project.id}
+              className={styles.gridCard}
+              onClick={() => handleProjectClick(project.id)}
+            >
               <h2 className={styles.cardTitle}>{project.title}</h2>
               <div className={styles.cardMeta}>
                 <Calendar size={16} className={styles.metaIcon} />
@@ -146,7 +160,11 @@ export default function DashboardPage() {
           </div>
           {/* Project card (List view) */}
           {sortedProjects.map(project => (
-            <div key={project.id} className={styles.listItem}>
+            <div
+              key={project.id}
+              className={styles.listItem}
+              onClick={() => handleProjectClick(project.id)}
+            >
               <div className={styles.colTitle}>
                 <span className={styles.itemTitle}>{project.title}</span>
               </div>

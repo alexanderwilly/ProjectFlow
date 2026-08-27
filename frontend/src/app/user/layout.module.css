@@ -5,12 +5,9 @@
   background-color: #f9fafb;
 }
 
-
-
 .mainContent {
   flex: 1;
-  padding: 2rem;
-  max-width: 1200px;
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  margin: 0 auto;
 }
