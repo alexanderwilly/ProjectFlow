@@ -161,3 +161,112 @@ export function getEnrichedJobsByProject(projectId: string, referenceDate: Date 
     };
   });
 }
+
+export interface EnrichedTask extends Task {
+  assignee: User;
+}
+
+export interface EnrichedDeliverable extends Deliverable {
+  tasks: EnrichedTask[];
+  totalWeight: number;
+  totalProgress: number;
+}
+
+export interface JobDetail extends EnrichedJob {
+  projectName: string;
+  deliverables: EnrichedDeliverable[];
+}
+
+/**
+ * Retrieves full details for a single job with child deliverables and tasks
+ */
+export function getEnrichedJobDetail(
+  projectId: string,
+  jobId: string,
+  referenceDate: Date = new Date()
+): JobDetail | null {
+  const project = projectsData.find((p) => p.id === projectId);
+  const job = (jobsData as Job[]).find((j) => j.id === jobId && j.project_id === projectId);
+  if (!job) return null;
+
+  const pic = (usersData as User[]).find((u) => u.id === job.pic_uid) || {
+    id: job.pic_uid,
+    full_name: "Unassigned",
+    email: "",
+    skill_level: 0,
+  };
+
+  // Find deliverables for this job
+  const deliverables = (deliverablesData as Deliverable[]).filter((d) => d.job_id === job.id);
+
+  // For each deliverable, enrich tasks
+  const allTasks: Task[] = [];
+  const enrichedDeliverables: EnrichedDeliverable[] = deliverables.map((d) => {
+    const rawTasks = (tasksData as Task[])
+      .filter((t) => t.deliverable_id === d.id)
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+
+    const tasks: EnrichedTask[] = rawTasks.map((t) => {
+      const assignee = (usersData as User[]).find((u) => u.id === t.assignee_uid) || {
+        id: t.assignee_uid,
+        full_name: "Unassigned",
+        email: "",
+        skill_level: 0,
+      };
+      return {
+        ...t,
+        assignee,
+      };
+    });
+
+    allTasks.push(...tasks);
+
+    const totalWeight = tasks.reduce((sum, t) => sum + (t.weight || 0), 0);
+    const totalProgress = calculateValidatedProgress(tasks);
+
+    return {
+      ...d,
+      tasks,
+      totalWeight,
+      totalProgress,
+    };
+  });
+
+  // Calculate start/end date
+  let startDate = "";
+  let endDate = "";
+  if (allTasks.length > 0) {
+    const startDates = allTasks.map((t) => new Date(t.start_date).getTime()).filter((t) => !isNaN(t));
+    const endDates = allTasks.map((t) => new Date(t.end_date).getTime()).filter((t) => !isNaN(t));
+    if (startDates.length > 0) {
+      startDate = new Date(Math.min(...startDates)).toISOString().split("T")[0];
+    }
+    if (endDates.length > 0) {
+      endDate = new Date(Math.max(...endDates)).toISOString().split("T")[0];
+    }
+  }
+  if (!startDate) startDate = job.created_at ? job.created_at.split("T")[0] : "2026-08-10";
+  if (!endDate) endDate = "2026-09-05";
+
+  const claimedProgress = calculateClaimedProgress(startDate, endDate, referenceDate);
+  const validatedProgress = calculateValidatedProgress(allTasks);
+  const remainingHours = Math.max(
+    0,
+    Math.round(job.estimated_hours * (1 - validatedProgress / 100) * 10) / 10
+  );
+  const picMeetsMinLevel = pic.skill_level >= job.minimal_job_level;
+
+  return {
+    ...job,
+    projectName: project ? project.name : `Project ${projectId}`,
+    pic,
+    deliverables: enrichedDeliverables,
+    tasks: allTasks,
+    startDate,
+    endDate,
+    claimedProgress,
+    validatedProgress,
+    remainingHours,
+    picMeetsMinLevel,
+  };
+}
