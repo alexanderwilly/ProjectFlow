@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Search, LayoutGrid, List as ListIcon, Plus, Calendar, User } from 'lucide-react';
 import projectsData from '@/db/projects.json';
 import usersData from '@/db/users.json';
+import currentUser from '@/db/current_user.json';
+import projectEnrollmentsData from '@/db/project_enrollments.json';
 import NewProjectModal, { NewProjectFormData } from '@/components/NewProjectModal';
 import styles from './dashboard.module.css';
 
@@ -18,16 +20,24 @@ interface DashboardProject {
   project_leader_uid?: string;
 }
 
-const initialProjects: DashboardProject[] = projectsData.map((project) => {
-  const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
-  return {
-    ...project,
-    title: project.name,
-    startDate: project.start_date,
-    endDate: project.end_date,
-    projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
-  };
-});
+const userEnrolledProjectIds = new Set(
+  projectEnrollmentsData
+    .filter((e) => e.user_id === currentUser.id)
+    .map((e) => e.project_id)
+);
+
+const initialProjects: DashboardProject[] = projectsData
+  .filter((project) => userEnrolledProjectIds.has(project.id) || project.project_leader_uid === currentUser.id)
+  .map((project) => {
+    const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
+    return {
+      ...project,
+      title: project.name,
+      startDate: project.start_date,
+      endDate: project.end_date,
+      projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
+    };
+  });
 
 type ViewMode = 'grid' | 'list';
 type SortField = 'title' | 'projectLeader' | 'startDate' | 'endDate' | null;
@@ -89,8 +99,8 @@ export default function DashboardPage() {
       title: formData.name,
       startDate: formatToIndonesianDate(formData.start_date),
       endDate: formatToIndonesianDate(formData.end_date),
-      projectLeader: "Humairah Maidina",
-      project_leader_uid: "u1",
+      projectLeader: currentUser.full_name,
+      project_leader_uid: currentUser.id,
     };
 
     setCustomProjects((prev) => [...prev, newProj]);
