@@ -95,6 +95,11 @@ export default function JobDetailPage() {
     });
   }, [jobDetail, customDeliverables, customTasks]);
 
+  // Total tasks across all deliverables in this job
+  const totalTasksInJob = useMemo(() => {
+    return allDeliverables.reduce((sum, d) => sum + d.tasks.length, 0);
+  }, [allDeliverables]);
+
   // Handle Create Deliverable
   const handleCreateDeliverable = (formData: NewDeliverableFormData) => {
     const newDeliverable: EnrichedDeliverable = {
@@ -542,7 +547,7 @@ export default function JobDetailPage() {
           projectId={projectId}
           deliverableCode={activeDeliverableForTask.deliverable_code}
           deliverableName={activeDeliverableForTask.name}
-          defaultTaskCode={`TASK${activeDeliverableForTask.tasks.length + 1}`}
+          defaultTaskCode={`TASK${totalTasksInJob + 1}`}
           projectEndDate={projectEndDate}
           onSubmit={handleCreateTask}
         />
