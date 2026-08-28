@@ -147,6 +147,7 @@ export default function LeftNavigationBar() {
       <div className={styles.sidebarContent}>
         <nav className={styles.nav}>
           <ul className={styles.navList}>
+            {/* Display Primary Menu */}
             {menuItems.map((item) => {
               const Icon = item.icon;
               const hasSubMenus = item.subMenus && item.subMenus.length > 0;

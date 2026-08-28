@@ -21,6 +21,7 @@ import {
   Shield,
 } from 'lucide-react';
 import projects from '@/db/projects.json';
+import currentUser from '@/db/current_user.json';
 import styles from './TopNavigationBar.module.css';
 
 interface SubMenuItem {
@@ -190,7 +191,11 @@ export default function TopNavigationBar() {
           <button className={styles.iconButton} aria-label="Mail">
             <Mail size={20} />
           </button>
-          <button className={styles.iconButton} aria-label="Profile">
+          <button
+            className={styles.iconButton}
+            aria-label={`Profile (${currentUser.full_name})`}
+            title={currentUser.full_name}
+          >
             <User size={20} />
           </button>
 

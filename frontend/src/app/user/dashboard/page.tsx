@@ -1,26 +1,68 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, LayoutGrid, List as ListIcon, Plus, Calendar, User } from 'lucide-react';
 import projectsData from '@/db/projects.json';
 import usersData from '@/db/users.json';
+import currentUser from '@/db/current_user.json';
+import projectEnrollmentsData from '@/db/project_enrollments.json';
+import NewProjectModal, { NewProjectFormData } from '@/components/NewProjectModal';
 import styles from './dashboard.module.css';
 
-const projects = projectsData.map((project) => {
-  const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
-  return {
-    ...project,
-    title: project.name,
-    startDate: project.start_date,
-    endDate: project.end_date,
-    projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
-  };
-});
+interface DashboardProject {
+  id: string;
+  name: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  projectLeader: string;
+  project_leader_uid?: string;
+}
+
+const userEnrolledProjectIds = new Set(
+  projectEnrollmentsData
+    .filter((e) => e.user_id === currentUser.id)
+    .map((e) => e.project_id)
+);
+
+const initialProjects: DashboardProject[] = projectsData
+  .filter((project) => userEnrolledProjectIds.has(project.id) || project.project_leader_uid === currentUser.id)
+  .map((project) => {
+    const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
+    return {
+      ...project,
+      title: project.name,
+      startDate: project.start_date,
+      endDate: project.end_date,
+      projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
+    };
+  });
 
 type ViewMode = 'grid' | 'list';
 type SortField = 'title' | 'projectLeader' | 'startDate' | 'endDate' | null;
 type SortDirection = 'asc' | 'desc';
+
+const formatToIndonesianDate = (isoDateStr: string): string => {
+  if (!isoDateStr) return "-";
+  const months = [
+    "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+    "Jul", "Agt", "Sep", "Okt", "Nov", "Des"
+  ];
+  try {
+    const parts = isoDateStr.split("-");
+    if (parts.length === 3) {
+      const day = parseInt(parts[2], 10);
+      const monthIndex = parseInt(parts[1], 10) - 1;
+      const year = parts[0];
+      return `${day} ${months[monthIndex] || "Jan"} ${year}`;
+    }
+    const d = new Date(isoDateStr);
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  } catch {
+    return isoDateStr;
+  }
+};
 
 const parseIndonesianDate = (dateStr: string) => {
   const months: { [key: string]: number } = {
@@ -41,6 +83,28 @@ export default function DashboardPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState<SortField>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [customProjects, setCustomProjects] = useState<DashboardProject[]>([]);
+
+  // Combine initial projects and newly created projects
+  const allProjects = useMemo(() => {
+    return [...initialProjects, ...customProjects];
+  }, [customProjects]);
+
+  // Handle Project Creation
+  const handleCreateProject = (formData: NewProjectFormData) => {
+    const newProj: DashboardProject = {
+      id: `p_new_${Date.now()}`,
+      name: formData.name,
+      title: formData.name,
+      startDate: formatToIndonesianDate(formData.start_date),
+      endDate: formatToIndonesianDate(formData.end_date),
+      projectLeader: currentUser.full_name,
+      project_leader_uid: currentUser.id,
+    };
+
+    setCustomProjects((prev) => [...prev, newProj]);
+  };
 
   // Redirect to project dashboard
   const handleProjectClick = (projectId: string) => {
@@ -58,7 +122,7 @@ export default function DashboardPage() {
   };
 
   // Filter project
-  const filteredProjects = projects.filter(project =>
+  const filteredProjects = allProjects.filter(project =>
     project.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
@@ -118,7 +182,11 @@ export default function DashboardPage() {
           </div>
 
           {/* New Project Button */}
-          <button className={styles.newProjectBtn}>
+          <button
+            type="button"
+            className={styles.newProjectBtn}
+            onClick={() => setIsNewProjectModalOpen(true)}
+          >
             <Plus size={18} />
             <span>New project</span>
           </button>
@@ -198,6 +266,13 @@ export default function DashboardPage() {
           ))}
         </div>
       )}
+
+      {/* Create New Project Modal */}
+      <NewProjectModal
+        isOpen={isNewProjectModalOpen}
+        onClose={() => setIsNewProjectModalOpen(false)}
+        onSubmit={handleCreateProject}
+      />
     </div>
   );
 }

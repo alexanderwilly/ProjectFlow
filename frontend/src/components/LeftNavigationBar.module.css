@@ -1,14 +1,12 @@
 .sidebar {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 61px);
+  height: 100%;
   width: 240px;
   background-color: #ffffff;
   border-right: 1px solid #e5e7eb;
-  position: sticky;
-  top: 61px;
-  z-index: 40;
   flex-shrink: 0;
+  z-index: 40;
 }
 
 .sidebarContent {
