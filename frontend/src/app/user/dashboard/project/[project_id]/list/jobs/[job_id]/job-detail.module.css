@@ -212,15 +212,15 @@
 }
 
 .typeQuantitative {
-  background-color: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #dbeafe;
+  background-color: var(--type-quantitative-bg, rgba(200, 182, 255, 0.25));
+  color: var(--type-quantitative, #6d28d9);
+  border: 1px solid var(--type-quantitative-border, rgba(200, 182, 255, 0.5));
 }
 
 .typeQualitative {
-  background-color: #faf5ff;
-  color: #7e22ce;
-  border: 1px solid #f3e8ff;
+  background-color: var(--type-qualitative-bg, rgba(251, 133, 0, 0.15));
+  color: var(--type-qualitative, #fb8500);
+  border: 1px solid var(--type-qualitative-border, rgba(251, 133, 0, 0.4));
 }
 
 .levelBadge {

@@ -12,6 +12,15 @@ export interface User {
   skill_level: number;
 }
 
+export interface Subtask {
+  id: string;
+  task_id: string;
+  name: string;
+  is_completed: boolean;
+  created_at: string;
+  modified_at: string;
+}
+
 export interface Task {
   id: string;
   deliverable_id: string;
@@ -25,6 +34,7 @@ export interface Task {
   assignee_uid: string;
   created_at: string;
   modified_at: string;
+  subtasks?: Subtask[];
 }
 
 export interface Deliverable {
