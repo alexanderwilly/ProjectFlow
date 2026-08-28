@@ -14,6 +14,8 @@ import {
   Layers,
   Clock,
   Pencil,
+  Plus,
+  PlusCircle,
 } from "lucide-react";
 import { getEnrichedJobDetail } from "@/lib/data/jobs";
 import styles from "./job-detail.module.css";
@@ -389,11 +391,32 @@ export default function JobDetailPage() {
                         )}
                       </tbody>
                     </table>
+                    {/* Add New Task Button */}
+                    <div className={styles.addTaskContainer}>
+                      <button
+                        type="button"
+                        className={styles.addTaskBtn}
+                        title="Add New Task"
+                      >
+                        <PlusCircle size={16} />
+                        <span>Add New Task</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
             );
           })}
+
+          {/* Add New Deliverable Button */}
+          <button
+            type="button"
+            className={styles.addDeliverableBtn}
+            title="Add New Deliverable"
+          >
+            <Plus size={18} />
+            <span>Add New Deliverable</span>
+          </button>
         </div>
       </div>
     </div>
