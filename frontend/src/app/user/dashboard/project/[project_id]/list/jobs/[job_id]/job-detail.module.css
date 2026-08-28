@@ -410,6 +410,27 @@
   min-width: 125px;
 }
 
+.bannerEditBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.375rem;
+  background-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.bannerEditBtn:hover {
+  background-color: rgba(255, 255, 255, 0.3);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
 /* Mobile & Tablet Responsive Deliverables Banner */
 @media (max-width: 768px) {
   .deliverableBanner {
@@ -541,6 +562,35 @@
 .colAssignee {
   width: 180px;
   min-width: 180px;
+}
+
+.colAction {
+  width: 95px;
+  min-width: 95px;
+  max-width: 95px;
+  text-align: right;
+  padding-right: 1.5rem;
+}
+
+.taskEditBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.375rem;
+  background-color: #ffffff;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.taskEditBtn:hover {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
 }
 
 .statusBadge {

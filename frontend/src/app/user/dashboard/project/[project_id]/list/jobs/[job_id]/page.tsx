@@ -13,6 +13,7 @@ import {
   Calendar,
   Layers,
   Clock,
+  Pencil,
 } from "lucide-react";
 import { getEnrichedJobDetail } from "@/lib/data/jobs";
 import styles from "./job-detail.module.css";
@@ -124,6 +125,15 @@ export default function JobDetailPage() {
               <ShieldCheck size={16} />
               <span>Validator Log</span>
             </Link>
+
+            <button
+              type="button"
+              className={styles.actionBtn}
+              title="Edit Job Details"
+            >
+              <Pencil size={15} />
+              <span>Edit Job</span>
+            </button>
           </div>
         </div>
 
@@ -294,6 +304,18 @@ export default function JobDetailPage() {
                     <span className={`${styles.bannerPill} ${styles.bannerPillProgress}`}>
                       Progress: {deliverable.totalProgress}%
                     </span>
+                    <button
+                      type="button"
+                      className={styles.bannerEditBtn}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                      }}
+                      title="Edit Deliverable"
+                      aria-label="Edit Deliverable"
+                    >
+                      <Pencil size={13} />
+                      <span>Edit</span>
+                    </button>
                   </div>
                 </div>
 
@@ -311,12 +333,13 @@ export default function JobDetailPage() {
                           <th className={`${styles.th} ${styles.colProgress}`}>PROGRESS</th>
                           <th className={`${styles.th} ${styles.colCode}`}>CODE</th>
                           <th className={`${styles.th} ${styles.colAssignee}`}>ASSIGNED TO</th>
+                          <th className={`${styles.th} ${styles.colAction}`} style={{ textAlign: "right" }}></th>
                         </tr>
                       </thead>
                       <tbody>
                         {deliverable.tasks.length === 0 ? (
                           <tr>
-                            <td colSpan={8} className={styles.emptyTasks}>
+                            <td colSpan={9} className={styles.emptyTasks}>
                               No tasks yet.
                             </td>
                           </tr>
@@ -349,6 +372,17 @@ export default function JobDetailPage() {
                                   <UserIcon size={13} className={styles.assigneeIcon} />
                                   <span>{task.assignee.full_name}</span>
                                 </div>
+                              </td>
+                              <td className={`${styles.td} ${styles.colAction}`} style={{ textAlign: "right" }}>
+                                <button
+                                  type="button"
+                                  className={styles.taskEditBtn}
+                                  title="Edit Task"
+                                  aria-label="Edit Task"
+                                >
+                                  <Pencil size={12} />
+                                  <span>Edit</span>
+                                </button>
                               </td>
                             </tr>
                           ))
