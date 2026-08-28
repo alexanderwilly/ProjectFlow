@@ -19,8 +19,10 @@ import {
   Briefcase,
   Award,
 } from "lucide-react";
-import { getEnrichedJobsByProject, EnrichedJob } from "@/lib/data/jobs";
+import { getEnrichedJobsByProject, EnrichedJob, User } from "@/lib/data/jobs";
 import projectsData from "@/db/projects.json";
+import usersData from "@/db/users.json";
+import NewJobModal, { NewJobFormData } from "@/components/NewJobModal";
 import styles from "./jobs.module.css";
 
 type ViewMode = "list" | "grid";
@@ -43,11 +45,53 @@ export default function JobListPage() {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [sortField, setSortField] = useState<SortField>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [isNewJobModalOpen, setIsNewJobModalOpen] = useState(false);
+  const [customJobs, setCustomJobs] = useState<EnrichedJob[]>([]);
 
   // Load enriched jobs for this project
   const rawJobs = useMemo(() => {
     return getEnrichedJobsByProject(projectId);
   }, [projectId]);
+
+  // Combine raw dataset and user-created jobs
+  const allJobs = useMemo(() => {
+    return [...rawJobs, ...customJobs];
+  }, [rawJobs, customJobs]);
+
+  // Handle Create Job
+  const handleCreateJob = (formData: NewJobFormData) => {
+    const picUser = (usersData as User[]).find((u) => u.id === formData.pic_uid) || {
+      id: formData.pic_uid,
+      full_name: "Assigned PIC",
+      email: "",
+      skill_level: formData.minimal_job_level,
+    };
+
+    const newJob: EnrichedJob = {
+      id: `j_new_${Date.now()}`,
+      project_id: projectId,
+      job_code: formData.job_code,
+      title: formData.title,
+      pic_uid: formData.pic_uid,
+      type: formData.type,
+      minimal_job_level: formData.minimal_job_level,
+      estimated_hours: formData.estimated_hours,
+      created_at: new Date().toISOString(),
+      modified_at: new Date().toISOString(),
+      projectName,
+      pic: picUser,
+      deliverables: [],
+      tasks: [],
+      startDate: new Date().toISOString().split("T")[0],
+      endDate: new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0],
+      claimedProgress: 0,
+      validatedProgress: 0,
+      remainingHours: formData.estimated_hours,
+      picMeetsMinLevel: picUser.skill_level >= formData.minimal_job_level,
+    };
+
+    setCustomJobs((prev) => [...prev, newJob]);
+  };
 
   // Handle Sort Toggle
   const handleSort = (field: SortField) => {
@@ -61,7 +105,7 @@ export default function JobListPage() {
 
   // Filtered & Sorted Jobs
   const filteredAndSortedJobs = useMemo(() => {
-    let result = rawJobs.filter((job) => {
+    let result = allJobs.filter((job) => {
       const matchesSearch =
         job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         job.job_code.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -134,7 +178,7 @@ export default function JobListPage() {
         <div className={styles.titleArea}>
           <h1 className={styles.pageTitle}>
             Project Jobs
-            <span className={styles.countBadge}>{rawJobs.length} Jobs</span>
+            <span className={styles.countBadge}>{allJobs.length} Jobs</span>
           </h1>
           <p className={styles.pageSubtitle}>
             Overview and progress breakdown for <strong>{projectName}</strong>
@@ -207,7 +251,11 @@ export default function JobListPage() {
           </div>
 
           {/* New Job Button */}
-          <button type="button" className={styles.newJobBtn}>
+          <button
+            type="button"
+            className={styles.newJobBtn}
+            onClick={() => setIsNewJobModalOpen(true)}
+          >
             <Plus size={18} />
             <span>New Job</span>
           </button>
@@ -588,6 +636,16 @@ export default function JobListPage() {
           )}
         </div>
       )}
+
+      {/* Create New Job Modal */}
+      <NewJobModal
+        isOpen={isNewJobModalOpen}
+        onClose={() => setIsNewJobModalOpen(false)}
+        projectId={projectId}
+        projectName={projectName}
+        defaultJobCode={`JOB${allJobs.length + 1}`}
+        onSubmit={handleCreateJob}
+      />
     </div>
   );
 }

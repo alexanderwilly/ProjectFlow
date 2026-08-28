@@ -17,7 +17,17 @@ import {
   Plus,
   PlusCircle,
 } from "lucide-react";
-import { getEnrichedJobDetail } from "@/lib/data/jobs";
+import {
+  getEnrichedJobDetail,
+  EnrichedDeliverable,
+  EnrichedTask,
+  calculateValidatedProgress,
+  User,
+} from "@/lib/data/jobs";
+import projectsData from "@/db/projects.json";
+import usersData from "@/db/users.json";
+import NewDeliverableModal, { NewDeliverableFormData } from "@/components/NewDeliverableModal";
+import NewTaskModal, { NewTaskFormData } from "@/components/NewTaskModal";
 import styles from "./job-detail.module.css";
 
 export default function JobDetailPage() {
@@ -25,8 +35,33 @@ export default function JobDetailPage() {
   const projectId = (params?.project_id as string) || "";
   const jobId = (params?.job_id as string) || "";
 
+  // Project details for end date constraint
+  const project = projectsData.find((p) => p.id === projectId);
+  const projectEndDate = useMemo(() => {
+    if (!project?.end_date) return undefined;
+    const monthMap: Record<string, string> = {
+      jan: "01", peb: "02", feb: "02", mar: "03", apr: "04",
+      mei: "05", may: "05", jun: "06", jul: "07", agt: "08",
+      aug: "08", sep: "09", okt: "10", oct: "10", nop: "11",
+      nov: "11", des: "12", dec: "12"
+    };
+    const parts = project.end_date.trim().split(" ");
+    if (parts.length === 3) {
+      const day = parts[0].padStart(2, "0");
+      const monthKey = parts[1].toLowerCase().slice(0, 3);
+      const month = monthMap[monthKey] || "01";
+      const year = parts[2];
+      return `${year}-${month}-${day}`;
+    }
+    return undefined;
+  }, [project]);
+
   // State to track collapsed deliverables (default: all expanded)
   const [collapsedDeliverables, setCollapsedDeliverables] = useState<Record<string, boolean>>({});
+  const [isNewDeliverableModalOpen, setIsNewDeliverableModalOpen] = useState(false);
+  const [customDeliverables, setCustomDeliverables] = useState<EnrichedDeliverable[]>([]);
+  const [customTasks, setCustomTasks] = useState<Record<string, EnrichedTask[]>>({});
+  const [activeDeliverableForTask, setActiveDeliverableForTask] = useState<EnrichedDeliverable | null>(null);
 
   // Toggle single deliverable accordion
   const toggleDeliverable = (deliverableId: string) => {
@@ -41,6 +76,73 @@ export default function JobDetailPage() {
     if (!jobId) return null;
     return getEnrichedJobDetail(projectId, jobId);
   }, [projectId, jobId]);
+
+  // Combine raw deliverables, user-created deliverables, and newly added tasks
+  const allDeliverables: EnrichedDeliverable[] = useMemo(() => {
+    const base = [...(jobDetail?.deliverables || []), ...customDeliverables];
+    return base.map((d) => {
+      const extraTasks = customTasks[d.id] || [];
+      if (extraTasks.length === 0) return d;
+      const updatedTasks = [...d.tasks, ...extraTasks];
+      const totalWeight = updatedTasks.reduce((sum, t) => sum + (t.weight || 0), 0);
+      const totalProgress = calculateValidatedProgress(updatedTasks);
+      return {
+        ...d,
+        tasks: updatedTasks,
+        totalWeight,
+        totalProgress,
+      };
+    });
+  }, [jobDetail, customDeliverables, customTasks]);
+
+  // Handle Create Deliverable
+  const handleCreateDeliverable = (formData: NewDeliverableFormData) => {
+    const newDeliverable: EnrichedDeliverable = {
+      id: `d_new_${Date.now()}`,
+      job_id: jobId,
+      deliverable_code: formData.deliverable_code,
+      name: formData.name,
+      created_at: new Date().toISOString(),
+      modified_at: new Date().toISOString(),
+      tasks: [],
+      totalWeight: 0,
+      totalProgress: 0,
+    };
+
+    setCustomDeliverables((prev) => [...prev, newDeliverable]);
+  };
+
+  // Handle Create Task
+  const handleCreateTask = (formData: NewTaskFormData) => {
+    if (!activeDeliverableForTask) return;
+    const assignee = (usersData as User[]).find((u) => u.id === formData.assignee_uid) || {
+      id: formData.assignee_uid,
+      full_name: "Assigned User",
+      email: "",
+      skill_level: 0,
+    };
+
+    const newTask: EnrichedTask = {
+      id: `t_new_${Date.now()}`,
+      deliverable_id: activeDeliverableForTask.id,
+      task_code: formData.task_code,
+      name: formData.name,
+      start_date: formData.start_date,
+      end_date: formData.end_date,
+      weight: formData.weight,
+      progress: 0,
+      status: "Pending Start",
+      assignee_uid: formData.assignee_uid,
+      created_at: new Date().toISOString(),
+      modified_at: new Date().toISOString(),
+      assignee,
+    };
+
+    setCustomTasks((prev) => ({
+      ...prev,
+      [activeDeliverableForTask.id]: [...(prev[activeDeliverableForTask.id] || []), newTask],
+    }));
+  };
 
   if (!jobDetail) {
     return (
@@ -276,7 +378,7 @@ export default function JobDetailPage() {
         </h2>
 
         <div className={styles.deliverablesList}>
-          {jobDetail.deliverables.map((deliverable) => {
+          {allDeliverables.map((deliverable) => {
             const isExpanded = !collapsedDeliverables[deliverable.id];
 
             return (
@@ -396,6 +498,7 @@ export default function JobDetailPage() {
                       <button
                         type="button"
                         className={styles.addTaskBtn}
+                        onClick={() => setActiveDeliverableForTask(deliverable)}
                         title="Add New Task"
                       >
                         <PlusCircle size={16} />
@@ -412,6 +515,7 @@ export default function JobDetailPage() {
           <button
             type="button"
             className={styles.addDeliverableBtn}
+            onClick={() => setIsNewDeliverableModalOpen(true)}
             title="Add New Deliverable"
           >
             <Plus size={18} />
@@ -419,6 +523,30 @@ export default function JobDetailPage() {
           </button>
         </div>
       </div>
+
+      {/* Create New Deliverable Modal */}
+      <NewDeliverableModal
+        isOpen={isNewDeliverableModalOpen}
+        onClose={() => setIsNewDeliverableModalOpen(false)}
+        jobCode={jobDetail.job_code}
+        jobTitle={jobDetail.title}
+        defaultDeliverableCode={`OUT${allDeliverables.length + 1}`}
+        onSubmit={handleCreateDeliverable}
+      />
+
+      {/* Create New Task Modal */}
+      {activeDeliverableForTask && (
+        <NewTaskModal
+          isOpen={!!activeDeliverableForTask}
+          onClose={() => setActiveDeliverableForTask(null)}
+          projectId={projectId}
+          deliverableCode={activeDeliverableForTask.deliverable_code}
+          deliverableName={activeDeliverableForTask.name}
+          defaultTaskCode={`TASK${activeDeliverableForTask.tasks.length + 1}`}
+          projectEndDate={projectEndDate}
+          onSubmit={handleCreateTask}
+        />
+      )}
     </div>
   );
 }

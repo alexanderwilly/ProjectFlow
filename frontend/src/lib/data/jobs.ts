@@ -3,6 +3,7 @@ import deliverablesData from "@/db/deliverables.json";
 import tasksData from "@/db/tasks.json";
 import usersData from "@/db/users.json";
 import projectsData from "@/db/projects.json";
+import projectEnrollmentsData from "@/db/project_enrollments.json";
 
 export interface User {
   id: string;
@@ -50,6 +51,7 @@ export interface Job {
 }
 
 export interface EnrichedJob extends Job {
+  projectName?: string;
   pic: User;
   deliverables: Deliverable[];
   tasks: Task[];
@@ -270,3 +272,15 @@ export function getEnrichedJobDetail(
     picMeetsMinLevel,
   };
 }
+
+/**
+ * Returns all users enrolled in a specific project
+ */
+export function getProjectEnrolledUsers(projectId: string): User[] {
+  const enrollments = projectEnrollmentsData.filter(
+    (e) => e.project_id === projectId
+  );
+  const enrolledUserIds = new Set(enrollments.map((e) => e.user_id));
+  return (usersData as User[]).filter((u) => enrolledUserIds.has(u.id));
+}
+
