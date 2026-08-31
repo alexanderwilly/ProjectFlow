@@ -1,16 +1,16 @@
 # Graph Report - ProjectFlow  (2026-08-31)
 
 ## Corpus Check
-- 44 files · ~53,882 words
+- 44 files · ~55,507 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 237 nodes · 264 edges · 36 communities (15 shown, 6 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
+- 240 nodes · 271 edges · 35 communities (15 shown, 6 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7981e4b8`
+- Built from commit: `1d84a20b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -31,7 +31,7 @@
 - graphify Agent Rules & Workflows
 - Agent Development Guidelines
 - ESLint Configuration
-- workspace/claims/page.tsx
+- claims.ts
 - File Icon Asset
 - Globe Icon Asset
 - Login Graphic Asset
@@ -46,8 +46,8 @@
 6. `getEnrichedJobsByProject()` - 5 edges
 7. `getEnrichedJobDetail()` - 5 edges
 8. `getProjectEnrolledUsers()` - 5 edges
-9. `getUserProjectClaims()` - 4 edges
-10. `EnrichedJob` - 4 edges
+9. `EnrichedClaim` - 4 edges
+10. `getProjectClaims()` - 4 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Vercel Platform Deployment` --references--> `Vercel Logo SVG`  [INFERRED]
@@ -56,15 +56,15 @@
   README.md → frontend/README.md
 - `JobListPage()` --calls--> `getEnrichedJobsByProject()`  [EXTRACTED]
   frontend/src/app/user/dashboard/project/[project_id]/list/jobs/page.tsx → frontend/src/lib/data/jobs.ts
+- `ClaimListPage()` --calls--> `getProjectClaims()`  [EXTRACTED]
+  frontend/src/app/user/dashboard/project/[project_id]/list/claims/page.tsx → frontend/src/lib/data/claims.ts
 - `JobDetailPage()` --calls--> `calculateValidatedProgress()`  [EXTRACTED]
-  frontend/src/app/user/dashboard/project/[project_id]/list/jobs/[job_id]/page.tsx → frontend/src/lib/data/jobs.ts
-- `JobDetailPage()` --calls--> `getEnrichedJobDetail()`  [EXTRACTED]
   frontend/src/app/user/dashboard/project/[project_id]/list/jobs/[job_id]/page.tsx → frontend/src/lib/data/jobs.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (36 total, 6 thin omitted)
+## Communities (35 total, 6 thin omitted)
 
 ### Community 0 - "Job & Task Management UI"
 Cohesion: 0.11
@@ -122,13 +122,13 @@ Nodes (3): geistMono, geistSans, metadata
 Cohesion: 0.67
 Nodes (3): graphify Rules, Knowledge Graph Integration, graphify Workflow
 
-### Community 23 - "workspace/claims/page.tsx"
-Cohesion: 0.26
-Nodes (9): MyClaimsWorkspacePage(), SortColumn, SortOrder, StatusFilter, Claim, EnrichedClaim, getEnrichedClaims(), getProjectClaims() (+1 more)
+### Community 23 - "claims.ts"
+Cohesion: 0.18
+Nodes (13): ClaimListPage(), SortColumn, SortOrder, TabType, MyClaimsWorkspacePage(), SortColumn, SortOrder, StatusFilter (+5 more)
 
 ## Knowledge Gaps
-- **102 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+97 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 137 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **105 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+100 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 138 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
@@ -137,11 +137,11 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `devDependencies` connect `Frontend Build & Lint Tooling` to `Frontend Runtime Dependencies`?**
   _High betweenness centrality (0.013) - this node is a cross-community bridge._
 - **Why does `compilerOptions` connect `compilerOptions` to `include`?**
-  _High betweenness centrality (0.012) - this node is a cross-community bridge._
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **Why does `dependencies` connect `Backend Server Dependencies` to `Backend Package Configuration`?**
   _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _102 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _105 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Job & Task Management UI` be split into smaller, more focused modules?**
   _Cohesion score 0.11260504201680673 - nodes in this community are weakly interconnected._
 - **Should `Backend Package Configuration` be split into smaller, more focused modules?**
