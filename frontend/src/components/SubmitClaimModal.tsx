@@ -12,7 +12,7 @@ interface SubmitClaimModalProps {
   task: WorkspaceTask | null;
   currentProgress: number;
   deliverableName?: string;
-  onSubmit: (taskId: string, durationMinutes: number) => void;
+  onSubmit: (taskId: string, durationMinutes: number, description?: string) => void;
 }
 
 export default function SubmitClaimModal({
@@ -24,14 +24,25 @@ export default function SubmitClaimModal({
   onSubmit,
 }: SubmitClaimModalProps) {
   const [durationMinutes, setDurationMinutes] = useState<number | string>(60);
+  const [description, setDescription] = useState("");
 
   useEffect(() => {
     if (isOpen) {
       setDurationMinutes(60);
+      setDescription("");
     }
   }, [isOpen]);
 
   if (!isOpen || !task) return null;
+
+  // Calculate word count
+  const countWords = (text: string): number => {
+    const trimmed = text.trim();
+    if (!trimmed) return 0;
+    return trimmed.split(/\s+/).length;
+  };
+
+  const wordCount = countWords(description);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +53,12 @@ export default function SubmitClaimModal({
       return;
     }
 
-    onSubmit(task.id, duration);
+    if (wordCount > 250) {
+      toast.error(`Description cannot exceed 250 words (currently ${wordCount} words).`);
+      return;
+    }
+
+    onSubmit(task.id, duration, description.trim());
   };
 
   return (
@@ -134,6 +150,33 @@ export default function SubmitClaimModal({
             </div>
             <span className={styles.helperText}>
               Specify the total minutes dedicated to this task for this claim submission.
+            </span>
+          </div>
+
+          {/* Editable Work Description */}
+          <div className={styles.formGroup}>
+            <div className={styles.fieldHeaderRow}>
+              <label htmlFor="workDescription" className={styles.label}>
+                Work Description <span className={styles.helperText}>(Max 250 words)</span>
+              </label>
+              <span
+                className={`${styles.wordCounter} ${
+                  wordCount > 250 ? styles.wordCounterExceeded : ""
+                }`}
+              >
+                {wordCount} / 250 words
+              </span>
+            </div>
+            <textarea
+              id="workDescription"
+              className={styles.textarea}
+              placeholder="Describe the summary of activities or work delivered for this task..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+            />
+            <span className={styles.helperText}>
+              Provide a brief summary of the work performed for the validator's review.
             </span>
           </div>
 

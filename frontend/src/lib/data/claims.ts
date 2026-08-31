@@ -9,12 +9,14 @@ export interface Claim {
   task_id: string;
   claimed_progress: number;
   claimed_duration: number;
-  status: "pending" | "approved" | "rejected";
+  description: string;
+  status?: "pending" | "approved" | "rejected";
   created_at: string;
   modified_at: string;
 }
 
 export interface EnrichedClaim extends Claim {
+  status: "pending" | "approved" | "rejected";
   task_name: string;
   task_code: string;
   task_current_progress: number;
@@ -58,8 +60,17 @@ export function getEnrichedClaims(): EnrichedClaim[] {
     const user = task ? usersMap.get(task.assignee_uid) : undefined;
     const validator = job ? usersMap.get(job.pic_uid) : undefined;
 
+    const status: "pending" | "approved" | "rejected" =
+      claim.status ||
+      (task?.status === "Pending Review" || task?.status === "Pending Validation"
+        ? "pending"
+        : task?.status === "Completed"
+          ? "approved"
+          : "pending");
+
     return {
       ...claim,
+      status,
       task_name: task?.name || "Unknown Task",
       task_code: task?.task_code || "TASK-?",
       task_current_progress: task?.progress || 0,

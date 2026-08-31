@@ -226,6 +226,45 @@
   color: #64748b;
 }
 
+.fieldHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.wordCounter {
+  font-size: 0.75rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.wordCounterExceeded {
+  color: #ef4444;
+  font-weight: 700;
+}
+
+.textarea {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.5rem;
+  border: 1px solid #cbd5e1;
+  font-size: 0.875rem;
+  color: #0f172a;
+  background-color: #ffffff;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 85px;
+  line-height: 1.45;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
 /* Footer Actions */
 .modalFooter {
   display: flex;

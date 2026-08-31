@@ -81,12 +81,25 @@
 
 .chevronIcon {
   color: #94a3b8;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s ease, color 0.2s ease;
+  flex-shrink: 0;
 }
 
 .chevronExpanded {
   transform: rotate(90deg);
+}
+
+.jobHeader .chevronExpanded,
+.deliverableHeader .chevronExpanded {
   color: #ffffff;
+}
+
+.taskHeader .chevronExpanded {
+  color: #334155;
+}
+
+.taskHeader:hover .chevronIcon {
+  color: #1e293b;
 }
 
 .jobCodePill {
@@ -320,6 +333,7 @@
   color: #0369a1;
 }
 
+.statusPendingValidation,
 .statusPendingReview {
   background-color: #fef3c7;
   color: #b45309;
@@ -523,6 +537,11 @@
   border-radius: 0.25rem;
 }
 
+.checkboxCustom:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .subtaskText {
   font-size: 0.875rem;
   color: #1e293b;
@@ -553,9 +572,15 @@
   transition: all 0.15s ease;
 }
 
-.btnAction:hover {
+.btnAction:hover:not(:disabled) {
   background: #e2e8f0;
   color: #0f172a;
+}
+
+.btnAction:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 .btnSave {
@@ -580,7 +605,7 @@
   color: #94a3b8;
 }
 
-.btnDelete:hover {
+.btnDelete:hover:not(:disabled) {
   background: #fee2e2;
   color: #ef4444;
 }
@@ -626,9 +651,16 @@
   transition: all 0.15s ease;
 }
 
-.addSubtaskBtn:hover {
+.addSubtaskBtn:hover:not(:disabled) {
   color: #0d6efd;
   background-color: #eff6ff;
+}
+
+.addSubtaskBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  color: #94a3b8;
+  pointer-events: none;
 }
 
 .newSubtaskRow {

@@ -1,21 +1,21 @@
 # Graph Report - ProjectFlow  (2026-08-31)
 
 ## Corpus Check
-- 44 files · ~55,468 words
+- 44 files · ~55,284 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 240 nodes · 271 edges · 35 communities (15 shown, 6 thin omitted)
+- 238 nodes · 269 edges · 35 communities (15 shown, 6 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1d84a20b`
+- Built from commit: `c768fabd`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- Job & Task Management UI
+- jobs.ts
 - Backend Package Configuration
 - Frontend Runtime Dependencies
 - compilerOptions
@@ -66,9 +66,9 @@
 
 ## Communities (35 total, 6 thin omitted)
 
-### Community 0 - "Job & Task Management UI"
-Cohesion: 0.11
-Nodes (29): JobDetailPage(), JobListPage(), SortDirection, SortField, TypeFilter, ViewMode, NewDeliverableFormData, NewDeliverableModal() (+21 more)
+### Community 0 - "jobs.ts"
+Cohesion: 0.12
+Nodes (28): JobDetailPage(), JobListPage(), SortDirection, SortField, TypeFilter, ViewMode, NewDeliverableFormData, NewDeliverableModal() (+20 more)
 
 ### Community 1 - "Backend Package Configuration"
 Cohesion: 0.10
@@ -99,8 +99,8 @@ Cohesion: 0.20
 Nodes (9): exclude, include, **/*.mts, .next/dev/types/**/*.ts, next-env.d.ts, .next/types/**/*.ts, node_modules, **/*.ts (+1 more)
 
 ### Community 8 - "workspace.ts"
-Cohesion: 0.32
-Nodes (9): MyTasksWorkspacePage(), SubmitClaimModal(), SubmitClaimModalProps, getUserWorkspaceHierarchy(), UserWorkspaceData, WorkspaceDeliverable, WorkspaceJob, WorkspaceSubtask (+1 more)
+Cohesion: 0.28
+Nodes (10): MyTasksWorkspacePage(), SubmitClaimModal(), SubmitClaimModalProps, Subtask, getUserWorkspaceHierarchy(), UserWorkspaceData, WorkspaceDeliverable, WorkspaceJob (+2 more)
 
 ### Community 9 - "Next.js Build & Brand Assets"
 Cohesion: 0.25
@@ -123,12 +123,12 @@ Cohesion: 0.67
 Nodes (3): graphify Rules, Knowledge Graph Integration, graphify Workflow
 
 ### Community 23 - "claims.ts"
-Cohesion: 0.18
-Nodes (13): ClaimListPage(), SortColumn, SortOrder, TabType, MyClaimsWorkspacePage(), SortColumn, SortOrder, StatusFilter (+5 more)
+Cohesion: 0.22
+Nodes (11): ClaimListPage(), SortColumn, SortOrder, TabType, MyClaimsWorkspacePage(), SortOrder, Claim, EnrichedClaim (+3 more)
 
 ## Knowledge Gaps
-- **105 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+100 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 138 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **103 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+98 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 136 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
@@ -137,13 +137,13 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `devDependencies` connect `Frontend Build & Lint Tooling` to `Frontend Runtime Dependencies`?**
   _High betweenness centrality (0.013) - this node is a cross-community bridge._
 - **Why does `compilerOptions` connect `compilerOptions` to `include`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+  _High betweenness centrality (0.012) - this node is a cross-community bridge._
 - **Why does `dependencies` connect `Backend Server Dependencies` to `Backend Package Configuration`?**
   _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _105 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Job & Task Management UI` be split into smaller, more focused modules?**
-  _Cohesion score 0.11260504201680673 - nodes in this community are weakly interconnected._
+  _103 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `jobs.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.11764705882352941 - nodes in this community are weakly interconnected._
 - **Should `Backend Package Configuration` be split into smaller, more focused modules?**
   _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._
 - **Should `Frontend Runtime Dependencies` be split into smaller, more focused modules?**

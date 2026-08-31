@@ -32,13 +32,23 @@
   margin: 0;
 }
 
+.claimsCountBadge {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #0284c7;
+  background-color: #e0f2fe;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid #bae6fd;
+}
+
 .pageSubtitle {
   font-size: 0.875rem;
   color: #64748b;
   margin: 0;
 }
 
-/* Controls Bar (Search + Filter Tabs) */
+/* Controls Bar (Search) */
 .controlsBar {
   display: flex;
   justify-content: space-between;
@@ -85,64 +95,15 @@
   color: #94a3b8;
 }
 
-/* Filter Tabs */
-.filterTabs {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  background: #f1f5f9;
-  padding: 0.25rem;
-  border-radius: 0.5rem;
-  border: 1px solid #e2e8f0;
-}
-
-.filterTab {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.4rem 0.85rem;
-  border-radius: 0.375rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #64748b;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.filterTab:hover:not(.filterTabActive) {
-  color: #0f172a;
-  background: rgba(255, 255, 255, 0.5);
-}
-
-.filterTabActive {
-  background: #ffffff;
-  color: #0d6efd;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.tabBadge {
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 0.1rem 0.4rem;
-  border-radius: 1rem;
-  background: #e2e8f0;
-  color: #475569;
-}
-
-.tabBadgeActive {
-  background: #dbeafe;
-  color: #1d4ed8;
-}
-
-/* Table Container */
+/* Claims Table Container */
 .tableContainer {
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
 }
 
 .tableScroll {
@@ -154,21 +115,40 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  min-width: 900px;
+  font-size: 0.875rem;
 }
 
 .th {
-  padding: 0.85rem 1.25rem;
+  background-color: #f8fafc;
+  padding: 0.85rem 1rem;
   font-size: 0.75rem;
   font-weight: 700;
-  color: #475569;
-  background-color: #f8fafc;
-  border-bottom: 1px solid #e2e8f0;
+  color: #64748b;
   text-transform: uppercase;
-  letter-spacing: 0.035em;
+  letter-spacing: 0.03em;
+  border-bottom: 1px solid #e2e8f0;
   white-space: nowrap;
+  user-select: none;
 }
 
+.thHierarchy {
+  min-width: 170px;
+}
+
+.thTaskName {
+  min-width: 280px;
+}
+
+.thSubmitted {
+  min-width: 180px;
+}
+
+.thActions {
+  min-width: 140px;
+  text-align: left;
+}
+
+/* Sortable Header */
 .thSortable {
   cursor: pointer;
   user-select: none;
@@ -186,57 +166,8 @@
   gap: 0.4rem;
 }
 
-.thProgress .thSortContent {
-  justify-content: center;
-  width: 100%;
-}
-
-.sortIconInactive {
-  color: #94a3b8;
-  opacity: 0.5;
-  transition: all 0.15s ease;
-}
-
-.thSortable:hover .sortIconInactive {
-  opacity: 1;
-  color: #475569;
-}
-
 .sortIconActive {
   color: #0d6efd;
-}
-
-.thHierarchy {
-  min-width: 170px;
-}
-
-.thTaskName {
-  min-width: 240px;
-}
-
-.thProgress {
-  text-align: center;
-  min-width: 110px;
-}
-
-.thDuration {
-  min-width: 150px;
-}
-
-.thStatus {
-  min-width: 130px;
-}
-
-.thValidator {
-  min-width: 160px;
-}
-
-.thSubmitted {
-  min-width: 160px;
-}
-
-.thValidated {
-  min-width: 160px;
 }
 
 .tr {
@@ -249,140 +180,81 @@
 }
 
 .td {
-  padding: 1rem 1.25rem;
-  font-size: 0.875rem;
-  color: #334155;
+  padding: 1rem;
   border-bottom: 1px solid #f1f5f9;
   vertical-align: middle;
+  color: #334155;
 }
 
-.tdProgress {
-  text-align: center;
-}
-
-/* Cell Elements */
+/* 1. Code Hierarchy Badge */
 .codeHierarchyBadge {
   display: inline-block;
+  background-color: #f1f5f9;
+  color: #475569;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.75rem;
   font-weight: 700;
-  color: #1e293b;
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  padding: 0.25rem 0.55rem;
+  padding: 0.3rem 0.6rem;
   border-radius: 0.375rem;
-  white-space: nowrap;
+  border: 1px solid #e2e8f0;
+  letter-spacing: 0.02em;
 }
 
+/* 2. Task Name Cell */
 .taskCell {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  min-width: 240px;
 }
 
 .taskName {
   font-weight: 600;
   color: #0f172a;
-  line-height: 1.35;
+  font-size: 0.875rem;
+  line-height: 1.3;
 }
 
 .taskContext {
   font-size: 0.75rem;
   color: #64748b;
-  line-height: 1.3;
 }
 
-.progressText {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #0f172a;
-  display: inline-block;
-}
-
-.durationWrapper {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #334155;
-  white-space: nowrap;
-}
-
-.durationHours {
-  color: #64748b;
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
-/* Status Badges */
-.statusBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.25rem 0.65rem;
-  border-radius: 1rem;
-  white-space: nowrap;
-}
-
-.statusApproved {
-  background-color: var(--status-approved-bg, #dcfce7);
-  color: var(--status-approved, #15803d);
-  border: 1px solid var(--status-approved-border, #bbf7d0);
-}
-
-.statusPending {
-  background-color: var(--status-pending-bg, #fef3c7);
-  color: var(--status-pending, #b45309);
-  border: 1px solid var(--status-pending-border, #fde68a);
-}
-
-.statusRejected {
-  background-color: var(--status-rejected-bg, #fee2e2);
-  color: var(--status-rejected, #b91c1c);
-  border: 1px solid var(--status-rejected-border, #fecaca);
-}
-
-/* Validator Column */
-.validatorCell {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.validatorAvatar {
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 50%;
-  background-color: #e0f2fe;
-  color: #0284c7;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 600;
-  font-size: 0.75rem;
-  flex-shrink: 0;
-}
-
-.validatorName {
-  font-weight: 500;
-  color: #1e293b;
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
+/* 3. Date Submitted Text */
 .dateText {
   font-size: 0.8125rem;
   color: #334155;
   white-space: nowrap;
 }
 
-.emptyDash {
-  color: #94a3b8;
-  font-weight: 600;
+/* 4. View Details Button */
+.actionsWrapper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+}
+
+.viewDetailsBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #0d6efd;
+  background-color: #eff6ff;
+  border: 1px solid #dbeafe;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.375rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.viewDetailsBtn:hover {
+  background-color: #dbeafe;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
 }
 
 /* Empty State */
@@ -394,7 +266,6 @@
   justify-content: center;
   gap: 0.75rem;
   text-align: center;
-  color: #64748b;
 }
 
 .emptyIcon {
@@ -412,57 +283,18 @@
   font-size: 0.875rem;
   color: #64748b;
   margin: 0;
-  max-width: 380px;
+  max-width: 420px;
+  line-height: 1.5;
 }
 
-/* Mobile & Tablet Responsiveness */
-@media (max-width: 768px) {
-  .container {
-    padding: 1rem 1rem 2rem 1rem;
-  }
-
-  .controlsBar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .searchWrapper {
-    max-width: 100%;
-  }
-
-  .filterTabs {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    width: 100%;
-    overflow-x: visible;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    box-sizing: border-box;
-  }
-
-  .filterTab {
-    padding: 0.45rem 0.2rem;
-    font-size: 0.75rem;
-    justify-content: center;
-    text-align: center;
-    gap: 0.25rem;
-    white-space: nowrap;
-  }
-
-  .tabBadge {
-    padding: 0.05rem 0.35rem;
-    font-size: 0.6875rem;
-  }
-}
-
-/* Pagination Footer */
+/* Pagination */
 .paginationContainer {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 0.85rem 1.25rem;
-  background-color: #ffffff;
   border-top: 1px solid #e2e8f0;
+  background-color: #ffffff;
   flex-wrap: wrap;
   gap: 0.75rem;
 }
@@ -478,7 +310,7 @@
 }
 
 .paginationControls {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 0.35rem;
 }
@@ -487,10 +319,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 32px;
+  height: 32px;
   border-radius: 0.375rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #e2e8f0;
   background-color: #ffffff;
   color: #475569;
   cursor: pointer;
@@ -499,36 +331,35 @@
 
 .pageBtn:hover:not(:disabled) {
   background-color: #f1f5f9;
+  border-color: #cbd5e1;
   color: #0f172a;
-  border-color: #94a3b8;
 }
 
 .pageBtn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-  border-color: #e2e8f0;
-  background-color: #f8fafc;
 }
 
 .pageNumberBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2rem;
-  height: 2rem;
-  padding: 0 0.4rem;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 0.5rem;
   border-radius: 0.375rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  border: 1px solid transparent;
-  background-color: transparent;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
   color: #475569;
+  font-size: 0.8125rem;
+  font-weight: 500;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .pageNumberBtn:hover:not(.pageNumberActive) {
   background-color: #f1f5f9;
+  border-color: #cbd5e1;
   color: #0f172a;
 }
 
@@ -536,24 +367,11 @@
   background-color: #0d6efd;
   color: #ffffff;
   border-color: #0d6efd;
-  box-shadow: 0 1px 2px rgba(13, 110, 253, 0.25);
+  font-weight: 600;
 }
 
 .pageEllipsis {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.5rem;
-  height: 2rem;
+  padding: 0 0.25rem;
   color: #94a3b8;
   font-size: 0.875rem;
-  user-select: none;
-}
-
-@media (max-width: 640px) {
-  .paginationContainer {
-    flex-direction: column;
-    align-items: center;
-    gap: 0.75rem;
-  }
 }

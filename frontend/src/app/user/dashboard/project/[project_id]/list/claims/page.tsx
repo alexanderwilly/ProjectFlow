@@ -16,6 +16,7 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ArrowRight,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import projectsData from "@/db/projects.json";
@@ -369,10 +370,8 @@ export default function ClaimListPage() {
                     {/* Pending Tab Headers (Static) */}
                     {activeTab === "pending" ? (
                       <>
-                        <th className={`${styles.th} ${styles.thProgress}`}>Progress</th>
-                        <th className={`${styles.th} ${styles.thDuration}`}>Duration</th>
                         <th className={`${styles.th} ${styles.thSubmitted}`}>Submitted At</th>
-                        <th className={`${styles.th} ${styles.thActions}`}>Approve or Reject</th>
+                        <th className={`${styles.th} ${styles.thActions}`}>View Details</th>
                       </>
                     ) : (
                       /* History Tab Headers (Sortable on Progress, Duration, Submitted At, Validated At) */
@@ -461,29 +460,29 @@ export default function ClaimListPage() {
                           </div>
                         </td>
 
-                        {/* Progress */}
-                        <td className={`${styles.td} ${styles.tdProgress}`}>
-                          <span className={styles.progressText}>
-                            {claim.claimed_progress}%
-                          </span>
-                        </td>
-
-                        {/* Duration */}
-                        <td className={styles.td}>
-                          <div className={styles.durationWrapper}>
-                            <Clock size={13} color="#64748b" />
-                            <span>{claim.claimed_duration} mins</span>
-                            <span className={styles.durationHours}>
-                              ({(claim.claimed_duration / 60).toFixed(1)} hrs)
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Status */}
+                        {/* Progress, Duration & Status: ONLY in History Tab */}
                         {activeTab === "history" && (
-                          <td className={styles.td}>
-                            {renderStatusBadge(claim.status)}
-                          </td>
+                          <>
+                            <td className={`${styles.td} ${styles.tdProgress}`}>
+                              <span className={styles.progressText}>
+                                {claim.claimed_progress}%
+                              </span>
+                            </td>
+
+                            <td className={styles.td}>
+                              <div className={styles.durationWrapper}>
+                                <Clock size={13} color="#64748b" />
+                                <span>{claim.claimed_duration} mins</span>
+                                <span className={styles.durationHours}>
+                                  ({(claim.claimed_duration / 60).toFixed(1)} hrs)
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className={styles.td}>
+                              {renderStatusBadge(claim.status)}
+                            </td>
+                          </>
                         )}
 
                         {/* Submitted At */}
@@ -493,27 +492,17 @@ export default function ClaimListPage() {
                           </span>
                         </td>
 
-                        {/* Pending Tab: Approve or Reject Actions */}
+                        {/* Pending Tab: View Details Action / History Tab: Validated At */}
                         {activeTab === "pending" ? (
                           <td className={styles.td}>
                             <div className={styles.actionsWrapper}>
                               <button
                                 type="button"
-                                className={styles.approveBtn}
-                                onClick={(e) => handleApproveClaim(claim.id, e)}
-                                title="Approve Claim"
+                                className={styles.viewDetailsBtn}
+                                title="View Claim Details"
                               >
-                                <Check size={14} />
-                                <span>Approve</span>
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.rejectBtn}
-                                onClick={(e) => handleRejectClaim(claim.id, e)}
-                                title="Reject Claim"
-                              >
-                                <X size={14} />
-                                <span>Reject</span>
+                                <span>Details</span>
+                                <ArrowRight size={14} />
                               </button>
                             </div>
                           </td>

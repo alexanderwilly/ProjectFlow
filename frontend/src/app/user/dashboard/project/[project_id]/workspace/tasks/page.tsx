@@ -53,12 +53,17 @@ export default function MyTasksWorkspacePage() {
 
   // Task status overrides upon claim submission
   const [taskStatusOverrides, setTaskStatusOverrides] = useState<
-    Record<string, "Pending Start" | "In Progress" | "Pending Review" | "Completed">
+    Record<string, "Pending Start" | "In Progress" | "Pending Validation" | "Pending Review" | "Completed">
+  >({});
+
+  // Task claimed progress overrides upon claim submission (< 100%)
+  const [taskClaimedProgressOverrides, setTaskClaimedProgressOverrides] = useState<
+    Record<string, number>
   >({});
 
   // Submitted claims tracking for today
   const [submittedClaimTaskIds, setSubmittedClaimTaskIds] = useState<
-    Record<string, { submittedAt: string; durationMinutes: number }>
+    Record<string, { submittedAt: string; durationMinutes: number; description?: string }>
   >({});
 
   // Adding new subtask state
@@ -77,13 +82,18 @@ export default function MyTasksWorkspacePage() {
     currentProgress: 0,
   });
 
-  // Initialize subtasks state from loaded data
+  // Initialize subtasks state and default collapsed tasks from loaded data
   useEffect(() => {
     if (initialData) {
       const stateMap: Record<string, { name: string; is_completed: boolean }> = {};
+      const initialCollapsedTasks: Record<string, boolean> = {};
+
       initialData.jobs.forEach((job) => {
         job.deliverables.forEach((deliv) => {
           deliv.tasks.forEach((task) => {
+            if (task.status === "Completed") {
+              initialCollapsedTasks[task.id] = true;
+            }
             task.subtasks.forEach((st) => {
               stateMap[st.id] = {
                 name: st.name,
@@ -93,7 +103,9 @@ export default function MyTasksWorkspacePage() {
           });
         });
       });
+
       setSubtasksState(stateMap);
+      setCollapsedTasks(initialCollapsedTasks);
     }
   }, [initialData]);
 
@@ -232,11 +244,15 @@ export default function MyTasksWorkspacePage() {
   const handleOpenClaimModal = (
     task: WorkspaceTask,
     currentProgress: number,
-    deliverableName?: string
+    deliverableName?: string,
+    effectiveClaimedProgress?: number
   ) => {
     setClaimModalState({
       isOpen: true,
-      task,
+      task: {
+        ...task,
+        progress: effectiveClaimedProgress ?? task.progress,
+      },
       currentProgress,
       deliverableName,
     });
@@ -253,17 +269,33 @@ export default function MyTasksWorkspacePage() {
   };
 
   // Handle Submit Claim
-  const handleSubmitClaim = (taskId: string, durationMinutes: number) => {
-    setTaskStatusOverrides((prev) => ({
-      ...prev,
-      [taskId]: "Pending Review",
-    }));
+  const handleSubmitClaim = (taskId: string, durationMinutes: number, description?: string) => {
+    const submittedProgress = claimModalState.currentProgress;
+
+    if (submittedProgress >= 100) {
+      // If submitted progress reaches 100%, change status from In Progress to Pending Validation
+      setTaskStatusOverrides((prev) => ({
+        ...prev,
+        [taskId]: "Pending Validation",
+      }));
+      setTaskClaimedProgressOverrides((prev) => ({
+        ...prev,
+        [taskId]: 100,
+      }));
+    } else {
+      // Otherwise, straight automatic change the previous claimed progress with the submitted claimed progress
+      setTaskClaimedProgressOverrides((prev) => ({
+        ...prev,
+        [taskId]: submittedProgress,
+      }));
+    }
 
     setSubmittedClaimTaskIds((prev) => ({
       ...prev,
       [taskId]: {
         submittedAt: new Date().toISOString(),
         durationMinutes,
+        description: description || "",
       },
     }));
 
@@ -293,8 +325,9 @@ export default function MyTasksWorkspacePage() {
         return styles.statusCompleted;
       case "In Progress":
         return styles.statusInProgress;
+      case "Pending Validation":
       case "Pending Review":
-        return styles.statusPendingReview;
+        return styles.statusPendingValidation;
       case "Pending Start":
       default:
         return styles.statusPendingStart;
@@ -442,11 +475,28 @@ export default function MyTasksWorkspacePage() {
                                 const currentProgress =
                                   totalCount > 0
                                     ? Math.round((completedCount / totalCount) * 100)
-                                    : task.progress;
+                                    : 0;
 
-                                const effectiveStatus = taskStatusOverrides[task.id] || task.status;
+                                const effectiveStatus =
+                                  taskStatusOverrides[task.id] ||
+                                  (task.status === "Pending Review" ? "Pending Validation" : task.status);
+                                const isTaskCompleted = effectiveStatus === "Completed";
+                                const isChecklistDisabled =
+                                  isTaskCompleted ||
+                                  effectiveStatus === "Pending Validation" ||
+                                  effectiveStatus === "Pending Review";
+                                const disabledChecklistTooltip =
+                                  isTaskCompleted
+                                    ? "Task is completed"
+                                    : "Task is pending validation";
+                                const effectiveClaimedProgress =
+                                  taskClaimedProgressOverrides[task.id] ?? task.progress;
                                 const hasClaimToday = !!submittedClaimTaskIds[task.id];
-                                const isClaimDisabled = effectiveStatus === "Pending Review" || hasClaimToday;
+                                const isClaimDisabled =
+                                  isTaskCompleted ||
+                                  effectiveStatus === "Pending Validation" ||
+                                  effectiveStatus === "Pending Review" ||
+                                  hasClaimToday;
 
                                 return (
                                   <div key={task.id} className={styles.taskCard}>
@@ -487,14 +537,22 @@ export default function MyTasksWorkspacePage() {
                                           disabled={isClaimDisabled}
                                           onClick={(e) => {
                                             e.stopPropagation();
-                                            handleOpenClaimModal(task, currentProgress, deliv.name);
+                                            handleOpenClaimModal(
+                                              task,
+                                              currentProgress,
+                                              deliv.name,
+                                              effectiveClaimedProgress
+                                            );
                                           }}
                                           title={
                                             hasClaimToday
                                               ? "Claim has already been submitted for this task today"
-                                              : effectiveStatus === "Pending Review"
-                                                ? "Task is currently pending validator review"
-                                                : "Submit progress claim for this task"
+                                              : isTaskCompleted
+                                                ? "Task is completed"
+                                                : effectiveStatus === "Pending Validation" ||
+                                                  effectiveStatus === "Pending Review"
+                                                  ? "Task is currently pending validation"
+                                                  : "Submit progress claim for this task"
                                           }
                                         >
                                           <Send size={12} />
@@ -528,7 +586,9 @@ export default function MyTasksWorkspacePage() {
                                           <div className={styles.taskDetailsRow}>
                                             <span className={styles.taskDetailsLabel}>Claimed Progress:</span>
                                             <span className={styles.taskDetailsValue}>
-                                              <span className={styles.claimedProgressBadge}>{task.progress}%</span>
+                                              <span className={styles.claimedProgressBadge}>
+                                                {effectiveClaimedProgress}%
+                                              </span>
                                             </span>
                                           </div>
 
@@ -572,11 +632,14 @@ export default function MyTasksWorkspacePage() {
                                                         type="checkbox"
                                                         className={styles.checkboxCustom}
                                                         checked={currentSubtask.is_completed}
-                                                        onChange={() => handleToggleSubtask(st.id)}
+                                                        disabled={isChecklistDisabled}
+                                                        onChange={() => !isChecklistDisabled && handleToggleSubtask(st.id)}
                                                         title={
-                                                          currentSubtask.is_completed
-                                                            ? "Mark as incomplete"
-                                                            : "Mark as completed"
+                                                          isChecklistDisabled
+                                                            ? disabledChecklistTooltip
+                                                            : currentSubtask.is_completed
+                                                              ? "Mark as incomplete"
+                                                              : "Mark as completed"
                                                         }
                                                       />
                                                     )}
@@ -637,21 +700,32 @@ export default function MyTasksWorkspacePage() {
                                                         <button
                                                           type="button"
                                                           className={styles.btnAction}
+                                                          disabled={isChecklistDisabled}
                                                           onClick={() =>
+                                                            !isChecklistDisabled &&
                                                             handleStartEditSubtask(
                                                               st.id,
                                                               currentSubtask.name
                                                             )
                                                           }
-                                                          title="Edit subtask name"
+                                                          title={
+                                                            isChecklistDisabled
+                                                              ? disabledChecklistTooltip
+                                                              : "Edit subtask name"
+                                                          }
                                                         >
                                                           <Pencil size={13} />
                                                         </button>
                                                         <button
                                                           type="button"
                                                           className={`${styles.btnAction} ${styles.btnDelete}`}
-                                                          onClick={() => handleDeleteSubtask(task.id, st.id)}
-                                                          title="Delete subtask"
+                                                          disabled={isChecklistDisabled}
+                                                          onClick={() => !isChecklistDisabled && handleDeleteSubtask(task.id, st.id)}
+                                                          title={
+                                                            isChecklistDisabled
+                                                              ? disabledChecklistTooltip
+                                                              : "Delete subtask"
+                                                          }
                                                         >
                                                           <Trash2 size={13} />
                                                         </button>
@@ -710,8 +784,13 @@ export default function MyTasksWorkspacePage() {
                                               <button
                                                 type="button"
                                                 className={styles.addSubtaskBtn}
-                                                onClick={() => handleStartAddSubtask(task.id)}
-                                                title="Add New Subtask"
+                                                disabled={isChecklistDisabled}
+                                                onClick={() => !isChecklistDisabled && handleStartAddSubtask(task.id)}
+                                                title={
+                                                  isChecklistDisabled
+                                                    ? disabledChecklistTooltip
+                                                    : "Add New Subtask"
+                                                }
                                               >
                                                 <PlusCircle size={15} />
                                                 <span>Add New Subtask</span>
