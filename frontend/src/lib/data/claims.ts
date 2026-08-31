@@ -30,6 +30,9 @@ export interface EnrichedClaim extends Claim {
   assignee_name: string;
   assignee_email: string;
   assignee_skill_level: number;
+  validator_id: string;
+  validator_name: string;
+  validator_email: string;
 }
 
 /**
@@ -53,6 +56,7 @@ export function getEnrichedClaims(): EnrichedClaim[] {
     const deliverable = task ? deliverablesMap.get(task.deliverable_id) : undefined;
     const job = deliverable ? jobsMap.get(deliverable.job_id) : undefined;
     const user = task ? usersMap.get(task.assignee_uid) : undefined;
+    const validator = job ? usersMap.get(job.pic_uid) : undefined;
 
     return {
       ...claim,
@@ -71,6 +75,9 @@ export function getEnrichedClaims(): EnrichedClaim[] {
       assignee_name: user?.full_name || "Unknown User",
       assignee_email: user?.email || "",
       assignee_skill_level: user?.skill_level || 1,
+      validator_id: validator?.id || "",
+      validator_name: validator?.full_name || "Unassigned",
+      validator_email: validator?.email || "",
     };
   });
 }

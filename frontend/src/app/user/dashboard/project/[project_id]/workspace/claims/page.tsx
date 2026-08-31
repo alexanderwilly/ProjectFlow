@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useParams } from "next/navigation";
 import {
   FileCheck2,
@@ -12,6 +12,8 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import currentUser from "@/db/current_user.json";
 import projectsData from "@/db/projects.json";
@@ -21,6 +23,8 @@ import styles from "./claims.module.css";
 type StatusFilter = "all" | "approved" | "pending" | "rejected";
 type SortColumn = "progress" | "duration" | "submitted" | "validated";
 type SortOrder = "asc" | "desc";
+
+const ITEMS_PER_PAGE = 5;
 
 export default function MyClaimsWorkspacePage() {
   const params = useParams();
@@ -37,6 +41,9 @@ export default function MyClaimsWorkspacePage() {
   // Sorting state
   const [sortColumn, setSortColumn] = useState<SortColumn>("submitted");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Load claims submitted by current user for this project
   const userClaims = useMemo(() => {
@@ -93,8 +100,9 @@ export default function MyClaimsWorkspacePage() {
         const matchesCode = hierarchyCode.includes(query);
         const matchesStatus = claim.status.toLowerCase().includes(query);
         const matchesDeliverable = claim.deliverable_name.toLowerCase().includes(query);
+        const matchesValidator = claim.validator_name.toLowerCase().includes(query);
 
-        return matchesName || matchesCode || matchesStatus || matchesDeliverable;
+        return matchesName || matchesCode || matchesStatus || matchesDeliverable || matchesValidator;
       }
 
       return true;
@@ -122,6 +130,41 @@ export default function MyClaimsWorkspacePage() {
       return sortOrder === "asc" ? valA - valB : valB - valA;
     });
   }, [userClaims, statusFilter, searchQuery, sortColumn, sortOrder]);
+
+  // Reset page when filter or search changes
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value);
+    setCurrentPage(1);
+  };
+
+  const handleStatusFilterChange = (status: StatusFilter) => {
+    setStatusFilter(status);
+    setCurrentPage(1);
+  };
+
+  // Pagination calculation
+  const totalPages = Math.ceil(filteredClaims.length / ITEMS_PER_PAGE) || 1;
+  const safeCurrentPage = Math.min(Math.max(currentPage, 1), totalPages);
+  const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+  const endIndex = Math.min(startIndex + ITEMS_PER_PAGE, filteredClaims.length);
+
+  const paginatedClaims = useMemo(() => {
+    return filteredClaims.slice(startIndex, endIndex);
+  }, [filteredClaims, startIndex, endIndex]);
+
+  // Generate pagination items (1, 2, ..., N)
+  const getPaginationItems = (page: number, total: number): (number | string)[] => {
+    if (total <= 5) {
+      return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    if (page <= 3) {
+      return [1, 2, 3, "...", total];
+    }
+    if (page >= total - 2) {
+      return [1, "...", total - 2, total - 1, total];
+    }
+    return [1, "...", page - 1, page, page + 1, "...", total];
+  };
 
   // Format date helper
   const formatDateTime = (dateStr: string) => {
@@ -196,9 +239,9 @@ export default function MyClaimsWorkspacePage() {
           <input
             type="text"
             className={styles.searchInput}
-            placeholder="Search by task name, code, or status..."
+            placeholder="Search by task name, code, validator, or status..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={handleSearchChange}
           />
         </div>
 
@@ -208,7 +251,7 @@ export default function MyClaimsWorkspacePage() {
             type="button"
             className={`${styles.filterTab} ${statusFilter === "all" ? styles.filterTabActive : ""
               }`}
-            onClick={() => setStatusFilter("all")}
+            onClick={() => handleStatusFilterChange("all")}
           >
             <span>All Status</span>
             <span
@@ -223,7 +266,7 @@ export default function MyClaimsWorkspacePage() {
             type="button"
             className={`${styles.filterTab} ${statusFilter === "approved" ? styles.filterTabActive : ""
               }`}
-            onClick={() => setStatusFilter("approved")}
+            onClick={() => handleStatusFilterChange("approved")}
           >
             <span>Approved</span>
             <span
@@ -238,7 +281,7 @@ export default function MyClaimsWorkspacePage() {
             type="button"
             className={`${styles.filterTab} ${statusFilter === "pending" ? styles.filterTabActive : ""
               }`}
-            onClick={() => setStatusFilter("pending")}
+            onClick={() => handleStatusFilterChange("pending")}
           >
             <span>Pending</span>
             <span
@@ -253,7 +296,7 @@ export default function MyClaimsWorkspacePage() {
             type="button"
             className={`${styles.filterTab} ${statusFilter === "rejected" ? styles.filterTabActive : ""
               }`}
-            onClick={() => setStatusFilter("rejected")}
+            onClick={() => handleStatusFilterChange("rejected")}
           >
             <span>Rejected</span>
             <span
@@ -279,131 +322,208 @@ export default function MyClaimsWorkspacePage() {
             </p>
           </div>
         ) : (
-          <div className={styles.tableScroll}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th className={`${styles.th} ${styles.thHierarchy}`}>Code Hierarchy</th>
-                  <th className={`${styles.th} ${styles.thTaskName}`}>Task Name</th>
-                  
-                  {/* Sortable: Progress */}
-                  <th
-                    className={`${styles.th} ${styles.thProgress} ${styles.thSortable}`}
-                    onClick={() => handleSort("progress")}
-                    title="Sort by Progress"
-                  >
-                    <div className={styles.thSortContent}>
-                      <span>Progress</span>
-                      {renderSortIcon("progress")}
-                    </div>
-                  </th>
+          <>
+            <div className={styles.tableScroll}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th className={`${styles.th} ${styles.thHierarchy}`}>Code Hierarchy</th>
+                    <th className={`${styles.th} ${styles.thTaskName}`}>Task Name</th>
+                    
+                    {/* Sortable: Progress */}
+                    <th
+                      className={`${styles.th} ${styles.thProgress} ${styles.thSortable}`}
+                      onClick={() => handleSort("progress")}
+                      title="Sort by Progress"
+                    >
+                      <div className={styles.thSortContent}>
+                        <span>Progress</span>
+                        {renderSortIcon("progress")}
+                      </div>
+                    </th>
 
-                  {/* Sortable: Duration */}
-                  <th
-                    className={`${styles.th} ${styles.thDuration} ${styles.thSortable}`}
-                    onClick={() => handleSort("duration")}
-                    title="Sort by Duration"
-                  >
-                    <div className={styles.thSortContent}>
-                      <span>Duration</span>
-                      {renderSortIcon("duration")}
-                    </div>
-                  </th>
+                    {/* Sortable: Duration */}
+                    <th
+                      className={`${styles.th} ${styles.thDuration} ${styles.thSortable}`}
+                      onClick={() => handleSort("duration")}
+                      title="Sort by Duration"
+                    >
+                      <div className={styles.thSortContent}>
+                        <span>Duration</span>
+                        {renderSortIcon("duration")}
+                      </div>
+                    </th>
 
-                  <th className={`${styles.th} ${styles.thStatus}`}>Status</th>
+                    <th className={`${styles.th} ${styles.thStatus}`}>Status</th>
+                    <th className={`${styles.th} ${styles.thValidator}`}>Validator (PIC)</th>
 
-                  {/* Sortable: Submitted At */}
-                  <th
-                    className={`${styles.th} ${styles.thSubmitted} ${styles.thSortable}`}
-                    onClick={() => handleSort("submitted")}
-                    title="Sort by Submitted At"
-                  >
-                    <div className={styles.thSortContent}>
-                      <span>Submitted At</span>
-                      {renderSortIcon("submitted")}
-                    </div>
-                  </th>
+                    {/* Sortable: Submitted At */}
+                    <th
+                      className={`${styles.th} ${styles.thSubmitted} ${styles.thSortable}`}
+                      onClick={() => handleSort("submitted")}
+                      title="Sort by Submitted At"
+                    >
+                      <div className={styles.thSortContent}>
+                        <span>Submitted At</span>
+                        {renderSortIcon("submitted")}
+                      </div>
+                    </th>
 
-                  {/* Sortable: Validated At */}
-                  <th
-                    className={`${styles.th} ${styles.thValidated} ${styles.thSortable}`}
-                    onClick={() => handleSort("validated")}
-                    title="Sort by Validated At"
-                  >
-                    <div className={styles.thSortContent}>
-                      <span>Validated At</span>
-                      {renderSortIcon("validated")}
-                    </div>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredClaims.map((claim) => {
-                  const hierarchyCode = `${claim.job_code}/${claim.deliverable_code}/${claim.task_code}`;
+                    {/* Sortable: Validated At */}
+                    <th
+                      className={`${styles.th} ${styles.thValidated} ${styles.thSortable}`}
+                      onClick={() => handleSort("validated")}
+                      title="Sort by Validated At"
+                    >
+                      <div className={styles.thSortContent}>
+                        <span>Validated At</span>
+                        {renderSortIcon("validated")}
+                      </div>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedClaims.map((claim) => {
+                    const hierarchyCode = `${claim.job_code}/${claim.deliverable_code}/${claim.task_code}`;
+
+                    return (
+                      <tr key={claim.id} className={styles.tr}>
+                        {/* Hierarchy Code */}
+                        <td className={styles.td}>
+                          <span className={styles.codeHierarchyBadge} title="Job / Deliverable / Task Code">
+                            {hierarchyCode}
+                          </span>
+                        </td>
+
+                        {/* Task Name */}
+                        <td className={styles.td}>
+                          <div className={styles.taskCell}>
+                            <span className={styles.taskName}>{claim.task_name}</span>
+                            <span className={styles.taskContext}>{claim.deliverable_name}</span>
+                          </div>
+                        </td>
+
+                        {/* Progress (plain text, no badge/box) */}
+                        <td className={`${styles.td} ${styles.tdProgress}`}>
+                          <span className={styles.progressText}>
+                            {claim.claimed_progress}%
+                          </span>
+                        </td>
+
+                        {/* Duration */}
+                        <td className={styles.td}>
+                          <div className={styles.durationWrapper}>
+                            <Clock size={13} color="#64748b" />
+                            <span>{claim.claimed_duration} mins</span>
+                            <span className={styles.durationHours}>
+                              ({(claim.claimed_duration / 60).toFixed(1)} hrs)
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Status */}
+                        <td className={styles.td}>
+                          {renderStatusBadge(claim.status)}
+                        </td>
+
+                        {/* Validator (PIC) */}
+                        <td className={styles.td}>
+                          <div className={styles.validatorCell}>
+                            <div className={styles.validatorAvatar}>
+                              {claim.validator_name
+                                .split(" ")
+                                .map((n) => n[0])
+                                .slice(0, 2)
+                                .join("")}
+                            </div>
+                            <span className={styles.validatorName}>{claim.validator_name}</span>
+                          </div>
+                        </td>
+
+                        {/* Submitted At */}
+                        <td className={styles.td}>
+                          <span className={styles.dateText}>
+                            {formatDateTime(claim.created_at)}
+                          </span>
+                        </td>
+
+                        {/* Validated At */}
+                        <td className={styles.td}>
+                          {claim.status === "pending" ? (
+                            <span className={styles.emptyDash}>-</span>
+                          ) : (
+                            <span className={styles.dateText}>
+                              {formatDateTime(claim.modified_at)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination Controls */}
+            <div className={styles.paginationContainer}>
+              <div className={styles.paginationInfo}>
+                Showing <span className={styles.paginationHighlight}>{startIndex + 1}</span> to{" "}
+                <span className={styles.paginationHighlight}>{endIndex}</span> of{" "}
+                <span className={styles.paginationHighlight}>{filteredClaims.length}</span> claims
+              </div>
+
+              <div className={styles.paginationControls}>
+                {/* Previous Page Button */}
+                <button
+                  type="button"
+                  className={styles.pageBtn}
+                  onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                  disabled={safeCurrentPage === 1}
+                  aria-label="Previous Page"
+                  title="Previous Page"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+
+                {/* Page Number Buttons */}
+                {getPaginationItems(safeCurrentPage, totalPages).map((item, idx) => {
+                  if (item === "...") {
+                    return (
+                      <span key={`ellipsis-${idx}`} className={styles.pageEllipsis}>
+                        ...
+                      </span>
+                    );
+                  }
+
+                  const pageNum = item as number;
+                  const isActive = pageNum === safeCurrentPage;
 
                   return (
-                    <tr key={claim.id} className={styles.tr}>
-                      {/* Hierarchy Code */}
-                      <td className={styles.td}>
-                        <span className={styles.codeHierarchyBadge} title="Job / Deliverable / Task Code">
-                          {hierarchyCode}
-                        </span>
-                      </td>
-
-                      {/* Task Name */}
-                      <td className={styles.td}>
-                        <div className={styles.taskCell}>
-                          <span className={styles.taskName}>{claim.task_name}</span>
-                          <span className={styles.taskContext}>{claim.deliverable_name}</span>
-                        </div>
-                      </td>
-
-                      {/* Progress (plain text, no badge/box) */}
-                      <td className={`${styles.td} ${styles.tdProgress}`}>
-                        <span className={styles.progressText}>
-                          {claim.claimed_progress}%
-                        </span>
-                      </td>
-
-                      {/* Duration */}
-                      <td className={styles.td}>
-                        <div className={styles.durationWrapper}>
-                          <Clock size={13} color="#64748b" />
-                          <span>{claim.claimed_duration} mins</span>
-                          <span className={styles.durationHours}>
-                            ({(claim.claimed_duration / 60).toFixed(1)} hrs)
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className={styles.td}>
-                        {renderStatusBadge(claim.status)}
-                      </td>
-
-                      {/* Submitted At */}
-                      <td className={styles.td}>
-                        <span className={styles.dateText}>
-                          {formatDateTime(claim.created_at)}
-                        </span>
-                      </td>
-
-                      {/* Validated At */}
-                      <td className={styles.td}>
-                        {claim.status === "pending" ? (
-                          <span className={styles.emptyDash}>-</span>
-                        ) : (
-                          <span className={styles.dateText}>
-                            {formatDateTime(claim.modified_at)}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
+                    <button
+                      key={`page-${pageNum}`}
+                      type="button"
+                      className={`${styles.pageNumberBtn} ${isActive ? styles.pageNumberActive : ""}`}
+                      onClick={() => setCurrentPage(pageNum)}
+                    >
+                      {pageNum}
+                    </button>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+
+                {/* Next Page Button */}
+                <button
+                  type="button"
+                  className={styles.pageBtn}
+                  onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                  disabled={safeCurrentPage === totalPages}
+                  aria-label="Next Page"
+                  title="Next Page"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </div>
     </div>
