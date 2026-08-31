@@ -229,22 +229,45 @@
 .sortableHeader {
   cursor: pointer;
   user-select: none;
-  transition: color 0.15s;
+  transition: all 0.15s ease;
 }
 
 .sortableHeader:hover {
-  color: #111827;
+  background-color: #f1f5f9;
+  color: #0f172a;
 }
 
 .sortContent {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 
-.sortArrow {
+.sortIconInactive {
+  color: #94a3b8;
+  opacity: 0.5;
+  transition: all 0.15s ease;
+}
+
+.sortableHeader:hover .sortIconInactive {
+  opacity: 1;
+  color: #475569;
+}
+
+.sortIconActive {
   color: #0d6efd;
-  font-weight: 700;
+}
+
+.estHoursText {
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.remHoursText {
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
 }
 
 .tableBody tr {

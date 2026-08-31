@@ -2,7 +2,17 @@
 
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, LayoutGrid, List as ListIcon, Plus, Calendar, User } from 'lucide-react';
+import {
+  Search,
+  LayoutGrid,
+  List as ListIcon,
+  Plus,
+  Calendar,
+  User,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+} from 'lucide-react';
 import projectsData from '@/db/projects.json';
 import usersData from '@/db/users.json';
 import currentUser from '@/db/current_user.json';
@@ -121,6 +131,18 @@ export default function DashboardPage() {
     }
   };
 
+  // Render Sort Icon helper
+  const renderSortIcon = (field: SortField) => {
+    if (sortField !== field) {
+      return <ArrowUpDown size={13} className={styles.sortIconInactive} />;
+    }
+    return sortDirection === 'asc' ? (
+      <ArrowUp size={13} className={styles.sortIconActive} />
+    ) : (
+      <ArrowDown size={13} className={styles.sortIconActive} />
+    );
+  };
+
   // Filter project
   const filteredProjects = allProjects.filter(project =>
     project.title.toLowerCase().includes(searchQuery.toLowerCase())
@@ -225,17 +247,37 @@ export default function DashboardPage() {
           {/* Display List View */}
           <div className={styles.listHeader}>
             {/* Interactive Headers */}
-            <div className={`${styles.colTitle} ${styles.sortableHeader}`} onClick={() => handleSort('title')}>
-              PROJECT {sortField === 'title' && (<span>{sortDirection === 'asc' ? '↑' : '↓'}</span>)}
+            <div
+              className={`${styles.colTitle} ${styles.sortableHeader}`}
+              onClick={() => handleSort('title')}
+              title="Sort by Project Name"
+            >
+              <span>PROJECT</span>
+              {renderSortIcon('title')}
             </div>
-            <div className={`${styles.colLeader} ${styles.sortableHeader}`} onClick={() => handleSort('projectLeader')}>
-              PROJECT LEADER {sortField === 'projectLeader' && (<span>{sortDirection === 'asc' ? '↑' : '↓'}</span>)}
+            <div
+              className={`${styles.colLeader} ${styles.sortableHeader}`}
+              onClick={() => handleSort('projectLeader')}
+              title="Sort by Project Leader"
+            >
+              <span>PROJECT LEADER</span>
+              {renderSortIcon('projectLeader')}
             </div>
-            <div className={`${styles.colDate} ${styles.sortableHeader}`} onClick={() => handleSort('startDate')}>
-              START DATE {sortField === 'startDate' && (<span>{sortDirection === 'asc' ? '↑' : '↓'}</span>)}
+            <div
+              className={`${styles.colDate} ${styles.sortableHeader}`}
+              onClick={() => handleSort('startDate')}
+              title="Sort by Start Date"
+            >
+              <span>START DATE</span>
+              {renderSortIcon('startDate')}
             </div>
-            <div className={`${styles.colDate} ${styles.sortableHeader}`} onClick={() => handleSort('endDate')}>
-              END DATE {sortField === 'endDate' && (<span>{sortDirection === 'asc' ? '↑' : '↓'}</span>)}
+            <div
+              className={`${styles.colDate} ${styles.sortableHeader}`}
+              onClick={() => handleSort('endDate')}
+              title="Sort by End Date"
+            >
+              <span>END DATE</span>
+              {renderSortIcon('endDate')}
             </div>
           </div>
           {/* Project card (List view) */}

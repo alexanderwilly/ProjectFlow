@@ -1,0 +1,92 @@
+import claimsData from "@/db/claims.json";
+import tasksData from "@/db/tasks.json";
+import deliverablesData from "@/db/deliverables.json";
+import jobsData from "@/db/jobs.json";
+import usersData from "@/db/users.json";
+
+export interface Claim {
+  id: string;
+  task_id: string;
+  claimed_progress: number;
+  claimed_duration: number;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  modified_at: string;
+}
+
+export interface EnrichedClaim extends Claim {
+  task_name: string;
+  task_code: string;
+  task_current_progress: number;
+  task_status: string;
+  task_weight: number;
+  deliverable_name: string;
+  deliverable_code: string;
+  job_title: string;
+  job_code: string;
+  job_type: "quantitative" | "qualitative";
+  project_id: string;
+  assignee_id: string;
+  assignee_name: string;
+  assignee_email: string;
+  assignee_skill_level: number;
+}
+
+/**
+ * Get all raw claims
+ */
+export function getAllClaims(): Claim[] {
+  return claimsData as Claim[];
+}
+
+/**
+ * Get all claims enriched with Task, Deliverable, Job, and User details
+ */
+export function getEnrichedClaims(): EnrichedClaim[] {
+  const tasksMap = new Map(tasksData.map((t) => [t.id, t]));
+  const deliverablesMap = new Map(deliverablesData.map((d) => [d.id, d]));
+  const jobsMap = new Map(jobsData.map((j) => [j.id, j]));
+  const usersMap = new Map(usersData.map((u) => [u.id, u]));
+
+  return (claimsData as Claim[]).map((claim) => {
+    const task = tasksMap.get(claim.task_id);
+    const deliverable = task ? deliverablesMap.get(task.deliverable_id) : undefined;
+    const job = deliverable ? jobsMap.get(deliverable.job_id) : undefined;
+    const user = task ? usersMap.get(task.assignee_uid) : undefined;
+
+    return {
+      ...claim,
+      task_name: task?.name || "Unknown Task",
+      task_code: task?.task_code || "TASK-?",
+      task_current_progress: task?.progress || 0,
+      task_status: task?.status || "Unknown",
+      task_weight: task?.weight || 0,
+      deliverable_name: deliverable?.name || "Unknown Deliverable",
+      deliverable_code: deliverable?.deliverable_code || "DELIV-?",
+      job_title: job?.title || "Unknown Job",
+      job_code: job?.job_code || "JOB-?",
+      job_type: (job?.type as "quantitative" | "qualitative") || "quantitative",
+      project_id: job?.project_id || "",
+      assignee_id: user?.id || "",
+      assignee_name: user?.full_name || "Unknown User",
+      assignee_email: user?.email || "",
+      assignee_skill_level: user?.skill_level || 1,
+    };
+  });
+}
+
+/**
+ * Get claims for a specific project
+ */
+export function getProjectClaims(projectId: string): EnrichedClaim[] {
+  return getEnrichedClaims().filter((c) => c.project_id === projectId);
+}
+
+/**
+ * Get claims submitted by a specific user in a project
+ */
+export function getUserProjectClaims(projectId: string, userId: string): EnrichedClaim[] {
+  return getEnrichedClaims().filter(
+    (c) => c.project_id === projectId && c.assignee_id === userId
+  );
+}

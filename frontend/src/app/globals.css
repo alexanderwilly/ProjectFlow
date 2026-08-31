@@ -18,6 +18,19 @@
   --type-quantitative: #6d28d9;
   --type-quantitative-bg: rgba(200, 182, 255, 0.25);
   --type-quantitative-border: rgba(200, 182, 255, 0.5);
+
+  /* Claim & Task Status Colors */
+  --status-approved: #15803d;
+  --status-approved-bg: #dcfce7;
+  --status-approved-border: #bbf7d0;
+
+  --status-pending: #b45309;
+  --status-pending-bg: #fef3c7;
+  --status-pending-border: #fde68a;
+
+  --status-rejected: #b91c1c;
+  --status-rejected-bg: #fee2e2;
+  --status-rejected-border: #fecaca;
 }
 
 @media (prefers-color-scheme: dark) {

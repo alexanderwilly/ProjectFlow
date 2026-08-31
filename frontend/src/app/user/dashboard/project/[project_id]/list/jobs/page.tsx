@@ -18,6 +18,9 @@ import {
   AlertCircle,
   Briefcase,
   Award,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { getEnrichedJobsByProject, EnrichedJob, User } from "@/lib/data/jobs";
 import projectsData from "@/db/projects.json";
@@ -27,7 +30,7 @@ import styles from "./jobs.module.css";
 
 type ViewMode = "list" | "grid";
 type TypeFilter = "all" | "quantitative" | "qualitative";
-type SortField = "title" | "type" | "pic" | "level" | "hours" | "claimed" | "validated" | null;
+type SortField = "pic" | "level" | "est_hours" | "rem_hours" | null;
 type SortDirection = "asc" | "desc";
 
 export default function JobListPage() {
@@ -103,6 +106,18 @@ export default function JobListPage() {
     }
   };
 
+  // Render Sort Icon helper
+  const renderSortIcon = (field: SortField) => {
+    if (sortField !== field) {
+      return <ArrowUpDown size={13} className={styles.sortIconInactive} />;
+    }
+    return sortDirection === "asc" ? (
+      <ArrowUp size={13} className={styles.sortIconActive} />
+    ) : (
+      <ArrowDown size={13} className={styles.sortIconActive} />
+    );
+  };
+
   // Filtered & Sorted Jobs
   const filteredAndSortedJobs = useMemo(() => {
     let result = allJobs.filter((job) => {
@@ -122,14 +137,6 @@ export default function JobListPage() {
         let bVal: string | number = 0;
 
         switch (sortField) {
-          case "title":
-            aVal = a.title.toLowerCase();
-            bVal = b.title.toLowerCase();
-            break;
-          case "type":
-            aVal = a.type;
-            bVal = b.type;
-            break;
           case "pic":
             aVal = a.pic.full_name.toLowerCase();
             bVal = b.pic.full_name.toLowerCase();
@@ -138,18 +145,16 @@ export default function JobListPage() {
             aVal = a.minimal_job_level;
             bVal = b.minimal_job_level;
             break;
-          case "hours":
+          case "est_hours":
             aVal = a.estimated_hours;
             bVal = b.estimated_hours;
             break;
-          case "claimed":
-            aVal = a.claimedProgress;
-            bVal = b.claimedProgress;
+          case "rem_hours":
+            aVal = a.remainingHours;
+            bVal = b.remainingHours;
             break;
-          case "validated":
-            aVal = a.validatedProgress;
-            bVal = b.validatedProgress;
-            break;
+          default:
+            return 0;
         }
 
         if (typeof aVal === "string" && typeof bVal === "string") {
@@ -157,6 +162,7 @@ export default function JobListPage() {
             ? aVal.localeCompare(bVal)
             : bVal.localeCompare(aVal);
         }
+
         return sortDirection === "asc"
           ? (aVal as number) - (bVal as number)
           : (bVal as number) - (aVal as number);
@@ -164,7 +170,7 @@ export default function JobListPage() {
     }
 
     return result;
-  }, [rawJobs, searchQuery, typeFilter, sortField, sortDirection]);
+  }, [allJobs, searchQuery, typeFilter, sortField, sortDirection]);
 
   // Navigate to job detail page
   const handleJobClick = (jobId: string) => {
@@ -268,85 +274,71 @@ export default function JobListPage() {
           <table className={styles.table}>
             <thead className={styles.tableHeader}>
               <tr>
-                <th
-                  className={`${styles.th} ${styles.sortableHeader} ${styles.colJob}`}
-                  onClick={() => handleSort("title")}
-                >
-                  <div className={styles.sortContent}>
-                    <span>Job Title</span>
-                    {sortField === "title" && (
-                      <span className={styles.sortArrow}>
-                        {sortDirection === "asc" ? "↑" : "↓"}
-                      </span>
-                    )}
-                  </div>
+                {/* Non-sortable: Job Title */}
+                <th className={`${styles.th} ${styles.colJob}`}>
+                  <span>Job Title</span>
                 </th>
-                <th
-                  className={`${styles.th} ${styles.sortableHeader}`}
-                  onClick={() => handleSort("type")}
-                >
-                  <div className={styles.sortContent}>
-                    <span>Type</span>
-                    {sortField === "type" && (
-                      <span className={styles.sortArrow}>
-                        {sortDirection === "asc" ? "↑" : "↓"}
-                      </span>
-                    )}
-                  </div>
+
+                {/* Non-sortable: Type */}
+                <th className={styles.th}>
+                  <span>Type</span>
                 </th>
+
+                {/* Sortable: PIC */}
                 <th
                   className={`${styles.th} ${styles.sortableHeader}`}
                   onClick={() => handleSort("pic")}
+                  title="Sort by PIC"
                 >
                   <div className={styles.sortContent}>
                     <span>PIC</span>
-                    {sortField === "pic" && (
-                      <span className={styles.sortArrow}>
-                        {sortDirection === "asc" ? "↑" : "↓"}
-                      </span>
-                    )}
+                    {renderSortIcon("pic")}
                   </div>
                 </th>
+
+                {/* Sortable: Min Level */}
                 <th
                   className={`${styles.th} ${styles.sortableHeader}`}
                   style={{ textAlign: "center" }}
                   onClick={() => handleSort("level")}
+                  title="Sort by Min Level"
                 >
                   <div className={styles.sortContent} style={{ justifyContent: "center", width: "100%" }}>
                     <span>Min Level</span>
-                    {sortField === "level" && (
-                      <span className={styles.sortArrow}>
-                        {sortDirection === "asc" ? "↑" : "↓"}
-                      </span>
-                    )}
+                    {renderSortIcon("level")}
                   </div>
                 </th>
+
+                {/* Sortable: Est. Hours */}
                 <th
                   className={`${styles.th} ${styles.sortableHeader}`}
-                  onClick={() => handleSort("hours")}
+                  onClick={() => handleSort("est_hours")}
+                  title="Sort by Estimated Hours"
                 >
                   <div className={styles.sortContent}>
-                    <span>Est. / Rem. Hours</span>
-                    {sortField === "hours" && (
-                      <span className={styles.sortArrow}>
-                        {sortDirection === "asc" ? "↑" : "↓"}
-                      </span>
-                    )}
+                    <span>Est. Hours</span>
+                    {renderSortIcon("est_hours")}
                   </div>
                 </th>
+
+                {/* Sortable: Remaining Hours */}
                 <th
                   className={`${styles.th} ${styles.sortableHeader}`}
-                  onClick={() => handleSort("validated")}
+                  onClick={() => handleSort("rem_hours")}
+                  title="Sort by Remaining Hours"
                 >
                   <div className={styles.sortContent}>
-                    <span>Progress (Claimed / Validated)</span>
-                    {sortField === "validated" && (
-                      <span className={styles.sortArrow}>
-                        {sortDirection === "asc" ? "↑" : "↓"}
-                      </span>
-                    )}
+                    <span>Rem. Hours</span>
+                    {renderSortIcon("rem_hours")}
                   </div>
                 </th>
+
+                {/* Non-sortable: Progress */}
+                <th className={styles.th}>
+                  <span>Progress (Claimed / Validated)</span>
+                </th>
+
+                {/* Non-sortable: Quick Actions */}
                 <th className={styles.th} style={{ textAlign: "right" }}>
                   Quick Actions
                 </th>
@@ -355,7 +347,7 @@ export default function JobListPage() {
             <tbody className={styles.tableBody}>
               {filteredAndSortedJobs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className={styles.emptyState}>
+                  <td colSpan={8} className={styles.emptyState}>
                     <Briefcase size={36} className={styles.emptyIcon} />
                     <p>No jobs found matching your filter criteria.</p>
                   </td>
@@ -417,14 +409,18 @@ export default function JobListPage() {
                       </span>
                     </td>
 
-                    {/* Estimated & Remaining Hours */}
+                    {/* Estimated Hours */}
                     <td className={styles.td}>
-                      <div className={styles.hoursCell}>
-                        <span className={styles.estHours}>{job.estimated_hours.toFixed(1)} hrs est.</span>
-                        <span className={styles.remHours}>
-                          {job.remainingHours.toFixed(1)} hrs remaining
-                        </span>
-                      </div>
+                      <span className={styles.estHoursText}>
+                        {job.estimated_hours.toFixed(1)} hrs
+                      </span>
+                    </td>
+
+                    {/* Remaining Hours */}
+                    <td className={styles.td}>
+                      <span className={styles.remHoursText}>
+                        {job.remainingHours.toFixed(1)} hrs
+                      </span>
                     </td>
 
                     {/* Progress (Claimed vs Validated) */}
