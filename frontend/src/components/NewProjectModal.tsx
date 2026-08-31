@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Plus } from "lucide-react";
+import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import styles from "./NewProjectModal.module.css";
 
@@ -186,8 +186,7 @@ export default function NewProjectModal({
               Cancel
             </button>
             <button type="submit" className={styles.btnSubmit}>
-              <Plus size={16} />
-              <span>Create Project</span>
+              Create Project
             </button>
           </div>
         </form>

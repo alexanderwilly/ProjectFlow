@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, Plus } from "lucide-react";
+import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import styles from "./NewDeliverableModal.module.css";
 
@@ -140,8 +140,7 @@ export default function NewDeliverableModal({
               Cancel
             </button>
             <button type="submit" className={styles.btnSubmit}>
-              <Plus size={16} />
-              <span>Create Deliverable</span>
+              Create Deliverable
             </button>
           </div>
         </form>

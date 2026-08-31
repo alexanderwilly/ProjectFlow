@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Plus, AlertCircle, Clock } from "lucide-react";
+import { X, AlertCircle, Clock } from "lucide-react";
 import { toast } from "react-toastify";
 import { getProjectEnrolledUsers, User } from "@/lib/data/jobs";
 import styles from "./NewJobModal.module.css";
@@ -290,8 +290,7 @@ export default function NewJobModal({
               Cancel
             </button>
             <button type="submit" className={styles.btnSubmit}>
-              <Plus size={16} />
-              <span>Create Job</span>
+              Create Job
             </button>
           </div>
         </form>

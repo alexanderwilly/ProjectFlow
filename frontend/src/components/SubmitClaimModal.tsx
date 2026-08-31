@@ -1,0 +1,161 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { X, Clock, FileText, Send, CheckCircle2 } from "lucide-react";
+import { toast } from "react-toastify";
+import { WorkspaceTask } from "@/lib/data/workspace";
+import styles from "./SubmitClaimModal.module.css";
+
+interface SubmitClaimModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  task: WorkspaceTask | null;
+  currentProgress: number;
+  deliverableName?: string;
+  onSubmit: (taskId: string, durationMinutes: number) => void;
+}
+
+export default function SubmitClaimModal({
+  isOpen,
+  onClose,
+  task,
+  currentProgress,
+  deliverableName,
+  onSubmit,
+}: SubmitClaimModalProps) {
+  const [durationMinutes, setDurationMinutes] = useState<number | string>(60);
+
+  useEffect(() => {
+    if (isOpen) {
+      setDurationMinutes(60);
+    }
+  }, [isOpen]);
+
+  if (!isOpen || !task) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const duration = Number(durationMinutes);
+    if (isNaN(duration) || duration <= 0) {
+      toast.error("Please enter a valid work duration greater than 0 minutes.");
+      return;
+    }
+
+    onSubmit(task.id, duration);
+  };
+
+  return (
+    <div className={styles.modalBackdrop} onClick={onClose}>
+      <div
+        className={styles.modalContent}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className={styles.modalHeader}>
+          <div className={styles.headerText}>
+            <h2 className={styles.modalTitle}>
+              <Send size={20} color="#0d6efd" />
+              <span>Submit Task Claim</span>
+            </h2>
+            <p className={styles.modalSubtitle}>
+              Submit work progress and duration claim for validator verification
+            </p>
+          </div>
+          <button
+            type="button"
+            className={styles.closeBtn}
+            onClick={onClose}
+            title="Close modal"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className={styles.modalForm}>
+          {/* Read-Only Details Card */}
+          <div className={styles.readOnlyCard}>
+            <div className={styles.readOnlyRow}>
+              <span className={styles.readOnlyLabel}>Task Code:</span>
+              <span className={styles.readOnlyValue}>
+                <span className={styles.codeBadge}>{task.task_code}</span>
+              </span>
+            </div>
+
+            <div className={styles.readOnlyRow}>
+              <span className={styles.readOnlyLabel}>Task Name:</span>
+              <span className={styles.readOnlyValue}>{task.name}</span>
+            </div>
+
+            {deliverableName && (
+              <div className={styles.readOnlyRow}>
+                <span className={styles.readOnlyLabel}>Deliverable:</span>
+                <span className={styles.readOnlyValue}>{deliverableName}</span>
+              </div>
+            )}
+
+            <div className={styles.divider} />
+
+            <div className={styles.readOnlyRow}>
+              <span className={styles.readOnlyLabel}>Previous Claimed Progress:</span>
+              <span className={styles.readOnlyValue}>
+                <span className={styles.progressBadge}>{task.progress}%</span>
+              </span>
+            </div>
+
+            <div className={styles.readOnlyRow}>
+              <span className={styles.readOnlyLabel}>New Claimed Progress:</span>
+              <span className={styles.readOnlyValue}>
+                <span className={styles.currentProgressBadge}>{currentProgress}%</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Editable Work Duration */}
+          <div className={styles.formGroup}>
+            <label htmlFor="durationMinutes" className={styles.label}>
+              Work Duration (Minutes) <span className={styles.requiredStar}>*</span>
+            </label>
+            <div className={styles.inputWrapper}>
+              <Clock size={16} className={styles.inputIcon} />
+              <input
+                id="durationMinutes"
+                type="number"
+                min="1"
+                step="1"
+                className={styles.input}
+                placeholder="e.g. 120"
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(e.target.value)}
+                required
+                autoFocus
+              />
+            </div>
+            <span className={styles.helperText}>
+              Specify the total minutes dedicated to this task for this claim submission.
+            </span>
+          </div>
+
+          {/* Cancel and Submit Button */}
+          <div className={styles.modalFooter}>
+            <button
+              type="button"
+              className={styles.btnCancel}
+              onClick={onClose}
+            >
+              <span>Cancel</span>
+            </button>
+
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+            >
+              <span>Submit Claim</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
