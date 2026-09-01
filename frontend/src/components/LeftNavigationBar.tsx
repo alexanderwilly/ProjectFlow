@@ -55,6 +55,10 @@ export default function LeftNavigationBar() {
           name: "My Claims",
           path: `/user/dashboard/project/${projectId}/workspace/claims`,
         },
+        {
+          name: "My Validations",
+          path: `/user/dashboard/project/${projectId}/workspace/validations`,
+        },
       ],
     },
     {
