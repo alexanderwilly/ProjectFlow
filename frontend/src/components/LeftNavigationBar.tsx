@@ -67,8 +67,8 @@ export default function LeftNavigationBar() {
           path: `/user/dashboard/project/${projectId}/list/jobs`,
         },
         {
-          name: "Claim List",
-          path: `/user/dashboard/project/${projectId}/list/claims`,
+          name: "Validation List",
+          path: `/user/dashboard/project/${projectId}/list/validations`,
         },
       ],
     },
