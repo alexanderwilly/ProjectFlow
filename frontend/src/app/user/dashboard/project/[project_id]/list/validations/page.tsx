@@ -14,13 +14,10 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowDown,
-  UserCheck,
-  Globe,
 } from "lucide-react";
 import currentUser from "@/db/current_user.json";
 import projectsData from "@/db/projects.json";
 import {
-  getProjectValidations,
   getValidatorProjectValidations,
   EnrichedValidation,
 } from "@/lib/data/validations";
@@ -28,7 +25,6 @@ import ValidateTaskModal from "@/components/ValidateTaskModal";
 import ValidationDetailsModal from "@/components/ValidationDetailsModal";
 import styles from "./validations.module.css";
 
-type ScopeType = "my-jobs" | "all";
 type StatusTabType = "pending" | "history";
 type SortOrder = "asc" | "desc";
 const ITEMS_PER_PAGE = 5;
@@ -41,10 +37,7 @@ export default function ValidationListPage() {
   const project = projectsData.find((p) => p.id === projectId);
   const projectName = project ? project.name : `Project ${projectId}`;
 
-  // 1. Scope Switcher state: "my-jobs" (PIC View) vs "all" (Project Lead View)
-  const [viewScope, setViewScope] = useState<ScopeType>("my-jobs");
-
-  // 2. Status Switcher state: "pending" vs "history" (Approved & Rejected)
+  // Status Switcher state: "pending" vs "history" (Approved & Rejected)
   const [statusTab, setStatusTab] = useState<StatusTabType>("pending");
 
   // Search & Sorting states
@@ -65,29 +58,14 @@ export default function ValidationListPage() {
     return getValidatorProjectValidations(projectId, currentUser.id);
   }, [projectId]);
 
-  // All project validations
-  const allProjectValidations = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectValidations(projectId);
-  }, [projectId]);
-
-  // Active dataset based on selected scope
-  const activeScopeDataset = viewScope === "my-jobs" ? myJobValidations : allProjectValidations;
-
-  // Counts for Status Tabs within current active scope
+  // Counts for Status Tabs
   const pendingCount = useMemo(() => {
-    return activeScopeDataset.filter((v) => v.status === "pending").length;
-  }, [activeScopeDataset]);
+    return myJobValidations.filter((v) => v.status === "pending").length;
+  }, [myJobValidations]);
 
   const historyCount = useMemo(() => {
-    return activeScopeDataset.filter((v) => v.status === "approved" || v.status === "rejected").length;
-  }, [activeScopeDataset]);
-
-  // Handle Scope Switch
-  const handleScopeChange = (scope: ScopeType) => {
-    setViewScope(scope);
-    setCurrentPage(1);
-  };
+    return myJobValidations.filter((v) => v.status === "approved" || v.status === "rejected").length;
+  }, [myJobValidations]);
 
   // Handle Status Tab Switch
   const handleStatusTabChange = (tab: StatusTabType) => {
@@ -100,10 +78,10 @@ export default function ValidationListPage() {
     setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
   };
 
-  // Open appropriate modal (ValidateTaskModal for PIC pending validations, ValidationDetailsModal for history/lead)
+  // Open appropriate modal (ValidateTaskModal for pending validations, ValidationDetailsModal for history)
   const handleOpenModal = (val: EnrichedValidation) => {
     setSelectedValidation(val);
-    if (viewScope === "my-jobs" && statusTab === "pending") {
+    if (statusTab === "pending") {
       setIsValidateModalOpen(true);
     } else {
       setIsDetailsModalOpen(true);
@@ -113,7 +91,7 @@ export default function ValidationListPage() {
   // Filtered & Sorted validations
   const filteredValidations = useMemo(() => {
     // 1. Filter by Status Tab
-    let list = activeScopeDataset.filter((v) => {
+    let list = myJobValidations.filter((v) => {
       if (statusTab === "pending") {
         return v.status === "pending";
       }
@@ -129,7 +107,6 @@ export default function ValidationListPage() {
         const matchesCode = hierarchyCode.includes(query);
         const matchesDeliverable = val.deliverable_name.toLowerCase().includes(query);
         const matchesAssignee = val.assignee_name.toLowerCase().includes(query);
-        const matchesValidator = val.validator_name.toLowerCase().includes(query);
         const matchesStatus = val.status.toLowerCase().includes(query);
 
         return (
@@ -137,7 +114,6 @@ export default function ValidationListPage() {
           matchesCode ||
           matchesDeliverable ||
           matchesAssignee ||
-          matchesValidator ||
           matchesStatus
         );
       });
@@ -155,7 +131,7 @@ export default function ValidationListPage() {
         return sortOrder === "asc" ? timeA - timeB : timeB - timeA;
       }
     });
-  }, [activeScopeDataset, statusTab, searchQuery, sortOrder]);
+  }, [myJobValidations, statusTab, searchQuery, sortOrder]);
 
   // Reset page when search changes
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -238,7 +214,6 @@ export default function ValidationListPage() {
   };
 
   const isHistoryTab = statusTab === "history";
-  const isProjectLeadView = viewScope === "all";
 
   return (
     <div className={styles.container}>
@@ -248,38 +223,15 @@ export default function ValidationListPage() {
           <h1 className={styles.pageTitle}>
             <ClipboardCheck size={26} color="#0d6efd" />
             <span>Validation List</span>
-            <span className={styles.countBadge}>{activeScopeDataset.length} Validations</span>
+            <span className={styles.countBadge}>{myJobValidations.length} Validations</span>
           </h1>
           <p className={styles.pageSubtitle}>
-            Manage and review task progress submissions for <strong>{projectName}</strong>
+            Review and manage task progress submissions for your managed jobs in <strong>{projectName}</strong>
           </p>
         </div>
       </div>
 
-      {/* Level 1: Scope Switcher (My Job Validations vs All Validations) */}
-      <div className={styles.scopeSwitcher}>
-        <button
-          type="button"
-          className={`${styles.scopeBtn} ${viewScope === "my-jobs" ? styles.scopeBtnActive : ""}`}
-          onClick={() => handleScopeChange("my-jobs")}
-        >
-          <UserCheck size={16} />
-          <span>My Job Validations (PIC View)</span>
-          <span className={styles.scopeBadge}>{myJobValidations.length}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`${styles.scopeBtn} ${viewScope === "all" ? styles.scopeBtnActive : ""}`}
-          onClick={() => handleScopeChange("all")}
-        >
-          <Globe size={16} />
-          <span>All Validations (Project Lead View)</span>
-          <span className={styles.scopeBadge}>{allProjectValidations.length}</span>
-        </button>
-      </div>
-
-      {/* Level 2: Controls Bar with Search & Status Tabs (Pending vs History) */}
+      {/* Controls Bar with Search & Status Tabs (Pending vs History) */}
       <div className={styles.controlsBar}>
         {/* Search Bar */}
         <div className={styles.searchWrapper}>
@@ -287,11 +239,7 @@ export default function ValidationListPage() {
           <input
             type="text"
             className={styles.searchInput}
-            placeholder={
-              isProjectLeadView
-                ? "Search by task, code, validator, assignee, or status..."
-                : "Search by task, code, assignee, or status..."
-            }
+            placeholder="Search by task name, code, assignee, or status..."
             value={searchQuery}
             onChange={handleSearchChange}
           />
@@ -343,12 +291,8 @@ export default function ValidationListPage() {
               {searchQuery
                 ? "No validations match your search criteria."
                 : statusTab === "pending"
-                ? viewScope === "my-jobs"
-                  ? "All task validations under your managed jobs have been reviewed."
-                  : "No pending validations awaiting review across the project."
-                : viewScope === "my-jobs"
-                ? "No approved or rejected validations found for your managed jobs."
-                : "No validation history records found for this project."}
+                ? "All task validations under your managed jobs have been reviewed."
+                : "No approved or rejected validations found for your managed jobs."}
             </p>
           </div>
         ) : (
@@ -360,12 +304,6 @@ export default function ValidationListPage() {
                     <th className={`${styles.th} ${styles.thHierarchy}`}>Code Hierarchy</th>
                     <th className={`${styles.th} ${styles.thTaskName}`}>Task Name</th>
                     <th className={`${styles.th} ${styles.thStatus}`}>Status</th>
-                    
-                    {/* Project Lead View ONLY: Validator (PIC) column before Assignee */}
-                    {isProjectLeadView && (
-                      <th className={`${styles.th} ${styles.thValidator}`}>Validator (PIC)</th>
-                    )}
-
                     <th className={`${styles.th} ${styles.thAssignee}`}>Assignee</th>
 
                     {/* Date Column: "Submitted At" for Pending tab, "Validated At" for History tab */}
@@ -385,7 +323,7 @@ export default function ValidationListPage() {
                     </th>
 
                     <th className={`${styles.th} ${styles.thActions}`}>
-                      {viewScope === "my-jobs" && statusTab === "pending" ? "Review" : "View Details"}
+                      {statusTab === "pending" ? "Validate" : "View Details"}
                     </th>
                   </tr>
                 </thead>
@@ -415,22 +353,6 @@ export default function ValidationListPage() {
                           {renderStatusBadge(val.status)}
                         </td>
 
-                        {/* Project Lead View ONLY: Validator (PIC) Name */}
-                        {isProjectLeadView && (
-                          <td className={styles.td}>
-                            <div className={styles.validatorCell}>
-                              <div className={styles.validatorAvatar}>
-                                {val.validator_name
-                                  .split(" ")
-                                  .map((n) => n[0])
-                                  .slice(0, 2)
-                                  .join("")}
-                              </div>
-                              <span className={styles.validatorName}>{val.validator_name}</span>
-                            </div>
-                          </td>
-                        )}
-
                         {/* 4. Assignee Name */}
                         <td className={styles.td}>
                           <div className={styles.assigneeCell}>
@@ -452,16 +374,16 @@ export default function ValidationListPage() {
                           </span>
                         </td>
 
-                        {/* 6. View Details / Review Button */}
+                        {/* 6. View Details / Validate Button */}
                         <td className={styles.td}>
                           <div className={styles.actionsWrapper}>
                             <button
                               type="button"
                               className={styles.viewDetailsBtn}
                               onClick={() => handleOpenModal(val)}
-                              title={viewScope === "my-jobs" && statusTab === "pending" ? "Review & Validate Task" : "View Validation Details"}
+                              title={statusTab === "pending" ? "Review & Validate Task" : "View Validation Details"}
                             >
-                              <span>{viewScope === "my-jobs" && statusTab === "pending" ? "Validate" : "Details"}</span>
+                              <span>{statusTab === "pending" ? "Validate" : "Details"}</span>
                               <ArrowRight size={14} />
                             </button>
                           </div>
@@ -536,14 +458,14 @@ export default function ValidationListPage() {
         )}
       </div>
 
-      {/* 1. Interactive PIC Task Validation Modal (for Pending validations in PIC view) */}
+      {/* 1. Interactive PIC Task Validation Modal (for Pending validations) */}
       <ValidateTaskModal
         isOpen={isValidateModalOpen}
         onClose={() => setIsValidateModalOpen(false)}
         validation={selectedValidation}
       />
 
-      {/* 2. Read-Only Validation Details Modal (for History & Lead view) */}
+      {/* 2. Read-Only Validation Details Modal (for History) */}
       <ValidationDetailsModal
         isOpen={isDetailsModalOpen}
         onClose={() => setIsDetailsModalOpen(false)}

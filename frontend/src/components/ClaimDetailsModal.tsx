@@ -126,6 +126,25 @@ export default function ClaimDetailsModal({
 
             <div className={styles.divider} />
 
+            {/* Assignee */}
+            <div className={styles.detailsRow}>
+              <span className={styles.detailsLabel}>Assignee:</span>
+              <span className={styles.detailsValue}>
+                <div className={styles.assigneeWrapper}>
+                  <div className={styles.assigneeAvatar}>
+                    {claim.assignee_name
+                      .split(" ")
+                      .map((n) => n[0])
+                      .slice(0, 2)
+                      .join("")}
+                  </div>
+                  <span className={styles.assigneeName}>{claim.assignee_name}</span>
+                </div>
+              </span>
+            </div>
+
+            <div className={styles.divider} />
+
             {/* Claimed Progress */}
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>Claimed Progress:</span>

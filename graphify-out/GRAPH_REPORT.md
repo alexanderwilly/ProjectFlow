@@ -1,16 +1,16 @@
 # Graph Report - ProjectFlow  (2026-09-01)
 
 ## Corpus Check
-- 49 files · ~58,827 words
+- 49 files · ~60,826 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 257 nodes · 310 edges · 36 communities (16 shown, 6 thin omitted)
+- 259 nodes · 322 edges · 34 communities (16 shown, 6 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `75d03df5`
+- Built from commit: `62b59ec9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -31,7 +31,7 @@
 - graphify Agent Rules & Workflows
 - Agent Development Guidelines
 - ESLint Configuration
-- list/validations/page.tsx
+- validations.ts
 - claims.ts
 - File Icon Asset
 - Globe Icon Asset
@@ -40,10 +40,10 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `compilerOptions` - 16 edges
-2. `EnrichedValidation` - 8 edges
+2. `EnrichedValidation` - 9 edges
 3. `include` - 7 edges
-4. `scripts` - 5 edges
-5. `EnrichedClaim` - 5 edges
+4. `EnrichedClaim` - 6 edges
+5. `scripts` - 5 edges
 6. `User` - 5 edges
 7. `calculateValidatedProgress()` - 5 edges
 8. `getEnrichedJobsByProject()` - 5 edges
@@ -65,11 +65,11 @@
 ## Import Cycles
 - None detected.
 
-## Communities (36 total, 6 thin omitted)
+## Communities (34 total, 6 thin omitted)
 
 ### Community 0 - "jobs.ts"
-Cohesion: 0.11
-Nodes (29): JobDetailPage(), JobListPage(), SortDirection, SortField, TypeFilter, ViewMode, NewDeliverableFormData, NewDeliverableModal() (+21 more)
+Cohesion: 0.12
+Nodes (28): JobDetailPage(), JobListPage(), SortDirection, SortField, TypeFilter, ViewMode, NewDeliverableFormData, NewDeliverableModal() (+20 more)
 
 ### Community 1 - "Backend Package Configuration"
 Cohesion: 0.10
@@ -100,8 +100,8 @@ Cohesion: 0.20
 Nodes (9): exclude, include, **/*.mts, .next/dev/types/**/*.ts, next-env.d.ts, .next/types/**/*.ts, node_modules, **/*.ts (+1 more)
 
 ### Community 8 - "workspace.ts"
-Cohesion: 0.32
-Nodes (9): MyTasksWorkspacePage(), SubmitClaimModal(), SubmitClaimModalProps, getUserWorkspaceHierarchy(), UserWorkspaceData, WorkspaceDeliverable, WorkspaceJob, WorkspaceSubtask (+1 more)
+Cohesion: 0.28
+Nodes (10): MyTasksWorkspacePage(), SubmitClaimModal(), SubmitClaimModalProps, Subtask, getUserWorkspaceHierarchy(), UserWorkspaceData, WorkspaceDeliverable, WorkspaceJob (+2 more)
 
 ### Community 9 - "Next.js Build & Brand Assets"
 Cohesion: 0.25
@@ -123,17 +123,17 @@ Nodes (3): geistMono, geistSans, metadata
 Cohesion: 0.67
 Nodes (3): graphify Rules, Knowledge Graph Integration, graphify Workflow
 
-### Community 21 - "list/validations/page.tsx"
-Cohesion: 0.20
-Nodes (16): ScopeType, SortOrder, StatusTabType, ValidationListPage(), MyValidationsWorkspacePage(), SortOrder, ValidateTaskModal(), ValidateTaskModalProps (+8 more)
+### Community 21 - "validations.ts"
+Cohesion: 0.17
+Nodes (18): SortOrder, StatusTabType, ValidationListPage(), SortOrder, StatusTabType, ValidatorLogPage(), MyValidationsWorkspacePage(), SortOrder (+10 more)
 
 ### Community 23 - "claims.ts"
-Cohesion: 0.28
-Nodes (9): MyClaimsWorkspacePage(), SortOrder, ClaimDetailsModal(), ClaimDetailsModalProps, Claim, EnrichedClaim, getEnrichedClaims(), getProjectClaims() (+1 more)
+Cohesion: 0.25
+Nodes (11): DailyWorkLogPage(), SortOrder, MyClaimsWorkspacePage(), SortOrder, ClaimDetailsModal(), ClaimDetailsModalProps, Claim, EnrichedClaim (+3 more)
 
 ## Knowledge Gaps
-- **104 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+99 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 137 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **106 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+101 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 135 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
@@ -144,11 +144,11 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `compilerOptions` connect `compilerOptions` to `include`?**
   _High betweenness centrality (0.010) - this node is a cross-community bridge._
 - **Why does `dependencies` connect `Backend Server Dependencies` to `Backend Package Configuration`?**
-  _High betweenness centrality (0.010) - this node is a cross-community bridge._
+  _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _104 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _106 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `jobs.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.11260504201680673 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11764705882352941 - nodes in this community are weakly interconnected._
 - **Should `Backend Package Configuration` be split into smaller, more focused modules?**
   _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._
 - **Should `Frontend Runtime Dependencies` be split into smaller, more focused modules?**

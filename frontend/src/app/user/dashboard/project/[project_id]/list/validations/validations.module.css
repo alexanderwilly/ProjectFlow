@@ -48,59 +48,7 @@
   margin: 0;
 }
 
-/* Level 1: Scope Switcher (My Job Validations vs All Validations) */
-.scopeSwitcher {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  border-bottom: 1px solid #e2e8f0;
-  padding-bottom: 0.85rem;
-  flex-wrap: wrap;
-}
-
-.scopeBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.55rem 1.15rem;
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #64748b;
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.scopeBtn:hover:not(.scopeBtnActive) {
-  color: #0f172a;
-  background-color: #f1f5f9;
-  border-color: #cbd5e1;
-}
-
-.scopeBtnActive {
-  background-color: #0d6efd;
-  color: #ffffff;
-  border-color: #0d6efd;
-  box-shadow: 0 1px 3px rgba(13, 110, 253, 0.25);
-}
-
-.scopeBadge {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.15rem 0.5rem;
-  border-radius: 9999px;
-  background-color: rgba(0, 0, 0, 0.08);
-  color: inherit;
-}
-
-.scopeBtnActive .scopeBadge {
-  background-color: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
-}
-
-/* Level 2: Controls Bar (Search & Status Tabs) */
+/* Controls Bar (Search & Status Tabs) */
 .controlsBar {
   display: flex;
   justify-content: space-between;
