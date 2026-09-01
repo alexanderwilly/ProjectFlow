@@ -55,6 +55,10 @@ export default function LeftNavigationBar() {
           name: "My Claims",
           path: `/user/dashboard/project/${projectId}/workspace/claims`,
         },
+        {
+          name: "My Validations",
+          path: `/user/dashboard/project/${projectId}/workspace/validations`,
+        },
       ],
     },
     {
@@ -67,12 +71,8 @@ export default function LeftNavigationBar() {
           path: `/user/dashboard/project/${projectId}/list/jobs`,
         },
         {
-          name: "Task List",
-          path: `/user/dashboard/project/${projectId}/list/tasks`,
-        },
-        {
-          name: "Claim List",
-          path: `/user/dashboard/project/${projectId}/list/claims`,
+          name: "Validation List",
+          path: `/user/dashboard/project/${projectId}/list/validations`,
         },
       ],
     },

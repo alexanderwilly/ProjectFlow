@@ -174,8 +174,9 @@
 /* Footer Actions */
 .modalFooter {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
+  gap: 0.75rem;
   padding: 1.25rem 1.75rem;
   border-top: 1px solid #f1f5f9;
   background-color: #ffffff;
@@ -184,8 +185,8 @@
 .btnCancel {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 1.25rem;
+  justify-content: center;
+  padding: 0.625rem 1.25rem;
   border-radius: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
@@ -195,6 +196,9 @@
   cursor: pointer;
   transition: all 0.15s ease;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  white-space: nowrap;
+  min-height: 2.625rem;
+  box-sizing: border-box;
 }
 
 .btnCancel:hover {
@@ -206,8 +210,8 @@
 .btnSubmit {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 1.35rem;
+  justify-content: center;
+  padding: 0.625rem 1.35rem;
   border-radius: 0.5rem;
   font-size: 0.875rem;
   font-weight: 600;
@@ -217,9 +221,42 @@
   cursor: pointer;
   transition: all 0.15s ease;
   box-shadow: 0 1px 2px rgba(13, 110, 253, 0.2);
+  white-space: nowrap;
+  min-height: 2.625rem;
+  box-sizing: border-box;
 }
 
 .btnSubmit:hover {
   background-color: var(--primary-hover, #0b5ed7);
   border-color: var(--primary-hover, #0b5ed7);
+}
+
+@media (max-width: 640px) {
+  .modalBackdrop {
+    padding: 0.875rem;
+  }
+
+  .modalHeader {
+    padding: 1rem 1.25rem;
+  }
+
+  .modalForm {
+    padding: 1.25rem;
+    gap: 1rem;
+  }
+
+  .modalFooter {
+    padding: 1rem 1.25rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+
+  .btnCancel,
+  .btnSubmit {
+    width: 100%;
+    padding: 0.625rem 0.5rem;
+    font-size: 0.875rem;
+    text-align: center;
+  }
 }

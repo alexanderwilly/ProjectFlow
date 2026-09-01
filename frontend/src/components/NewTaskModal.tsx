@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Plus } from "lucide-react";
+import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import { getProjectEnrolledUsers, User } from "@/lib/data/jobs";
 import styles from "./NewTaskModal.module.css";
@@ -304,8 +304,7 @@ export default function NewTaskModal({
               Cancel
             </button>
             <button type="submit" className={styles.btnSubmit}>
-              <Plus size={16} />
-              <span>Create Task</span>
+              Create Task
             </button>
           </div>
         </form>
