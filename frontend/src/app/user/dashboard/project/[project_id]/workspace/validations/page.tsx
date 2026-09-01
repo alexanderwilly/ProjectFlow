@@ -18,6 +18,7 @@ import {
 import currentUser from "@/db/current_user.json";
 import projectsData from "@/db/projects.json";
 import { getUserProjectValidations, EnrichedValidation } from "@/lib/data/validations";
+import ValidationDetailsModal from "@/components/ValidationDetailsModal";
 import styles from "./validations.module.css";
 
 type SortOrder = "asc" | "desc";
@@ -35,6 +36,10 @@ export default function MyValidationsWorkspacePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
 
+  // Modal state
+  const [selectedValidation, setSelectedValidation] = useState<EnrichedValidation | null>(null);
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -47,6 +52,12 @@ export default function MyValidationsWorkspacePage() {
   // Handle Sort Toggle on Submitted Date
   const handleSortToggle = () => {
     setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+  };
+
+  // Open Details Modal
+  const handleOpenDetailsModal = (validation: EnrichedValidation) => {
+    setSelectedValidation(validation);
+    setIsDetailsModalOpen(true);
   };
 
   // Filtered & Sorted validations
@@ -291,6 +302,7 @@ export default function MyValidationsWorkspacePage() {
                             <button
                               type="button"
                               className={styles.viewDetailsBtn}
+                              onClick={() => handleOpenDetailsModal(val)}
                               title="View Validation Details"
                             >
                               <span>Details</span>
@@ -367,6 +379,13 @@ export default function MyValidationsWorkspacePage() {
           </>
         )}
       </div>
+
+      {/* Validation Details Modal */}
+      <ValidationDetailsModal
+        isOpen={isDetailsModalOpen}
+        onClose={() => setIsDetailsModalOpen(false)}
+        validation={selectedValidation}
+      />
     </div>
   );
 }

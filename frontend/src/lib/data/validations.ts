@@ -9,6 +9,8 @@ export interface Validation {
   task_id: string;
   status: "approved" | "pending" | "rejected" | string;
   validator_uid: string;
+  revised_progress?: number | null;
+  reason?: string | null;
   submitted_at: string;
   validated_at: string | null;
   modified_at: string;
@@ -48,6 +50,8 @@ export function getEnrichedValidations(): EnrichedValidation[] {
 
     return {
       ...v,
+      revised_progress: v.revised_progress !== undefined ? v.revised_progress : null,
+      reason: v.reason || null,
       task_name: task ? task.name : "Unknown Task",
       task_code: task ? task.task_code : "TASK",
       task_current_progress: task ? task.progress : 0,
@@ -74,6 +78,18 @@ export function getUserProjectValidations(projectId: string, userId: string): En
     (v) =>
       String(v.project_id) === String(projectId) &&
       String(v.assignee_id) === String(userId)
+  );
+}
+
+/**
+ * Returns validations for tasks where the specified user is the Job PIC (validator).
+ */
+export function getValidatorProjectValidations(projectId: string, validatorUid: string): EnrichedValidation[] {
+  const all = getEnrichedValidations();
+  return all.filter(
+    (v) =>
+      String(v.project_id) === String(projectId) &&
+      String(v.validator_uid) === String(validatorUid)
   );
 }
 
