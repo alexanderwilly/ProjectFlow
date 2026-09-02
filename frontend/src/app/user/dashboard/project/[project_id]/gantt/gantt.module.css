@@ -1,0 +1,810 @@
+.container {
+  padding: 1.5rem 2rem 3rem 2rem;
+  max-width: 1700px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* Page Header */
+.pageHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.headerLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pageTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.countBadge {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #0284c7;
+  background-color: #e0f2fe;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid #bae6fd;
+}
+
+.pageSubtitle {
+  font-size: 0.875rem;
+  color: #64748b;
+  margin: 0;
+}
+
+/* Controls Bar */
+.controlsBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.controlsLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1;
+  max-width: 420px;
+}
+
+.searchWrapper {
+  position: relative;
+  width: 100%;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 0.85rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  padding: 0.55rem 0.85rem 0.55rem 2.35rem;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  color: #0f172a;
+  outline: none;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+}
+
+.searchInput:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.controlsRight {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.controlBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  background-color: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  transition: all 0.15s ease;
+}
+
+.controlBtn:hover {
+  background-color: #f8fafc;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+/* =========================================================================
+   Gantt Main Box
+   ========================================================================= */
+.ganttWrapper {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  display: flex;
+  position: relative;
+}
+
+/* ---------------- Left Tree Panel ---------------- */
+.leftPanel {
+  width: 520px;
+  min-width: 520px;
+  max-width: 520px;
+  background: #ffffff;
+  border-right: 1px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  z-index: 5;
+  box-shadow: 2px 0 6px rgba(0, 0, 0, 0.03);
+}
+
+.leftPanelHeader {
+  height: 60px;
+  background: #0f172a;
+  border-bottom: 1px solid #1e293b;
+  display: flex;
+  align-items: center;
+  color: #94a3b8;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.headerInfoCol {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 1rem;
+  border-right: 1px solid #1e293b;
+}
+
+.headerPersonCol {
+  width: 170px;
+  min-width: 170px;
+  max-width: 170px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 0.85rem;
+}
+
+.leftPanelBody {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Left Panel Rows */
+.jobRow {
+  height: 44px;
+  background: #1e293b;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 1px solid #334155;
+  transition: background-color 0.15s ease;
+  box-sizing: border-box;
+}
+
+.jobRow:hover {
+  background: #0f172a;
+}
+
+.jobInfoCol {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0 0.85rem;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.jobPersonCol {
+  width: 170px;
+  min-width: 170px;
+  max-width: 170px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 0.85rem;
+  box-sizing: border-box;
+}
+
+.jobCodeBadge {
+  background: #334155;
+  color: #38bdf8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.375rem;
+  border: 1px solid #475569;
+  flex-shrink: 0;
+}
+
+.jobTitleText {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e0f2fe;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picAvatarDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-color: var(--avatar-bg, #e0f2fe);
+  color: var(--avatar-color, #0284c7);
+  font-size: 0.55rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Deliverable Row */
+.deliverableRow {
+  height: 40px;
+  background: #0d6efd;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  transition: background-color 0.15s ease;
+  box-sizing: border-box;
+}
+
+.deliverableRow:hover {
+  background: #0b5ed7;
+}
+
+.deliverableInfoCol {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0 0.85rem 0 1.5rem;
+  border-right: 1px solid rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.deliverablePersonCol {
+  width: 170px;
+  min-width: 170px;
+  max-width: 170px;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.deliverableCodeBadge {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.375rem;
+  flex-shrink: 0;
+}
+
+.deliverableTitleText {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Task Row */
+.taskRow {
+  height: 38px;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #f1f5f9;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease;
+}
+
+.taskRow:hover {
+  background: #f8fafc;
+}
+
+.taskInfoCol {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.85rem 0 2.25rem;
+  border-right: 1px solid #f1f5f9;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.taskPersonCol {
+  width: 170px;
+  min-width: 170px;
+  max-width: 170px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 0.85rem;
+  box-sizing: border-box;
+}
+
+.treeBranch {
+  color: #cbd5e1;
+  font-family: monospace;
+  font-size: 0.875rem;
+}
+
+.taskCodeBadge {
+  background: #f1f5f9;
+  color: #475569;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 0.12rem 0.4rem;
+  border-radius: 0.25rem;
+  border: 1px solid #cbd5e1;
+  flex-shrink: 0;
+}
+
+.taskTitleText {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assigneePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  border-radius: 9999px;
+  padding: 0.12rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assigneeAvatarDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-color: var(--avatar-bg, #e0f2fe);
+  color: var(--avatar-color, #0284c7);
+  font-size: 0.55rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.chevron {
+  color: #94a3b8;
+  transition: transform 0.2s ease, color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.chevronExpanded {
+  transform: rotate(90deg);
+}
+
+.jobRow .chevronExpanded,
+.deliverableRow .chevronExpanded {
+  color: #ffffff;
+}
+
+/* ---------------- Right Timeline Panel ---------------- */
+.timelinePanel {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  position: relative;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+
+.timelineInner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: max-content;
+}
+
+/* Timeline Header */
+.timelineHeader {
+  height: 60px;
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+}
+
+.monthsRow {
+  height: 32px;
+  background: #0f172a;
+  display: flex;
+  border-bottom: 1px solid #1e293b;
+}
+
+.monthCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  letter-spacing: 0.05em;
+  border-right: 2px solid #475569;
+  box-sizing: border-box;
+  text-transform: uppercase;
+}
+
+.daysRow {
+  height: 28px;
+  background: #1e293b;
+  display: flex;
+  border-bottom: 1px solid #334155;
+}
+
+.dayCell {
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #94a3b8;
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  box-sizing: border-box;
+}
+
+.dayCellMonthEnd {
+  border-right: 2px solid #64748b !important;
+}
+
+.dayWeekend {
+  background: rgba(0, 0, 0, 0.15);
+  color: #64748b;
+}
+
+.dayToday {
+  color: #f97316;
+  font-weight: 800;
+}
+
+/* Timeline Body Tracks */
+.timelineBody {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.trackRow {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+}
+
+.trackRowJob {
+  height: 44px;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+}
+
+.trackRowDeliverable {
+  height: 40px;
+  background: #0d6efd;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.trackRowTask {
+  height: 38px;
+  background: #ffffff;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.trackRowTask:hover {
+  background: #f8fafc;
+}
+
+.gridColumn {
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  height: 100%;
+  border-right: 1px solid rgba(226, 232, 240, 0.6);
+  box-sizing: border-box;
+}
+
+.gridColumnMonthEnd {
+  border-right: 2px solid #94a3b8 !important;
+}
+
+.gridColumnDark {
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.gridColumnMonthEndDark {
+  border-right: 2px solid #64748b !important;
+}
+
+.gridColumnBlue {
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.gridColumnMonthEndBlue {
+  border-right: 2px solid rgba(255, 255, 255, 0.45) !important;
+}
+
+.gridColumnWeekend {
+  background: rgba(241, 245, 249, 0.4);
+}
+
+.gridColumnWeekendDark {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.gridColumnWeekendBlue {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* =========================================================================
+   Gantt Bars (3 Levels: Job Blue, Deliverable Yellow, Task Green)
+   ========================================================================= */
+.ganttBar {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.15s ease;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.ganttBar:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
+/* 1. Job Bar (Blue Progress Fill) */
+.ganttBarJob {
+  height: 22px;
+  background: #dbeafe;
+  border: 1px solid #93c5fd;
+  box-shadow: 0 1px 3px rgba(13, 110, 253, 0.15);
+}
+
+.jobProgressFill {
+  height: 100%;
+  background: var(--primary, #0d6efd);
+  border-radius: 0.25rem 0 0 0.25rem;
+  transition: width 0.3s ease;
+}
+
+.jobProgressText {
+  position: absolute;
+  right: 0.45rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  pointer-events: none;
+}
+
+/* 2. Deliverable Bar (Yellow Progress Fill) */
+.ganttBarDeliverable {
+  height: 20px;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  box-shadow: 0 1px 3px rgba(245, 158, 11, 0.15);
+}
+
+.deliverableProgressFill {
+  height: 100%;
+  background: #f59e0b;
+  border-radius: 0.25rem 0 0 0.25rem;
+  transition: width 0.3s ease;
+}
+
+.deliverableProgressText {
+  position: absolute;
+  right: 0.45rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: #78350f;
+  pointer-events: none;
+}
+
+/* 3. Task Bar (Green Progress Fill) */
+.ganttBarTask {
+  height: 18px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+}
+
+.taskProgressFill {
+  height: 100%;
+  background: #10b981;
+  border-radius: 0.25rem 0 0 0.25rem;
+  transition: width 0.3s ease;
+}
+
+.taskProgressText {
+  position: absolute;
+  right: 0.4rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: #064e3b;
+  pointer-events: none;
+}
+
+/* =========================================================================
+   "Today" Stamp & Vertical Marker
+   ========================================================================= */
+.todayMarkerLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #f97316;
+  z-index: 9;
+  pointer-events: none;
+}
+
+.todayStamp {
+  position: absolute;
+  top: 32px;
+  transform: translateX(-50%);
+  background: #f97316;
+  color: #ffffff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 0.12rem 0.55rem;
+  border-radius: 9999px;
+  z-index: 12;
+  box-shadow: 0 2px 6px rgba(249, 115, 22, 0.4);
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+/* =========================================================================
+   Interactive Popover Dialog
+   ========================================================================= */
+.popoverOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: transparent;
+}
+
+.popoverCard {
+  position: absolute;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 0.5rem;
+  padding: 0.85rem 1rem;
+  color: #ffffff;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 220px;
+  max-width: 320px;
+  z-index: 101;
+  pointer-events: auto;
+  animation: popoverFadeIn 0.15s ease-out;
+}
+
+@keyframes popoverFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.popoverTitle {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.popoverDateRow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.popoverProgress {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #38bdf8;
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 1rem 1rem 2rem 1rem;
+  }
+
+  .leftPanel {
+    width: 280px;
+    min-width: 280px;
+    max-width: 280px;
+  }
+}
