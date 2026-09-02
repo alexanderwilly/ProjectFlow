@@ -8,7 +8,9 @@ import {
   AlertCircle,
 } from "lucide-react";
 import projectsData from "@/db/projects.json";
+import usersData from "@/db/users.json";
 import { getProjectTeamWorkload, TeamMemberWorkload } from "@/lib/data/team";
+import InviteMemberModal, { InviteMemberFormData } from "@/components/InviteMemberModal";
 import styles from "./team.module.css";
 
 export default function TeamWorkloadPage() {
@@ -22,11 +24,53 @@ export default function TeamWorkloadPage() {
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Load team workload data
-  const teamMembers = useMemo(() => {
+  // Modal state
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [customInvitedMembers, setCustomInvitedMembers] = useState<TeamMemberWorkload[]>([]);
+
+  // Load baseline team workload data
+  const baseMembers = useMemo(() => {
     if (!projectId) return [];
     return getProjectTeamWorkload(projectId);
   }, [projectId]);
+
+  // Combine baseline and invited members
+  const teamMembers = useMemo(() => {
+    return [...baseMembers, ...customInvitedMembers];
+  }, [baseMembers, customInvitedMembers]);
+
+  // Enrolled user IDs to filter out from invite modal
+  const enrolledUserIds = useMemo(() => {
+    return teamMembers.map((m) => m.id);
+  }, [teamMembers]);
+
+  // Handle member invitation
+  const handleInviteMember = (data: InviteMemberFormData) => {
+    const user = usersData.find((u) => u.id === data.user_id);
+    if (!user) return;
+
+    const newMember: TeamMemberWorkload = {
+      id: user.id,
+      fullName: user.full_name,
+      email: user.email,
+      skillLevel: user.skill_level || 0,
+      role: data.role,
+      isLeader: data.role === "Project Lead",
+      dateJoined: "Today",
+      totalTasks: 0,
+      completedTasks: 0,
+      openedTasks: 0,
+      overduedTasks: 0,
+      totalEstimatedHours: 0,
+      completedHours: 0,
+      remainingHours: 0,
+      progressPercentage: 0,
+      workloadLevel: "low",
+      workloadLabel: "Ringan",
+    };
+
+    setCustomInvitedMembers((prev) => [...prev, newMember]);
+  };
 
   // Filter team members based on search
   const filteredMembers = useMemo(() => {
@@ -84,7 +128,7 @@ export default function TeamWorkloadPage() {
         </div>
       </div>
 
-      {/* Top Controls Bar: Search */}
+      {/* Top Controls Bar: Search & Invite Action */}
       <div className={styles.controlsBar}>
         <div className={styles.searchWrapper}>
           <Search size={16} className={styles.searchIcon} />
@@ -96,6 +140,14 @@ export default function TeamWorkloadPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
+
+        <button
+          type="button"
+          className={styles.inviteBtn}
+          onClick={() => setIsInviteModalOpen(true)}
+        >
+          Invite
+        </button>
       </div>
 
       {/* Team Cards Grid */}
@@ -192,6 +244,15 @@ export default function TeamWorkloadPage() {
           })}
         </div>
       )}
+
+      {/* Invite Member Modal */}
+      <InviteMemberModal
+        isOpen={isInviteModalOpen}
+        onClose={() => setIsInviteModalOpen(false)}
+        projectName={projectName}
+        enrolledUserIds={enrolledUserIds}
+        onSubmit={handleInviteMember}
+      />
     </div>
   );
 }

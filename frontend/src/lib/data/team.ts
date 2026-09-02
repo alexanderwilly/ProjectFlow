@@ -12,7 +12,7 @@ export interface TeamMemberWorkload {
   fullName: string;
   email: string;
   skillLevel: number;
-  role: "Project Lead" | "Team Member";
+  role: string;
   isLeader: boolean;
   dateJoined: string;
   totalTasks: number;

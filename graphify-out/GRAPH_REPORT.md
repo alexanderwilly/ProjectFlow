@@ -1,16 +1,16 @@
 # Graph Report - ProjectFlow  (2026-09-02)
 
 ## Corpus Check
-- 51 files · ~64,715 words
+- 52 files · ~65,002 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 276 nodes · 349 edges · 34 communities (18 shown, 6 thin omitted)
+- 281 nodes · 356 edges · 33 communities (17 shown, 6 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e4b32ba9`
+- Built from commit: `66774a2b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -22,7 +22,6 @@
 - Frontend Build & Lint Tooling
 - User Dashboard & Project Modals
 - Backend Server Dependencies
-- include
 - workspace.ts
 - Next.js Build & Brand Assets
 - Project Navigation & Sidebar Layout
@@ -34,7 +33,7 @@
 - gantt.ts
 - validations.ts
 - claims.ts
-- team.ts
+- team/page.tsx
 - File Icon Asset
 - Globe Icon Asset
 - Login Graphic Asset
@@ -67,7 +66,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (34 total, 6 thin omitted)
+## Communities (33 total, 6 thin omitted)
 
 ### Community 0 - "jobs.ts"
 Cohesion: 0.11
@@ -82,8 +81,8 @@ Cohesion: 0.10
 Nodes (19): dependencies, lucide-react, next, react, react-dom, react-toastify, name, private (+11 more)
 
 ### Community 3 - "compilerOptions"
-Cohesion: 0.11
-Nodes (19): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+11 more)
+Cohesion: 0.07
+Nodes (28): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+20 more)
 
 ### Community 4 - "Frontend Build & Lint Tooling"
 Cohesion: 0.13
@@ -96,10 +95,6 @@ Nodes (12): DashboardPage(), DashboardProject, formatToIndonesianDate(), initial
 ### Community 6 - "Backend Server Dependencies"
 Cohesion: 0.15
 Nodes (13): dependencies, body-parser, cors, dotenv, express, helmet, @supabase/supabase-js, body-parser (+5 more)
-
-### Community 7 - "include"
-Cohesion: 0.20
-Nodes (9): exclude, include, **/*.mts, .next/dev/types/**/*.ts, next-env.d.ts, .next/types/**/*.ts, node_modules, **/*.ts (+1 more)
 
 ### Community 8 - "workspace.ts"
 Cohesion: 0.32
@@ -137,29 +132,29 @@ Nodes (18): SortOrder, StatusTabType, ValidationListPage(), SortOrder, StatusTab
 Cohesion: 0.25
 Nodes (11): DailyWorkLogPage(), SortOrder, MyClaimsWorkspacePage(), SortOrder, ClaimDetailsModal(), ClaimDetailsModalProps, Claim, EnrichedClaim (+3 more)
 
-### Community 30 - "team.ts"
-Cohesion: 0.48
-Nodes (5): TeamWorkloadPage(), getProjectTeamWorkload(), getTaskCalendarDays(), TeamMemberWorkload, WorkloadLevel
+### Community 30 - "team/page.tsx"
+Cohesion: 0.26
+Nodes (9): TeamWorkloadPage(), InviteMemberFormData, InviteMemberModal(), InviteMemberModalProps, User, getProjectTeamWorkload(), getTaskCalendarDays(), TeamMemberWorkload (+1 more)
 
 ## Knowledge Gaps
-- **113 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+108 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 138 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **115 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+110 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 140 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `devDependencies` connect `Frontend Build & Lint Tooling` to `Frontend Runtime Dependencies`?**
-  _High betweenness centrality (0.010) - this node is a cross-community bridge._
-- **Why does `compilerOptions` connect `compilerOptions` to `include`?**
   _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **Why does `dependencies` connect `Backend Server Dependencies` to `Backend Package Configuration`?**
   _High betweenness centrality (0.008) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _113 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _115 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `jobs.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.11260504201680673 - nodes in this community are weakly interconnected._
 - **Should `Backend Package Configuration` be split into smaller, more focused modules?**
   _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._
 - **Should `Frontend Runtime Dependencies` be split into smaller, more focused modules?**
   _Cohesion score 0.1 - nodes in this community are weakly interconnected._
+- **Should `compilerOptions` be split into smaller, more focused modules?**
+  _Cohesion score 0.06896551724137931 - nodes in this community are weakly interconnected._

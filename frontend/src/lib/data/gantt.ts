@@ -220,11 +220,9 @@ export function getProjectGanttData(projectId: string): ProjectGanttData | null 
     });
   }
 
-  // Determine timeline window
-  // Today's reference date in mock: default to late August 2026 or current active date
+  // Determine timeline window using current active today date
   const now = new Date();
-  const mockReferenceToday = new Date("2026-08-28T00:00:00Z");
-  const todayTime = !isNaN(mockReferenceToday.getTime()) ? mockReferenceToday : now;
+  const todayTime = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   allDates.push(todayTime.getTime());
 
   if (allDates.length === 0) {
