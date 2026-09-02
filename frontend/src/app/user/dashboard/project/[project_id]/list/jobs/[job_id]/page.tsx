@@ -107,6 +107,7 @@ export default function JobDetailPage() {
       job_id: jobId,
       deliverable_code: formData.deliverable_code,
       name: formData.name,
+      workload_weight: formData.workload_weight,
       created_at: new Date().toISOString(),
       modified_at: new Date().toISOString(),
       tasks: [],

@@ -27,6 +27,9 @@ interface PopoverState {
   startDate: string;
   endDate: string;
   progress: number;
+  workloadWeight?: number;
+  personRole?: "PIC" | "Assignee";
+  personName?: string;
   x: number;
   y: number;
 }
@@ -126,7 +129,16 @@ export default function GanttChartPage() {
 
   const handleBarClick = (
     e: React.MouseEvent,
-    item: { code: string; name: string; startDate: string; endDate: string; progress: number }
+    item: {
+      code: string;
+      name: string;
+      startDate: string;
+      endDate: string;
+      progress: number;
+      workloadWeight?: number;
+      personRole?: "PIC" | "Assignee";
+      personName?: string;
+    }
   ) => {
     e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
@@ -136,6 +148,9 @@ export default function GanttChartPage() {
       startDate: item.startDate,
       endDate: item.endDate,
       progress: item.progress,
+      workloadWeight: item.workloadWeight,
+      personRole: item.personRole,
+      personName: item.personName,
       x: rect.left + rect.width / 2,
       y: rect.top - 8,
     });
@@ -251,19 +266,14 @@ export default function GanttChartPage() {
             <div className={styles.headerInfoCol}>
               <span>Task Information</span>
             </div>
-            <div className={styles.headerPersonCol}>
-              <span>Person</span>
+            <div className={styles.headerWeightCol}>
+              <span>Weight Estimate</span>
             </div>
           </div>
 
           <div className={styles.leftPanelBody}>
             {filteredJobs.map((job) => {
               const isJobExpanded = !!expandedJobs[job.id];
-              const picInitials = job.picName
-                .split(" ")
-                .map((n) => n[0])
-                .slice(0, 2)
-                .join("");
 
               return (
                 <React.Fragment key={job.id}>
@@ -283,12 +293,9 @@ export default function GanttChartPage() {
                       </span>
                     </div>
 
-                    {/* PIC pill on the Job bar */}
-                    <div className={styles.jobPersonCol}>
-                      <span className={styles.picBadge} title={`PIC: ${job.picName}`}>
-                        <span className={styles.picAvatarDot}>{picInitials}</span>
-                        <span>{job.picName}</span>
-                      </span>
+                    {/* Weight Estimate badge on the Job bar */}
+                    <div className={styles.jobWeightCol}>
+                      <span className={styles.jobWeightBadge}>{job.workloadWeight}%</span>
                     </div>
                   </div>
 
@@ -318,18 +325,17 @@ export default function GanttChartPage() {
                               </span>
                             </div>
 
-                            <div className={styles.deliverablePersonCol} />
+                            {/* Weight Estimate badge on the Deliverable bar */}
+                            <div className={styles.deliverableWeightCol}>
+                              <span className={styles.deliverableWeightBadge}>
+                                {deliv.workloadWeight}%
+                              </span>
+                            </div>
                           </div>
 
                           {/* Tasks under Deliverable */}
                           {isDelivExpanded &&
                             deliv.tasks.map((task: GanttTaskItem) => {
-                              const assigneeInitials = task.assigneeName
-                                .split(" ")
-                                .map((n) => n[0])
-                                .slice(0, 2)
-                                .join("");
-
                               return (
                                 <div key={task.id} className={styles.taskRow}>
                                   <div className={styles.taskInfoCol}>
@@ -340,17 +346,8 @@ export default function GanttChartPage() {
                                     </span>
                                   </div>
 
-                                  {/* Assignee pill on the Task bar (No Status Badge) */}
-                                  <div className={styles.taskPersonCol}>
-                                    <span
-                                      className={styles.assigneePill}
-                                      title={`Assignee: ${task.assigneeName}`}
-                                    >
-                                      <span className={styles.assigneeAvatarDot}>
-                                        {assigneeInitials}
-                                      </span>
-                                      <span>{task.assigneeName}</span>
-                                    </span>
+                                  <div className={styles.taskWeightCol}>
+                                    <span className={styles.treeBranch}>—</span>
                                   </div>
                                 </div>
                               );
@@ -443,6 +440,9 @@ export default function GanttChartPage() {
                             startDate: job.startDate,
                             endDate: job.endDate,
                             progress: job.progress,
+                            workloadWeight: job.workloadWeight,
+                            personRole: "PIC",
+                            personName: job.picName,
                           })
                         }
                       >
@@ -491,6 +491,7 @@ export default function GanttChartPage() {
                                     startDate: deliv.startDate,
                                     endDate: deliv.endDate,
                                     progress: deliv.progress,
+                                    workloadWeight: deliv.workloadWeight,
                                   })
                                 }
                               >
@@ -539,6 +540,8 @@ export default function GanttChartPage() {
                                           startDate: task.startDate,
                                           endDate: task.endDate,
                                           progress: task.progress,
+                                          personRole: "Assignee",
+                                          personName: task.assigneeName,
                                         })
                                       }
                                     >
@@ -586,6 +589,30 @@ export default function GanttChartPage() {
                 {popover.startDate} → {popover.endDate}
               </span>
             </div>
+
+            {/* Person Row (PIC / Assignee) */}
+            {popover.personName && (
+              <div className={styles.popoverPersonRow}>
+                <span className={styles.popoverAvatarDot}>
+                  {popover.personName
+                    .split(" ")
+                    .map((n) => n[0])
+                    .slice(0, 2)
+                    .join("")}
+                </span>
+                <span>
+                  {popover.personRole}: <strong>{popover.personName}</strong>
+                </span>
+              </div>
+            )}
+
+            {/* Weight Estimate Row */}
+            {typeof popover.workloadWeight === "number" && popover.workloadWeight > 0 && (
+              <p className={styles.popoverWeight}>
+                Weight Estimate: <strong>{popover.workloadWeight}%</strong>
+              </p>
+            )}
+
             <p className={styles.popoverProgress}>Progress: {popover.progress}%</p>
           </div>
         </>

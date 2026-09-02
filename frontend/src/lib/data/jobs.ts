@@ -42,6 +42,9 @@ export interface Deliverable {
   job_id: string;
   deliverable_code: string;
   name: string;
+  workload_weight?: number;
+  start_date?: string;
+  end_date?: string;
   created_at: string;
   modified_at: string;
   tasks?: Task[];

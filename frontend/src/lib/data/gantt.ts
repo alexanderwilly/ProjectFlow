@@ -26,6 +26,7 @@ export interface GanttDeliverableItem {
   startDate: string;
   endDate: string;
   progress: number;
+  workloadWeight: number;
   jobId: string;
   tasks: GanttTaskItem[];
 }
@@ -38,6 +39,7 @@ export interface GanttJobItem {
   startDate: string;
   endDate: string;
   progress: number;
+  workloadWeight: number;
   picId: string;
   picName: string;
   jobType: string;
@@ -164,6 +166,8 @@ export function getProjectGanttData(projectId: string): ProjectGanttData | null 
         if (!isNaN(det)) allDates.push(det);
       }
 
+      const delivWeight = typeof rd.workload_weight === "number" ? rd.workload_weight : 0;
+
       deliverables.push({
         id: rd.id,
         type: "deliverable",
@@ -172,18 +176,21 @@ export function getProjectGanttData(projectId: string): ProjectGanttData | null 
         startDate: delivStartDate,
         endDate: delivEndDate,
         progress: delivProgress,
+        workloadWeight: delivWeight,
         jobId: rj.id,
         tasks,
       });
     }
 
-    // Job progress
+    // Job progress and workload weight
     const jobProgress =
       deliverables.length > 0
         ? Math.round(
             deliverables.reduce((acc, d) => acc + d.progress, 0) / deliverables.length
           )
         : 0;
+
+    const jobWorkloadWeight = deliverables.reduce((acc, d) => acc + d.workloadWeight, 0);
 
     const jobStartDate = rj.start_date || deliverables[0]?.startDate || "2026-08-10";
     const jobEndDate = rj.end_date || deliverables[deliverables.length - 1]?.endDate || "2026-08-30";
@@ -205,6 +212,7 @@ export function getProjectGanttData(projectId: string): ProjectGanttData | null 
       startDate: jobStartDate,
       endDate: jobEndDate,
       progress: jobProgress,
+      workloadWeight: jobWorkloadWeight,
       picId: rj.pic_uid,
       picName: usersMap.get(rj.pic_uid) || "Unassigned",
       jobType: rj.type || "quantitative",

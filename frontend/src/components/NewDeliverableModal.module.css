@@ -145,6 +145,25 @@
   font-weight: 600;
 }
 
+.inputWithSuffix {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.inputWithSuffix .input {
+  padding-right: 2.25rem;
+}
+
+.suffix {
+  position: absolute;
+  right: 0.85rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #64748b;
+  pointer-events: none;
+}
+
 /* Footer Actions */
 .modalFooter {
   display: flex;

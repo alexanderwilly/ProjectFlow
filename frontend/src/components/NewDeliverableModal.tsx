@@ -8,6 +8,7 @@ import styles from "./NewDeliverableModal.module.css";
 export interface NewDeliverableFormData {
   deliverable_code: string;
   name: string;
+  workload_weight: number;
 }
 
 interface NewDeliverableModalProps {
@@ -29,12 +30,14 @@ export default function NewDeliverableModal({
 }: NewDeliverableModalProps) {
   const [deliverableCode, setDeliverableCode] = useState(defaultDeliverableCode);
   const [name, setName] = useState("");
+  const [workloadWeight, setWorkloadWeight] = useState<number | string>(20);
 
   // Reset form when modal opens
   useEffect(() => {
     if (isOpen) {
       setDeliverableCode(defaultDeliverableCode);
       setName("");
+      setWorkloadWeight(0);
     }
   }, [isOpen, defaultDeliverableCode]);
 
@@ -54,9 +57,16 @@ export default function NewDeliverableModal({
       return;
     }
 
+    const weightNum = Number(workloadWeight);
+    if (isNaN(weightNum) || weightNum <= 0 || weightNum > 100) {
+      toast.error("Please enter a valid workload weight percentage between 1 and 100.");
+      return;
+    }
+
     const newDeliverable: NewDeliverableFormData = {
       deliverable_code: deliverableCode.trim(),
       name: name.trim(),
+      workload_weight: weightNum,
     };
 
     // Trigger confirmation toast
@@ -128,6 +138,27 @@ export default function NewDeliverableModal({
               required
               autoFocus
             />
+          </div>
+
+          {/* Target Estimated Workload Weight */}
+          <div className={styles.formGroup}>
+            <label className={styles.label}>
+              Target Estimated Workload Weight (%) <span className={styles.requiredStar}>*</span>
+            </label>
+            <div className={styles.inputWithSuffix}>
+              <input
+                type="number"
+                min="1"
+                max="100"
+                step="1"
+                className={styles.input}
+                value={workloadWeight}
+                onChange={(e) => setWorkloadWeight(e.target.value)}
+                placeholder="e.g. 20"
+                required
+              />
+              <span className={styles.suffix}>%</span>
+            </div>
           </div>
 
           {/* Footer Actions */}
