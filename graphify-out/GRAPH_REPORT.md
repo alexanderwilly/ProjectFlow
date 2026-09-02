@@ -1,16 +1,16 @@
-# Graph Report - ProjectFlow  (2026-09-01)
+# Graph Report - ProjectFlow  (2026-09-02)
 
 ## Corpus Check
-- 49 files · ~60,826 words
+- 50 files · ~61,960 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 259 nodes · 322 edges · 34 communities (16 shown, 6 thin omitted)
+- 264 nodes · 331 edges · 34 communities (17 shown, 6 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `62b59ec9`
+- Built from commit: `ed89679d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -33,6 +33,7 @@
 - ESLint Configuration
 - validations.ts
 - claims.ts
+- team.ts
 - File Icon Asset
 - Globe Icon Asset
 - Login Graphic Asset
@@ -131,9 +132,13 @@ Nodes (18): SortOrder, StatusTabType, ValidationListPage(), SortOrder, StatusTab
 Cohesion: 0.25
 Nodes (11): DailyWorkLogPage(), SortOrder, MyClaimsWorkspacePage(), SortOrder, ClaimDetailsModal(), ClaimDetailsModalProps, Claim, EnrichedClaim (+3 more)
 
+### Community 30 - "team.ts"
+Cohesion: 0.48
+Nodes (5): TeamWorkloadPage(), getProjectTeamWorkload(), getTaskCalendarDays(), TeamMemberWorkload, WorkloadLevel
+
 ## Knowledge Gaps
-- **106 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+101 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 135 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **107 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+102 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 134 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
@@ -142,11 +147,11 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `devDependencies` connect `Frontend Build & Lint Tooling` to `Frontend Runtime Dependencies`?**
   _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **Why does `compilerOptions` connect `compilerOptions` to `include`?**
-  _High betweenness centrality (0.010) - this node is a cross-community bridge._
+  _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **Why does `dependencies` connect `Backend Server Dependencies` to `Backend Package Configuration`?**
   _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _106 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _107 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `jobs.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.11764705882352941 - nodes in this community are weakly interconnected._
 - **Should `Backend Package Configuration` be split into smaller, more focused modules?**

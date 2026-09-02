@@ -14,6 +14,7 @@ import {
   MessageSquareQuote,
   Send,
 } from "lucide-react";
+import { toast } from "react-toastify";
 import { EnrichedValidation } from "@/lib/data/validations";
 import styles from "./ValidateTaskModal.module.css";
 
@@ -101,16 +102,25 @@ export default function ValidateTaskModal({
 
     // Validation checks
     if (decision === "rejected" && !note.trim()) {
-      setErrorMsg("Please provide a validator note explaining the reason for rejection.");
+      const msg = "Please provide a validator note explaining the reason for rejection.";
+      setErrorMsg(msg);
+      toast.error(msg);
       return;
     }
 
     if (progress < 0 || progress > 100) {
-      setErrorMsg("Progress percentage must be between 0% and 100%.");
+      const msg = "Progress percentage must be between 0% and 100%.";
+      setErrorMsg(msg);
+      toast.error(msg);
       return;
     }
 
     setIsSubmitting(true);
+
+    const successMessage =
+      decision === "approved"
+        ? `Task "${validation.task_name}" has been approved successfully!`
+        : `Task "${validation.task_name}" rejection submitted with revised progress (${progress}%).`;
 
     if (onSubmit) {
       onSubmit({
@@ -119,12 +129,16 @@ export default function ValidateTaskModal({
         revisedProgress: decision === "approved" ? 100 : progress,
         reason: note.trim(),
       });
+      toast.success(successMessage);
+      setIsSubmitting(false);
+      onClose();
     } else {
       // Simulating action feedback
       setTimeout(() => {
         setIsSubmitting(false);
+        toast.success(successMessage);
         onClose();
-      }, 400);
+      }, 300);
     }
   };
 

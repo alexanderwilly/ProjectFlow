@@ -247,8 +247,9 @@
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  background-color: #e0f2fe;
-  color: #0284c7;
+  background-color: var(--avatar-bg, #e0f2fe);
+  color: var(--avatar-color, #0284c7);
+  border: 1px solid var(--avatar-border, #bae6fd);
   display: flex;
   align-items: center;
   justify-content: center;
