@@ -10,8 +10,6 @@ import {
   ScrollText,
   CalendarRange,
   Users,
-  Settings,
-  Shield,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
@@ -103,16 +101,6 @@ export default function LeftNavigationBar() {
       name: "Team & Workload",
       path: `/user/dashboard/project/${projectId}/team`,
       icon: Users,
-    },
-    {
-      name: "Project Settings",
-      path: `/user/dashboard/project/${projectId}/settings`,
-      icon: Settings,
-    },
-    {
-      name: "Admin Panel",
-      path: `/user/dashboard/project/${projectId}/admin-panel`,
-      icon: Shield,
     },
   ];
 

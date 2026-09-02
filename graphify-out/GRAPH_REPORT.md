@@ -1,16 +1,16 @@
 # Graph Report - ProjectFlow  (2026-09-02)
 
 ## Corpus Check
-- 52 files · ~65,002 words
+- 54 files · ~68,456 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 281 nodes · 356 edges · 33 communities (17 shown, 6 thin omitted)
+- 295 nodes · 390 edges · 31 communities (18 shown, 6 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `66774a2b`
+- Built from commit: `80362013`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -22,7 +22,8 @@
 - Frontend Build & Lint Tooling
 - User Dashboard & Project Modals
 - Backend Server Dependencies
-- workspace.ts
+- assignment/page.tsx
+- [job_id]/page.tsx
 - Next.js Build & Brand Assets
 - Project Navigation & Sidebar Layout
 - User Shell & Header Navigation
@@ -41,15 +42,15 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `compilerOptions` - 16 edges
-2. `EnrichedValidation` - 9 edges
-3. `include` - 7 edges
-4. `EnrichedClaim` - 6 edges
-5. `scripts` - 5 edges
-6. `User` - 5 edges
-7. `calculateValidatedProgress()` - 5 edges
-8. `getEnrichedJobsByProject()` - 5 edges
-9. `getEnrichedJobDetail()` - 5 edges
-10. `getProjectEnrolledUsers()` - 5 edges
+2. `getProjectEnrolledUsers()` - 9 edges
+3. `EnrichedValidation` - 9 edges
+4. `User` - 7 edges
+5. `include` - 7 edges
+6. `EnrichedClaim` - 6 edges
+7. `scripts` - 5 edges
+8. `calculateValidatedProgress()` - 5 edges
+9. `getEnrichedJobsByProject()` - 5 edges
+10. `getEnrichedJobDetail()` - 5 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Vercel Platform Deployment` --references--> `Vercel Logo SVG`  [INFERRED]
@@ -60,17 +61,17 @@
   frontend/src/app/user/dashboard/project/[project_id]/list/jobs/page.tsx → frontend/src/lib/data/jobs.ts
 - `ClaimDetailsModalProps` --references--> `EnrichedClaim`  [EXTRACTED]
   frontend/src/components/ClaimDetailsModal.tsx → frontend/src/lib/data/claims.ts
-- `ValidateTaskModalProps` --references--> `EnrichedValidation`  [EXTRACTED]
-  frontend/src/components/ValidateTaskModal.tsx → frontend/src/lib/data/validations.ts
+- `NewJobModal()` --calls--> `getProjectEnrolledUsers()`  [EXTRACTED]
+  frontend/src/components/NewJobModal.tsx → frontend/src/lib/data/jobs.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (33 total, 6 thin omitted)
+## Communities (31 total, 6 thin omitted)
 
 ### Community 0 - "jobs.ts"
-Cohesion: 0.11
-Nodes (29): JobDetailPage(), JobListPage(), SortDirection, SortField, TypeFilter, ViewMode, NewDeliverableFormData, NewDeliverableModal() (+21 more)
+Cohesion: 0.10
+Nodes (30): JobDetailPage(), JobListPage(), SortDirection, SortField, TypeFilter, ViewMode, MyTasksWorkspacePage(), NewJobFormData (+22 more)
 
 ### Community 1 - "Backend Package Configuration"
 Cohesion: 0.10
@@ -96,9 +97,13 @@ Nodes (12): DashboardPage(), DashboardProject, formatToIndonesianDate(), initial
 Cohesion: 0.15
 Nodes (13): dependencies, body-parser, cors, dotenv, express, helmet, @supabase/supabase-js, body-parser (+5 more)
 
-### Community 8 - "workspace.ts"
-Cohesion: 0.32
-Nodes (9): MyTasksWorkspacePage(), SubmitClaimModal(), SubmitClaimModalProps, getUserWorkspaceHierarchy(), UserWorkspaceData, WorkspaceDeliverable, WorkspaceJob, WorkspaceSubtask (+1 more)
+### Community 7 - "assignment/page.tsx"
+Cohesion: 0.39
+Nodes (6): AssignmentLogPage(), formatDateTime(), TabType, AssignmentHistoryRecord, EnrichedAssignmentHistory, getProjectAssignmentHistory()
+
+### Community 8 - "[job_id]/page.tsx"
+Cohesion: 0.16
+Nodes (17): EditDeliverableFormData, EditDeliverableModal(), EditDeliverableModalProps, EditJobFormData, EditJobModal(), EditJobModalProps, EditTaskFormData, EditTaskModal() (+9 more)
 
 ### Community 9 - "Next.js Build & Brand Assets"
 Cohesion: 0.25
@@ -137,21 +142,21 @@ Cohesion: 0.26
 Nodes (9): TeamWorkloadPage(), InviteMemberFormData, InviteMemberModal(), InviteMemberModalProps, User, getProjectTeamWorkload(), getTaskCalendarDays(), TeamMemberWorkload (+1 more)
 
 ## Knowledge Gaps
-- **115 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+110 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 140 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **120 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+115 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 139 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `devDependencies` connect `Frontend Build & Lint Tooling` to `Frontend Runtime Dependencies`?**
-  _High betweenness centrality (0.009) - this node is a cross-community bridge._
-- **Why does `dependencies` connect `Backend Server Dependencies` to `Backend Package Configuration`?**
   _High betweenness centrality (0.008) - this node is a cross-community bridge._
+- **Why does `dependencies` connect `Backend Server Dependencies` to `Backend Package Configuration`?**
+  _High betweenness centrality (0.007) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _115 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _120 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `jobs.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.11260504201680673 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.10158730158730159 - nodes in this community are weakly interconnected._
 - **Should `Backend Package Configuration` be split into smaller, more focused modules?**
   _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._
 - **Should `Frontend Runtime Dependencies` be split into smaller, more focused modules?**

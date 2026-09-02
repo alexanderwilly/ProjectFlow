@@ -17,8 +17,6 @@ import {
   ScrollText,
   CalendarRange,
   Users,
-  Settings,
-  Shield,
 } from 'lucide-react';
 import projects from '@/db/projects.json';
 import currentUser from '@/db/current_user.json';
@@ -115,16 +113,6 @@ export default function TopNavigationBar() {
       name: 'Team & Workload',
       path: `/user/dashboard/project/${projectId}/team`,
       icon: Users,
-    },
-    {
-      name: 'Project Settings',
-      path: `/user/dashboard/project/${projectId}/settings`,
-      icon: Settings,
-    },
-    {
-      name: 'Admin Panel',
-      path: `/user/dashboard/project/${projectId}/admin-panel`,
-      icon: Shield,
     },
   ];
 
