@@ -176,24 +176,6 @@ export default function ProjectDashboardPage() {
     };
   }, [projectTasks]);
 
-  // 5. Total Estimated and Tracked Hours
-  const hoursStats = useMemo(() => {
-    let totalEstimatedHours = 0;
-    for (const j of projectJobs) {
-      totalEstimatedHours += j.estimated_hours || 0;
-    }
-
-    const teamWorkload = getProjectTeamWorkload(projectId);
-    let totalCompletedHours = 0;
-    for (const m of teamWorkload) {
-      totalCompletedHours += m.completedHours || 0;
-    }
-
-    return {
-      totalEstimated: totalEstimatedHours,
-      totalCompleted: Math.round(totalCompletedHours),
-    };
-  }, [projectJobs, projectId]);
 
   // 6. Pending Validations for Validator Notification (Top 5)
   const { pendingValidations, allPendingCount } = useMemo(() => {
@@ -430,7 +412,7 @@ export default function ProjectDashboardPage() {
         </div>
       </div>
 
-      {/* 2. Top KPI Metric Cards Row (4 Grid Cards) */}
+      {/* 2. Top KPI Metric Cards Row (3 Grid Cards) */}
       <div className={styles.kpiGrid}>
         {/* Card 1: Total Jobs */}
         <div className={styles.kpiCard}>
@@ -474,20 +456,6 @@ export default function ProjectDashboardPage() {
           </div>
           <div className={`${styles.kpiIconWrapper} ${styles.iconGreen}`}>
             <CheckCircle2 size={22} />
-          </div>
-        </div>
-
-        {/* Card 4: Hours Progress */}
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLeft}>
-            <span className={styles.kpiLabel}>Hours Progress</span>
-            <span className={styles.kpiValue}>{hoursStats.totalCompleted}h</span>
-            <span className={styles.kpiSubtext}>
-              <span>of {hoursStats.totalEstimated}h estimated</span>
-            </span>
-          </div>
-          <div className={`${styles.kpiIconWrapper} ${styles.iconAmber}`}>
-            <Clock size={22} />
           </div>
         </div>
       </div>

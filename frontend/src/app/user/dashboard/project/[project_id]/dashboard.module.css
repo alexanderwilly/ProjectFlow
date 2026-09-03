@@ -168,15 +168,11 @@
   border-color: #0b5ed7;
 }
 
-/* 2. KPI Metric Cards Grid */
+/* 2. KPI Metric Cards Grid (3 Columns) */
 .kpiGrid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1.25rem;
-}
-
-.kpiGridThree {
   grid-template-columns: repeat(3, 1fr);
+  gap: 1.25rem;
 }
 
 .kpiCard {

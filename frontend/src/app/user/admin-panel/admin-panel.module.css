@@ -1,6 +1,8 @@
 .container {
   padding: 2rem 2.5rem;
   max-width: 1400px;
+  width: 100%;
+  box-sizing: border-box;
   margin: 0 auto;
   min-height: calc(100vh - 65px);
   display: flex;
@@ -69,8 +71,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
+  gap: 0.75rem;
+  width: 100%;
 }
 
 .toolbarLeft {
@@ -78,6 +80,7 @@
   align-items: center;
   gap: 0.75rem;
   flex: 1;
+  min-width: 0;
   max-width: 480px;
 }
 
@@ -116,7 +119,7 @@
 .toolbarRight {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  flex-shrink: 0;
 }
 
 .addUserBtn {
@@ -133,6 +136,7 @@
   cursor: pointer;
   transition: all 0.15s ease;
   box-shadow: 0 1px 2px rgba(13, 110, 253, 0.2);
+  white-space: nowrap;
 }
 
 .addUserBtn:hover {
@@ -147,13 +151,34 @@
   border-radius: 0.75rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+  max-width: 100%;
+}
+
+.tableCard::-webkit-scrollbar {
+  height: 6px;
+}
+
+.tableCard::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+
+.tableCard::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.tableCard::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  min-width: 760px;
+  min-width: 650px;
 }
 
 .tableHeader {
@@ -316,21 +341,60 @@
   margin: 0;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
+  .container {
+    padding: 1.5rem 1.5rem;
+    gap: 1.25rem;
+  }
+}
+
+@media (max-width: 640px) {
   .container {
     padding: 1.25rem 1rem;
+    gap: 1rem;
+  }
+
+  .pageTitle {
+    font-size: 1.35rem;
   }
 
   .toolbar {
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
   }
 
   .toolbarLeft {
-    max-width: 100%;
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .searchInput {
+    padding: 0.55rem 0.65rem 0.55rem 2.15rem;
+    font-size: 0.8125rem;
+  }
+
+  .searchIcon {
+    left: 0.65rem;
+    width: 15px;
+    height: 15px;
   }
 
   .toolbarRight {
-    justify-content: flex-end;
+    flex-shrink: 0;
+  }
+
+  .addUserBtn {
+    padding: 0.55rem 0.75rem;
+    font-size: 0.8125rem;
+    gap: 0.35rem;
+    white-space: nowrap;
+  }
+
+  .th,
+  .td {
+    padding: 0.75rem 0.875rem;
   }
 }

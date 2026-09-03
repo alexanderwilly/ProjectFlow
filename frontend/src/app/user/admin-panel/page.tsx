@@ -154,7 +154,7 @@ export default function AdminPanelPage() {
             <Search size={17} className={styles.searchIcon} />
             <input
               type="text"
-              placeholder="Search by name, email, ID, or level..."
+              placeholder="Search users..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className={styles.searchInput}

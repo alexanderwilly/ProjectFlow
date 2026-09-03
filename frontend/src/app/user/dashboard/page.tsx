@@ -14,6 +14,7 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ArrowRight,
 } from 'lucide-react';
 import projectsData from '@/db/projects.json';
 import usersData from '@/db/users.json';
@@ -232,7 +233,7 @@ export default function DashboardPage() {
         <div className={styles.gridView}>
           {/* Project card (Grid) */}
           {sortedProjects.map(project => (
-            <button
+            <div
               key={project.id}
               className={styles.gridCard}
               onClick={() => handleProjectClick(project.id)}
@@ -242,16 +243,23 @@ export default function DashboardPage() {
                 <Calendar size={16} className={styles.metaIcon} />
                 <span>{project.startDate} - {project.endDate}</span>
               </div>
-              <div className={styles.cardLeader}>
-                <div className={styles.leaderAvatar}>
-                  <User size={14} />
+              <div className={styles.cardBottom}>
+                <div className={styles.cardLeader}>
+                  <div className={styles.leaderAvatar}>
+                    <User size={14} />
+                  </div>
+                  <div className={styles.leaderInfo}>
+                    <span className={styles.leaderLabel}>LEADER</span>
+                    <span className={styles.leaderName}>{project.projectLeader}</span>
+                  </div>
                 </div>
-                <div className={styles.leaderInfo}>
-                  <span className={styles.leaderLabel}>LEADER</span>
-                  <span className={styles.leaderName}>{project.projectLeader}</span>
+
+                <div className={styles.viewDetailsBtn}>
+                  <span>View Project</span>
+                  <ArrowRight size={13} />
                 </div>
               </div>
-            </button>
+            </div>
           ))}
         </div>
       ) : (
@@ -291,6 +299,9 @@ export default function DashboardPage() {
               <span>END DATE</span>
               {renderSortIcon('endDate')}
             </div>
+            <div className={styles.colAction}>
+              <span>QUICK ACTIONS</span>
+            </div>
           </div>
           {/* Project card (List view) */}
           {sortedProjects.map(project => (
@@ -315,6 +326,12 @@ export default function DashboardPage() {
               </div>
               <div className={styles.colDate}>
                 <span>{project.endDate}</span>
+              </div>
+              <div className={styles.colAction}>
+                <div className={styles.viewDetailsBtn}>
+                  <span>View Project</span>
+                  <ArrowRight size={13} />
+                </div>
               </div>
             </div>
           ))}
