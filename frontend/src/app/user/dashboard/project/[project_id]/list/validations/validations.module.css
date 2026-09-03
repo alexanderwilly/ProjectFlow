@@ -106,6 +106,15 @@
   border: 1px solid #e2e8f0;
 }
 
+.viewTabsSingle {
+  display: inline-flex;
+  width: auto;
+}
+
+.viewTabsSingle .viewTab {
+  cursor: default;
+}
+
 .viewTab {
   display: inline-flex;
   align-items: center;
@@ -151,6 +160,19 @@
 .tabBadgePendingActive {
   background-color: #f59e0b;
   color: #ffffff;
+}
+
+.tabBadgeAllActive {
+  background-color: #0d6efd;
+  color: #ffffff;
+}
+
+.tabTextFull {
+  display: inline;
+}
+
+.tabTextShort {
+  display: none;
 }
 
 /* Validations Table Container */
@@ -335,8 +357,9 @@
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 50%;
-  background-color: #fef3c7;
-  color: #b45309;
+  background-color: var(--avatar-bg, #e0f2fe);
+  color: var(--avatar-color, #0284c7);
+  border: 1px solid var(--avatar-border, #bae6fd);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -363,8 +386,9 @@
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 50%;
-  background-color: #e0f2fe;
-  color: #0284c7;
+  background-color: var(--avatar-bg, #e0f2fe);
+  color: var(--avatar-color, #0284c7);
+  border: 1px solid var(--avatar-border, #bae6fd);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -539,7 +563,8 @@
 
 @media (max-width: 768px) {
   .container {
-    padding: 1rem 1rem 2rem 1rem;
+    padding: 1rem 0.875rem 2rem 0.875rem;
+    box-sizing: border-box;
   }
 
   .scopeSwitcher {
@@ -554,19 +579,63 @@
   .controlsBar {
     flex-direction: column;
     align-items: stretch;
+    gap: 0.75rem;
   }
 
   .searchWrapper {
     max-width: 100%;
+    min-width: 0;
+    width: 100%;
   }
 
   .viewTabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr;
     width: 100%;
+    box-sizing: border-box;
+    padding: 0.25rem;
+    gap: 0.25rem;
+  }
+
+  .viewTabsSingle {
+    display: flex;
+    grid-template-columns: none;
+    width: auto;
+    align-self: flex-start;
   }
 
   .viewTab {
     justify-content: center;
+    padding: 0.5rem 0.25rem;
+    font-size: 0.8125rem;
+    gap: 0.35rem;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .tabBadge {
+    font-size: 0.7rem;
+    padding: 0.05rem 0.35rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .tabTextFull {
+    display: none;
+  }
+
+  .tabTextShort {
+    display: inline;
+  }
+
+  .viewTab {
+    padding: 0.45rem 0.2rem;
+    font-size: 0.75rem;
+    gap: 0.25rem;
+  }
+
+  .tabBadge {
+    font-size: 0.6875rem;
+    padding: 0.05rem 0.3rem;
   }
 }

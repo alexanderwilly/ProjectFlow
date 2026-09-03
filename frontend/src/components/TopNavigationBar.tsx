@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import {
   User,
-  Mail,
   Menu,
   X,
   ChevronLeft,
@@ -17,8 +16,6 @@ import {
   ScrollText,
   CalendarRange,
   Users,
-  Settings,
-  Shield,
 } from 'lucide-react';
 import projects from '@/db/projects.json';
 import currentUser from '@/db/current_user.json';
@@ -116,16 +113,6 @@ export default function TopNavigationBar() {
       path: `/user/dashboard/project/${projectId}/team`,
       icon: Users,
     },
-    {
-      name: 'Project Settings',
-      path: `/user/dashboard/project/${projectId}/settings`,
-      icon: Settings,
-    },
-    {
-      name: 'Admin Panel',
-      path: `/user/dashboard/project/${projectId}/admin-panel`,
-      icon: Shield,
-    },
   ];
 
   const [openMenus, setOpenMenus] = useState<{ [key: string]: boolean }>(() => {
@@ -186,11 +173,8 @@ export default function TopNavigationBar() {
           )}
         </div>
 
-        {/* Inbox Mail & Profile */}
+        {/* Profile */}
         <div className={styles.actionsContainer}>
-          <button className={styles.iconButton} aria-label="Mail">
-            <Mail size={20} />
-          </button>
           <button
             className={styles.iconButton}
             aria-label={`Profile (${currentUser.full_name})`}

@@ -31,6 +31,24 @@
   --status-rejected: #b91c1c;
   --status-rejected-bg: #fee2e2;
   --status-rejected-border: #fecaca;
+
+  /* Workload Load Level Classification Colors */
+  --workload-low: #10b981;
+  --workload-low-bg: #d1fae5;
+  --workload-low-border: #a7f3d0;
+  
+  --workload-moderate: #f59e0b;
+  --workload-moderate-bg: #fef3c7;
+  --workload-moderate-border: #fde68a;
+  
+  --workload-high: #ef4444;
+  --workload-high-bg: #fee2e2;
+  --workload-high-border: #fecaca;
+
+  /* Profile Avatar Global Tokens */
+  --avatar-bg: #e0f2fe;
+  --avatar-color: #0284c7;
+  --avatar-border: #bae6fd;
 }
 
 @media (prefers-color-scheme: dark) {

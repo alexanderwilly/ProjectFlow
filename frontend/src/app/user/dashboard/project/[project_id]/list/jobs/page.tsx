@@ -25,6 +25,7 @@ import {
 import { getEnrichedJobsByProject, EnrichedJob, User } from "@/lib/data/jobs";
 import projectsData from "@/db/projects.json";
 import usersData from "@/db/users.json";
+import currentUser from "@/db/current_user.json";
 import NewJobModal, { NewJobFormData } from "@/components/NewJobModal";
 import styles from "./jobs.module.css";
 
@@ -41,6 +42,12 @@ export default function JobListPage() {
   // Get project information
   const project = projectsData.find((p) => p.id === projectId);
   const projectName = project ? project.name : `Project ${projectId}`;
+
+  // Check if current user is the project leader
+  const isProjectLeader = useMemo(() => {
+    if (!project || !currentUser) return false;
+    return project.project_leader_uid === currentUser.id;
+  }, [project]);
 
   // State management
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
@@ -87,6 +94,7 @@ export default function JobListPage() {
       tasks: [],
       startDate: new Date().toISOString().split("T")[0],
       endDate: new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0],
+      progress: 0,
       claimedProgress: 0,
       validatedProgress: 0,
       remainingHours: formData.estimated_hours,
@@ -256,15 +264,17 @@ export default function JobListPage() {
             </button>
           </div>
 
-          {/* New Job Button */}
-          <button
-            type="button"
-            className={styles.newJobBtn}
-            onClick={() => setIsNewJobModalOpen(true)}
-          >
-            <Plus size={18} />
-            <span>New Job</span>
-          </button>
+          {/* New Job Button (Visible only to Project Leader) */}
+          {isProjectLeader && (
+            <button
+              type="button"
+              className={styles.newJobBtn}
+              onClick={() => setIsNewJobModalOpen(true)}
+            >
+              <Plus size={18} />
+              <span>New Job</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -335,7 +345,7 @@ export default function JobListPage() {
 
                 {/* Non-sortable: Progress */}
                 <th className={styles.th}>
-                  <span>Progress (Claimed / Validated)</span>
+                  <span>Progress</span>
                 </th>
 
                 {/* Non-sortable: Quick Actions */}
@@ -373,7 +383,7 @@ export default function JobListPage() {
                       </div>
                     </td>
 
-                    {/* Job Type */}
+                    {/* Type Badge */}
                     <td className={styles.td}>
                       <span
                         className={`${styles.typeBadge} ${job.type === "quantitative"
@@ -385,7 +395,7 @@ export default function JobListPage() {
                       </span>
                     </td>
 
-                    {/* PIC */}
+                    {/* PIC Avatar & Name */}
                     <td className={styles.td}>
                       <div className={styles.picCell}>
                         <div className={styles.picAvatar}>
@@ -397,11 +407,17 @@ export default function JobListPage() {
                         </div>
                         <div className={styles.picInfo}>
                           <span className={styles.picName}>{job.pic.full_name}</span>
+                          <span className={styles.picSub}>
+                            Level {job.pic.skill_level}
+                            {!job.picMeetsMinLevel && (
+                              <span className={styles.levelWarning}> (Below Min)</span>
+                            )}
+                          </span>
                         </div>
                       </div>
                     </td>
 
-                    {/* Minimal Level */}
+                    {/* Minimum Job Level */}
                     <td className={styles.td} style={{ textAlign: "center" }}>
                       <span className={styles.levelBadge}>
                         <Award size={14} className={styles.levelBadgeIcon} />
@@ -412,46 +428,29 @@ export default function JobListPage() {
                     {/* Estimated Hours */}
                     <td className={styles.td}>
                       <span className={styles.estHoursText}>
-                        {job.estimated_hours.toFixed(1)} hrs
+                        {job.estimated_hours} hrs
                       </span>
                     </td>
 
                     {/* Remaining Hours */}
                     <td className={styles.td}>
                       <span className={styles.remHoursText}>
-                        {job.remainingHours.toFixed(1)} hrs
+                        {job.remainingHours} hrs
                       </span>
                     </td>
 
-                    {/* Progress (Claimed vs Validated) */}
+                    {/* Single Progress Bar */}
                     <td className={styles.td}>
-                      <div className={styles.progressCell}>
-                        {/* Claimed Progress (Day Progression) */}
-                        <div className={styles.progressItem}>
-                          <div className={styles.progressLabelRow}>
-                            <span className={styles.progressLabelText}>Claimed (Day)</span>
-                            <span className={styles.progressValue}>{job.claimedProgress}%</span>
-                          </div>
-                          <div className={styles.progressBarContainer}>
-                            <div
-                              className={styles.progressBarClaimed}
-                              style={{ width: `${job.claimedProgress}%` }}
-                            />
-                          </div>
+                      <div className={styles.singleProgressCell}>
+                        <div className={styles.progressLabelRow}>
+                          <span className={styles.progressLabelText}>Progress</span>
+                          <span className={styles.progressValue}>{job.progress}%</span>
                         </div>
-
-                        {/* Validated Progress (Tasks Progression) */}
-                        <div className={styles.progressItem}>
-                          <div className={styles.progressLabelRow}>
-                            <span className={styles.progressLabelText}>Validated (Tasks)</span>
-                            <span className={styles.progressValue}>{job.validatedProgress}%</span>
-                          </div>
-                          <div className={styles.progressBarContainer}>
-                            <div
-                              className={styles.progressBarValidated}
-                              style={{ width: `${job.validatedProgress}%` }}
-                            />
-                          </div>
+                        <div className={styles.progressBarContainer}>
+                          <div
+                            className={styles.progressBarFill}
+                            style={{ width: `${job.progress}%` }}
+                          />
                         </div>
                       </div>
                     </td>
@@ -569,30 +568,17 @@ export default function JobListPage() {
                   </div>
                 </div>
 
-                {/* Progress bars */}
+                {/* Single Progress bar */}
                 <div className={styles.cardProgressBlock}>
                   <div className={styles.progressItem}>
                     <div className={styles.progressLabelRow}>
-                      <span className={styles.progressLabelText}>Claimed (Day)</span>
-                      <span className={styles.progressValue}>{job.claimedProgress}%</span>
+                      <span className={styles.progressLabelText}>Progress</span>
+                      <span className={styles.progressValue}>{job.progress}%</span>
                     </div>
                     <div className={styles.progressBarContainer}>
                       <div
-                        className={styles.progressBarClaimed}
-                        style={{ width: `${job.claimedProgress}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className={styles.progressItem}>
-                    <div className={styles.progressLabelRow}>
-                      <span className={styles.progressLabelText}>Validated (Tasks)</span>
-                      <span className={styles.progressValue}>{job.validatedProgress}%</span>
-                    </div>
-                    <div className={styles.progressBarContainer}>
-                      <div
-                        className={styles.progressBarValidated}
-                        style={{ width: `${job.validatedProgress}%` }}
+                        className={styles.progressBarFill}
+                        style={{ width: `${job.progress}%` }}
                       />
                     </div>
                   </div>

@@ -6,6 +6,7 @@
   max-width: 1360px;
   width: 100%;
   margin: 0 auto;
+  box-sizing: border-box;
 }
 
 .headerSection {
@@ -364,8 +365,9 @@
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  background-color: #e0f2fe;
-  color: #0284c7;
+  background-color: var(--avatar-bg, #e0f2fe);
+  color: var(--avatar-color, #0284c7);
+  border: 1px solid var(--avatar-border, #bae6fd);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -469,6 +471,20 @@
   position: relative;
 }
 
+.singleProgressCell {
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.progressBarFill {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #0d6efd);
+  border-radius: 9999px;
+  transition: width 0.3s ease;
+}
+
 .progressBarClaimed {
   height: 100%;
   background: linear-gradient(90deg, #38bdf8, #0284c7);
@@ -553,8 +569,10 @@
    ========================================================================== */
 .gridView {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 1.5rem;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .gridCard {
@@ -567,6 +585,8 @@
   flex-direction: column;
   gap: 1.25rem;
   transition: transform 0.2s, box-shadow 0.2s;
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .gridCard:hover {
@@ -666,4 +686,71 @@
 .cardActionIcons {
   display: flex;
   gap: 0.35rem;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints (Tablet & Mobile)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .container {
+    padding: 1.5rem;
+    gap: 1.25rem;
+  }
+
+  .gridView {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1.25rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 1rem 0.875rem 2rem 0.875rem;
+    gap: 1rem;
+  }
+
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    padding: 0.875rem;
+  }
+
+  .toolbarLeft {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .searchBox {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .filterGroup {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    text-align: center;
+  }
+
+  .filterBtn {
+    text-align: center;
+    padding: 0.4rem 0.25rem;
+  }
+
+  .toolbarRight {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .gridView {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .gridCard {
+    padding: 1.25rem 1rem;
+  }
 }

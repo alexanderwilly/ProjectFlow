@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   Search,
   LayoutGrid,
@@ -9,9 +10,11 @@ import {
   Plus,
   Calendar,
   User,
+  Users,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ArrowRight,
 } from 'lucide-react';
 import projectsData from '@/db/projects.json';
 import usersData from '@/db/users.json';
@@ -29,29 +32,6 @@ interface DashboardProject {
   projectLeader: string;
   project_leader_uid?: string;
 }
-
-const userEnrolledProjectIds = new Set(
-  projectEnrollmentsData
-    .filter((e) => e.user_id === currentUser.id)
-    .map((e) => e.project_id)
-);
-
-const initialProjects: DashboardProject[] = projectsData
-  .filter((project) => userEnrolledProjectIds.has(project.id) || project.project_leader_uid === currentUser.id)
-  .map((project) => {
-    const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
-    return {
-      ...project,
-      title: project.name,
-      startDate: project.start_date,
-      endDate: project.end_date,
-      projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
-    };
-  });
-
-type ViewMode = 'grid' | 'list';
-type SortField = 'title' | 'projectLeader' | 'startDate' | 'endDate' | null;
-type SortDirection = 'asc' | 'desc';
 
 const formatToIndonesianDate = (isoDateStr: string): string => {
   if (!isoDateStr) return "-";
@@ -86,6 +66,29 @@ const parseIndonesianDate = (dateStr: string) => {
   const year = parseInt(parts[2], 10);
   return new Date(year, month, day).getTime();
 };
+
+const userEnrolledProjectIds = new Set(
+  projectEnrollmentsData
+    .filter((e) => e.user_id === currentUser.id)
+    .map((e) => e.project_id)
+);
+
+const initialProjects: DashboardProject[] = projectsData
+  .filter((project) => userEnrolledProjectIds.has(project.id) || project.project_leader_uid === currentUser.id)
+  .map((project) => {
+    const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
+    return {
+      ...project,
+      title: project.name,
+      startDate: formatToIndonesianDate(project.start_date),
+      endDate: formatToIndonesianDate(project.end_date),
+      projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
+    };
+  });
+
+type ViewMode = 'grid' | 'list';
+type SortField = 'title' | 'projectLeader' | 'startDate' | 'endDate' | null;
+type SortDirection = 'asc' | 'desc';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -203,6 +206,16 @@ export default function DashboardPage() {
             </button>
           </div>
 
+          {/* Admin Panel Button */}
+          <Link
+            href="/user/admin-panel"
+            className={styles.adminPanelBtn}
+            title="User Management & Admin Panel"
+          >
+            <Users size={16} />
+            <span>Admin Panel</span>
+          </Link>
+
           {/* New Project Button */}
           <button
             type="button"
@@ -220,7 +233,7 @@ export default function DashboardPage() {
         <div className={styles.gridView}>
           {/* Project card (Grid) */}
           {sortedProjects.map(project => (
-            <button
+            <div
               key={project.id}
               className={styles.gridCard}
               onClick={() => handleProjectClick(project.id)}
@@ -230,16 +243,23 @@ export default function DashboardPage() {
                 <Calendar size={16} className={styles.metaIcon} />
                 <span>{project.startDate} - {project.endDate}</span>
               </div>
-              <div className={styles.cardLeader}>
-                <div className={styles.leaderAvatar}>
-                  <User size={14} />
+              <div className={styles.cardBottom}>
+                <div className={styles.cardLeader}>
+                  <div className={styles.leaderAvatar}>
+                    <User size={14} />
+                  </div>
+                  <div className={styles.leaderInfo}>
+                    <span className={styles.leaderLabel}>LEADER</span>
+                    <span className={styles.leaderName}>{project.projectLeader}</span>
+                  </div>
                 </div>
-                <div className={styles.leaderInfo}>
-                  <span className={styles.leaderLabel}>LEADER</span>
-                  <span className={styles.leaderName}>{project.projectLeader}</span>
+
+                <div className={styles.viewDetailsBtn}>
+                  <span>View Project</span>
+                  <ArrowRight size={13} />
                 </div>
               </div>
-            </button>
+            </div>
           ))}
         </div>
       ) : (
@@ -279,6 +299,9 @@ export default function DashboardPage() {
               <span>END DATE</span>
               {renderSortIcon('endDate')}
             </div>
+            <div className={styles.colAction}>
+              <span>QUICK ACTIONS</span>
+            </div>
           </div>
           {/* Project card (List view) */}
           {sortedProjects.map(project => (
@@ -303,6 +326,12 @@ export default function DashboardPage() {
               </div>
               <div className={styles.colDate}>
                 <span>{project.endDate}</span>
+              </div>
+              <div className={styles.colAction}>
+                <div className={styles.viewDetailsBtn}>
+                  <span>View Project</span>
+                  <ArrowRight size={13} />
+                </div>
               </div>
             </div>
           ))}

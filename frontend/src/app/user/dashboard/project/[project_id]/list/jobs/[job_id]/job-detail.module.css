@@ -247,8 +247,9 @@
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  background-color: #e0f2fe;
-  color: #0284c7;
+  background-color: var(--avatar-bg, #e0f2fe);
+  color: var(--avatar-color, #0284c7);
+  border: 1px solid var(--avatar-border, #bae6fd);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -274,6 +275,7 @@
 .progressValueRow {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   font-size: 0.8125rem;
   font-weight: 600;
   color: #1e293b;
@@ -285,6 +287,13 @@
   background-color: #e2e8f0;
   border-radius: 9999px;
   overflow: hidden;
+}
+
+.progressBarFill {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #0d6efd);
+  border-radius: 9999px;
+  transition: width 0.3s ease;
 }
 
 .progressBarClaimed {

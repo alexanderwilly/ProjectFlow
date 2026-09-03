@@ -21,13 +21,18 @@ import {
   getEnrichedJobDetail,
   EnrichedDeliverable,
   EnrichedTask,
+  calculateJobProgress,
   calculateValidatedProgress,
   User,
 } from "@/lib/data/jobs";
 import projectsData from "@/db/projects.json";
 import usersData from "@/db/users.json";
+import currentUser from "@/db/current_user.json";
 import NewDeliverableModal, { NewDeliverableFormData } from "@/components/NewDeliverableModal";
 import NewTaskModal, { NewTaskFormData } from "@/components/NewTaskModal";
+import EditJobModal, { EditJobFormData } from "@/components/EditJobModal";
+import EditDeliverableModal, { EditDeliverableFormData } from "@/components/EditDeliverableModal";
+import EditTaskModal, { EditTaskFormData } from "@/components/EditTaskModal";
 import styles from "./job-detail.module.css";
 
 export default function JobDetailPage() {
@@ -37,6 +42,12 @@ export default function JobDetailPage() {
 
   // Project details for end date constraint
   const project = projectsData.find((p) => p.id === projectId);
+
+  // Check if current user is Project Leader
+  const isProjectLeader = useMemo(() => {
+    if (!project || !currentUser) return false;
+    return project.project_leader_uid === currentUser.id;
+  }, [project]);
   const projectEndDate = useMemo(() => {
     if (!project?.end_date) return undefined;
     const monthMap: Record<string, string> = {
@@ -59,9 +70,20 @@ export default function JobDetailPage() {
   // State to track collapsed deliverables (default: all expanded)
   const [collapsedDeliverables, setCollapsedDeliverables] = useState<Record<string, boolean>>({});
   const [isNewDeliverableModalOpen, setIsNewDeliverableModalOpen] = useState(false);
+  const [isEditJobModalOpen, setIsEditJobModalOpen] = useState(false);
+  const [jobOverrides, setJobOverrides] = useState<Partial<EditJobFormData> | null>(null);
   const [customDeliverables, setCustomDeliverables] = useState<EnrichedDeliverable[]>([]);
   const [customTasks, setCustomTasks] = useState<Record<string, EnrichedTask[]>>({});
   const [activeDeliverableForTask, setActiveDeliverableForTask] = useState<EnrichedDeliverable | null>(null);
+
+  // Edit Deliverable and Edit Task modal states
+  const [editingDeliverable, setEditingDeliverable] = useState<EnrichedDeliverable | null>(null);
+  const [editingTask, setEditingTask] = useState<{
+    deliverable: EnrichedDeliverable;
+    task: EnrichedTask;
+  } | null>(null);
+  const [deliverableOverrides, setDeliverableOverrides] = useState<Record<string, Partial<EditDeliverableFormData>>>({});
+  const [taskOverrides, setTaskOverrides] = useState<Record<string, Partial<EditTaskFormData>>>({});
 
   // Toggle single deliverable accordion
   const toggleDeliverable = (deliverableId: string) => {
@@ -71,34 +93,102 @@ export default function JobDetailPage() {
     }));
   };
 
-  // Load enriched job detail
-  const jobDetail = useMemo(() => {
+  // Load raw enriched job detail
+  const rawJobDetail = useMemo(() => {
     if (!jobId) return null;
     return getEnrichedJobDetail(projectId, jobId);
   }, [projectId, jobId]);
 
-  // Combine raw deliverables, user-created deliverables, and newly added tasks
+  // Derived job detail with applied user edits
+  const jobDetail = useMemo(() => {
+    if (!rawJobDetail) return null;
+    if (!jobOverrides) return rawJobDetail;
+
+    const pic = jobOverrides.pic_uid
+      ? (usersData as User[]).find((u) => u.id === jobOverrides.pic_uid) || rawJobDetail.pic
+      : rawJobDetail.pic;
+
+    const estimatedHours = jobOverrides.estimated_hours ?? rawJobDetail.estimated_hours;
+    const validatedProgress = rawJobDetail.validatedProgress;
+    const remainingHours = Math.max(0, Math.round(estimatedHours * (1 - validatedProgress / 100)));
+    const minimalJobLevel = jobOverrides.minimal_job_level ?? rawJobDetail.minimal_job_level;
+    const picMeetsMinLevel = pic.skill_level >= minimalJobLevel;
+
+    return {
+      ...rawJobDetail,
+      title: jobOverrides.title ?? rawJobDetail.title,
+      type: jobOverrides.type ?? rawJobDetail.type,
+      pic_uid: jobOverrides.pic_uid ?? rawJobDetail.pic_uid,
+      pic,
+      minimal_job_level: minimalJobLevel,
+      estimated_hours: estimatedHours,
+      remainingHours,
+      picMeetsMinLevel,
+    };
+  }, [rawJobDetail, jobOverrides]);
+
+  // Check if current user is Job PIC
+  const isJobPic = useMemo(() => {
+    if (!jobDetail || !currentUser) return false;
+    return jobDetail.pic_uid === currentUser.id;
+  }, [jobDetail]);
+
+  // Permission to edit/delete deliverables and tasks: Project Leader OR Job PIC
+  const canManageDeliverablesAndTasks = isProjectLeader || isJobPic;
+
+  // Combine raw deliverables, user-created deliverables, newly added tasks, and applied edits
   const allDeliverables: EnrichedDeliverable[] = useMemo(() => {
     const base = [...(jobDetail?.deliverables || []), ...customDeliverables];
     return base.map((d) => {
+      const delivOverride = deliverableOverrides[d.id];
       const extraTasks = customTasks[d.id] || [];
-      if (extraTasks.length === 0) return d;
-      const updatedTasks = [...d.tasks, ...extraTasks];
+      const initialTasks = [...d.tasks, ...extraTasks];
+
+      const updatedTasks = initialTasks.map((t) => {
+        const tOverride = taskOverrides[t.id];
+        if (!tOverride) return t;
+
+        const assignee = tOverride.assignee_uid
+          ? (usersData as User[]).find((u) => u.id === tOverride.assignee_uid) || t.assignee
+          : t.assignee;
+
+        return {
+          ...t,
+          name: tOverride.name ?? t.name,
+          start_date: tOverride.start_date ?? t.start_date,
+          end_date: tOverride.end_date ?? t.end_date,
+          weight: tOverride.weight ?? t.weight,
+          assignee_uid: tOverride.assignee_uid ?? t.assignee_uid,
+          assignee,
+        };
+      });
+
       const totalWeight = updatedTasks.reduce((sum, t) => sum + (t.weight || 0), 0);
-      const totalProgress = calculateValidatedProgress(updatedTasks);
+      const totalProgress = calculateJobProgress(updatedTasks);
+
       return {
         ...d,
+        name: delivOverride?.name ?? d.name,
+        workload_weight: delivOverride?.workload_weight ?? d.workload_weight,
         tasks: updatedTasks,
         totalWeight,
         totalProgress,
       };
     });
-  }, [jobDetail, customDeliverables, customTasks]);
+  }, [jobDetail, customDeliverables, customTasks, deliverableOverrides, taskOverrides]);
 
   // Total tasks across all deliverables in this job
   const totalTasksInJob = useMemo(() => {
     return allDeliverables.reduce((sum, d) => sum + d.tasks.length, 0);
   }, [allDeliverables]);
+
+  const allTasksInJob = useMemo(() => {
+    return allDeliverables.flatMap((d) => d.tasks);
+  }, [allDeliverables]);
+
+  const jobProgress = useMemo(() => {
+    return calculateJobProgress(allTasksInJob);
+  }, [allTasksInJob]);
 
   // Handle Create Deliverable
   const handleCreateDeliverable = (formData: NewDeliverableFormData) => {
@@ -107,6 +197,7 @@ export default function JobDetailPage() {
       job_id: jobId,
       deliverable_code: formData.deliverable_code,
       name: formData.name,
+      workload_weight: formData.workload_weight,
       created_at: new Date().toISOString(),
       modified_at: new Date().toISOString(),
       tasks: [],
@@ -145,7 +236,31 @@ export default function JobDetailPage() {
 
     setCustomTasks((prev) => ({
       ...prev,
-      [activeDeliverableForTask.id]: [...(prev[activeDeliverableForTask.id] || []), newTask],
+      [activeDeliverableForTask.id]: [
+        ...(prev[activeDeliverableForTask.id] || []),
+        newTask,
+      ],
+    }));
+  };
+
+  // Handle Edit Job Submit
+  const handleEditJobSubmit = (formData: EditJobFormData) => {
+    setJobOverrides(formData);
+  };
+
+  // Handle Edit Deliverable Submit
+  const handleEditDeliverableSubmit = (formData: EditDeliverableFormData) => {
+    setDeliverableOverrides((prev) => ({
+      ...prev,
+      [formData.id]: formData,
+    }));
+  };
+
+  // Handle Edit Task Submit
+  const handleEditTaskSubmit = (formData: EditTaskFormData) => {
+    setTaskOverrides((prev) => ({
+      ...prev,
+      [formData.id]: formData,
     }));
   };
 
@@ -235,14 +350,18 @@ export default function JobDetailPage() {
               <span>Validator Log</span>
             </Link>
 
-            <button
-              type="button"
-              className={styles.actionBtn}
-              title="Edit Job Details"
-            >
-              <Pencil size={15} />
-              <span>Edit Job</span>
-            </button>
+            {/* Edit Job Button (Visible only to Project Leader) */}
+            {isProjectLeader && (
+              <button
+                type="button"
+                className={styles.actionBtn}
+                title="Edit Job Details"
+                onClick={() => setIsEditJobModalOpen(true)}
+              >
+                <Pencil size={15} />
+                <span>Edit Job</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -258,8 +377,8 @@ export default function JobDetailPage() {
                 <div className={styles.detailValue}>
                   <span
                     className={`${styles.typeBadge} ${jobDetail.type === "quantitative"
-                        ? styles.typeQuantitative
-                        : styles.typeQualitative
+                      ? styles.typeQuantitative
+                      : styles.typeQualitative
                       }`}
                   >
                     {jobDetail.type}
@@ -283,7 +402,7 @@ export default function JobDetailPage() {
                 <span className={styles.detailLabel}>Estimated Hours</span>
                 <div className={styles.detailValue}>
                   <Clock size={16} color="#64748b" />
-                  <span>{jobDetail.estimated_hours.toFixed(1)} hrs</span>
+                  <span>{jobDetail.estimated_hours} hrs</span>
                 </div>
               </div>
 
@@ -292,42 +411,23 @@ export default function JobDetailPage() {
                 <span className={styles.detailLabel}>Remaining Hours</span>
                 <div className={styles.detailValue}>
                   <Clock size={16} color="#64748b" />
-                  <span>{jobDetail.remainingHours.toFixed(1)} hrs</span>
+                  <span>{jobDetail.remainingHours} hrs</span>
                 </div>
               </div>
             </div>
 
-            {/* Progress Row (Horizontally Expanded) */}
+            {/* Progress Row (Single Progress Bar) */}
             <div className={styles.progressRow}>
-              {/* Claimed Progress */}
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Claimed Progress</span>
+              <div className={styles.detailItem} style={{ width: "100%" }}>
                 <div className={styles.progressWrapper}>
                   <div className={styles.progressValueRow}>
-                    <span>Day Progression</span>
-                    <span>{jobDetail.claimedProgress}%</span>
+                    <span className={styles.detailLabel}>Job Progress</span>
+                    <span>{jobProgress}%</span>
                   </div>
                   <div className={styles.progressBarTrack}>
                     <div
-                      className={styles.progressBarClaimed}
-                      style={{ width: `${jobDetail.claimedProgress}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Validated Progress */}
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Validated Progress</span>
-                <div className={styles.progressWrapper}>
-                  <div className={styles.progressValueRow}>
-                    <span>Tasks Average</span>
-                    <span>{jobDetail.validatedProgress}%</span>
-                  </div>
-                  <div className={styles.progressBarTrack}>
-                    <div
-                      className={styles.progressBarValidated}
-                      style={{ width: `${jobDetail.validatedProgress}%` }}
+                      className={styles.progressBarFill}
+                      style={{ width: `${jobProgress}%` }}
                     />
                   </div>
                 </div>
@@ -413,18 +513,21 @@ export default function JobDetailPage() {
                     <span className={`${styles.bannerPill} ${styles.bannerPillProgress}`}>
                       Progress: {deliverable.totalProgress}%
                     </span>
-                    <button
-                      type="button"
-                      className={styles.bannerEditBtn}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                      }}
-                      title="Edit Deliverable"
-                      aria-label="Edit Deliverable"
-                    >
-                      <Pencil size={13} />
-                      <span>Edit</span>
-                    </button>
+                    {canManageDeliverablesAndTasks && (
+                      <button
+                        type="button"
+                        className={styles.bannerEditBtn}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingDeliverable(deliverable);
+                        }}
+                        title="Edit Deliverable"
+                        aria-label="Edit Deliverable"
+                      >
+                        <Pencil size={13} />
+                        <span>Edit</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -483,15 +586,18 @@ export default function JobDetailPage() {
                                 </div>
                               </td>
                               <td className={`${styles.td} ${styles.colAction}`} style={{ textAlign: "right" }}>
-                                <button
-                                  type="button"
-                                  className={styles.taskEditBtn}
-                                  title="Edit Task"
-                                  aria-label="Edit Task"
-                                >
-                                  <Pencil size={12} />
-                                  <span>Edit</span>
-                                </button>
+                                {canManageDeliverablesAndTasks && (
+                                  <button
+                                    type="button"
+                                    className={styles.taskEditBtn}
+                                    title="Edit Task"
+                                    aria-label="Edit Task"
+                                    onClick={() => setEditingTask({ deliverable, task })}
+                                  >
+                                    <Pencil size={12} />
+                                    <span>Edit</span>
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           ))
@@ -499,17 +605,19 @@ export default function JobDetailPage() {
                       </tbody>
                     </table>
                     {/* Add New Task Button */}
-                    <div className={styles.addTaskContainer}>
-                      <button
-                        type="button"
-                        className={styles.addTaskBtn}
-                        onClick={() => setActiveDeliverableForTask(deliverable)}
-                        title="Add New Task"
-                      >
-                        <PlusCircle size={16} />
-                        <span>Add New Task</span>
-                      </button>
-                    </div>
+                    {canManageDeliverablesAndTasks && (
+                      <div className={styles.addTaskContainer}>
+                        <button
+                          type="button"
+                          className={styles.addTaskBtn}
+                          onClick={() => setActiveDeliverableForTask(deliverable)}
+                          title="Add New Task"
+                        >
+                          <PlusCircle size={16} />
+                          <span>Add New Task</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -517,15 +625,17 @@ export default function JobDetailPage() {
           })}
 
           {/* Add New Deliverable Button */}
-          <button
-            type="button"
-            className={styles.addDeliverableBtn}
-            onClick={() => setIsNewDeliverableModalOpen(true)}
-            title="Add New Deliverable"
-          >
-            <Plus size={18} />
-            <span>Add New Deliverable</span>
-          </button>
+          {canManageDeliverablesAndTasks && (
+            <button
+              type="button"
+              className={styles.addDeliverableBtn}
+              onClick={() => setIsNewDeliverableModalOpen(true)}
+              title="Add New Deliverable"
+            >
+              <Plus size={18} />
+              <span>Add New Deliverable</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -550,6 +660,64 @@ export default function JobDetailPage() {
           defaultTaskCode={`TASK${totalTasksInJob + 1}`}
           projectEndDate={projectEndDate}
           onSubmit={handleCreateTask}
+        />
+      )}
+
+      {/* Edit Job Modal */}
+      {jobDetail && (
+        <EditJobModal
+          isOpen={isEditJobModalOpen}
+          onClose={() => setIsEditJobModalOpen(false)}
+          projectId={projectId}
+          projectName={jobDetail.projectName || project?.name || `Project ${projectId}`}
+          initialData={{
+            job_code: jobDetail.job_code,
+            title: jobDetail.title,
+            pic_uid: jobDetail.pic_uid,
+            type: jobDetail.type,
+            minimal_job_level: jobDetail.minimal_job_level,
+            estimated_hours: jobDetail.estimated_hours,
+          }}
+          onSubmit={handleEditJobSubmit}
+        />
+      )}
+
+      {/* Edit Deliverable Modal */}
+      {editingDeliverable && (
+        <EditDeliverableModal
+          isOpen={!!editingDeliverable}
+          onClose={() => setEditingDeliverable(null)}
+          jobCode={jobDetail.job_code}
+          jobTitle={jobDetail.title}
+          initialData={{
+            id: editingDeliverable.id,
+            deliverable_code: editingDeliverable.deliverable_code,
+            name: editingDeliverable.name,
+            workload_weight: editingDeliverable.workload_weight,
+          }}
+          onSubmit={handleEditDeliverableSubmit}
+        />
+      )}
+
+      {/* Edit Task Modal */}
+      {editingTask && (
+        <EditTaskModal
+          isOpen={!!editingTask}
+          onClose={() => setEditingTask(null)}
+          projectId={projectId}
+          deliverableCode={editingTask.deliverable.deliverable_code}
+          deliverableName={editingTask.deliverable.name}
+          projectEndDate={projectEndDate}
+          initialData={{
+            id: editingTask.task.id,
+            task_code: editingTask.task.task_code,
+            name: editingTask.task.name,
+            start_date: editingTask.task.start_date,
+            end_date: editingTask.task.end_date,
+            weight: editingTask.task.weight,
+            assignee_uid: editingTask.task.assignee_uid,
+          }}
+          onSubmit={handleEditTaskSubmit}
         />
       )}
     </div>

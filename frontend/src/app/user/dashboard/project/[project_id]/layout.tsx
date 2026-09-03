@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import LeftNavigationBar from "@/components/LeftNavigationBar";
 import projects from "@/db/projects.json";
+import projectEnrollments from "@/db/project_enrollments.json";
+import currentUser from "@/db/current_user.json";
 import styles from "./layout.module.css";
 
 export default async function ProjectLayout({
@@ -15,6 +17,15 @@ export default async function ProjectLayout({
 
   if (!projectExists) {
     redirect("/user/dashboard");
+  }
+
+  // Check if current user is enrolled in this project
+  const isEnrolled = projectEnrollments.some(
+    (e) => e.project_id === project_id && e.user_id === currentUser.id
+  );
+
+  if (!isEnrolled) {
+    redirect("/user/forbidden");
   }
 
   return (

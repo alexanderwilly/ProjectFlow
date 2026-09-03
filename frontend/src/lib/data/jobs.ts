@@ -42,6 +42,9 @@ export interface Deliverable {
   job_id: string;
   deliverable_code: string;
   name: string;
+  workload_weight?: number;
+  start_date?: string;
+  end_date?: string;
   created_at: string;
   modified_at: string;
   tasks?: Task[];
@@ -56,6 +59,8 @@ export interface Job {
   type: "quantitative" | "qualitative";
   minimal_job_level: number;
   estimated_hours: number;
+  start_date?: string;
+  end_date?: string;
   created_at: string;
   modified_at: string;
 }
@@ -67,8 +72,9 @@ export interface EnrichedJob extends Job {
   tasks: Task[];
   startDate: string;
   endDate: string;
-  claimedProgress: number; // 0 - 100% based on day progression
-  validatedProgress: number; // 0 - 100% based on tasks weighted average
+  progress: number; // 0 - 100% based on average of all tasks assigned to this job
+  claimedProgress: number; // legacy day progression
+  validatedProgress: number; // legacy weighted progression
   remainingHours: number;
   picMeetsMinLevel: boolean;
 }
@@ -88,6 +94,15 @@ export function calculateClaimedProgress(startDateStr: string, endDateStr: strin
 
   const progress = ((now - start) / (end - start)) * 100;
   return Math.min(100, Math.max(0, Math.round(progress)));
+}
+
+/**
+ * Calculates average task progress of all tasks assigned to a job
+ */
+export function calculateJobProgress(tasks: Task[]): number {
+  if (!tasks || tasks.length === 0) return 0;
+  const sum = tasks.reduce((acc, t) => acc + (typeof t.progress === "number" ? t.progress : 0), 0);
+  return Math.round(sum / tasks.length);
 }
 
 /**
@@ -125,19 +140,21 @@ export function getEnrichedJobsByProject(projectId: string, referenceDate: Date 
     // Find tasks for all deliverables under this job
     const tasks = (tasksData as Task[]).filter((t) => deliverableIds.has(t.deliverable_id));
 
-    // Determine start and end dates from tasks or fallback to project dates
-    let startDate = "";
-    let endDate = "";
+    // Determine start and end dates directly from job if present, or tasks fallback
+    let startDate = job.start_date || "";
+    let endDate = job.end_date || "";
 
-    if (tasks.length > 0) {
-      const startDates = tasks.map((t) => new Date(t.start_date).getTime()).filter((t) => !isNaN(t));
-      const endDates = tasks.map((t) => new Date(t.end_date).getTime()).filter((t) => !isNaN(t));
+    if (!startDate || !endDate) {
+      if (tasks.length > 0) {
+        const startDates = tasks.map((t) => new Date(t.start_date).getTime()).filter((t) => !isNaN(t));
+        const endDates = tasks.map((t) => new Date(t.end_date).getTime()).filter((t) => !isNaN(t));
 
-      if (startDates.length > 0) {
-        startDate = new Date(Math.min(...startDates)).toISOString().split("T")[0];
-      }
-      if (endDates.length > 0) {
-        endDate = new Date(Math.max(...endDates)).toISOString().split("T")[0];
+        if (!startDate && startDates.length > 0) {
+          startDate = new Date(Math.min(...startDates)).toISOString().split("T")[0];
+        }
+        if (!endDate && endDates.length > 0) {
+          endDate = new Date(Math.max(...endDates)).toISOString().split("T")[0];
+        }
       }
     }
 
@@ -148,24 +165,42 @@ export function getEnrichedJobsByProject(projectId: string, referenceDate: Date 
       endDate = "2026-09-05";
     }
 
+    // 1. Calculate estimated hours: date difference between start and end date * 8 hours
+    const startMs = new Date(startDate).getTime();
+    const endMs = new Date(endDate).getTime();
+    const totalDays = isNaN(startMs) || isNaN(endMs) || endMs <= startMs
+      ? 0
+      : Math.max(0, Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)));
+    const estimatedHours = totalDays * 8;
+
+    // 2. Calculate remaining hours: date difference from current date to job end date * 8 hours
+    const nowMs = referenceDate.getTime();
+    let remainingDays = 0;
+    if (nowMs <= startMs) {
+      remainingDays = totalDays;
+    } else if (nowMs >= endMs) {
+      remainingDays = 0;
+    } else {
+      remainingDays = Math.max(0, Math.round((endMs - nowMs) / (1000 * 60 * 60 * 24)));
+    }
+    const remainingHours = remainingDays * 8;
+
+    // 3. Single progress bar: average of all tasks assigned to that job
+    const progress = calculateJobProgress(tasks);
     const claimedProgress = calculateClaimedProgress(startDate, endDate, referenceDate);
     const validatedProgress = calculateValidatedProgress(tasks);
-
-    // Remaining hours based on estimated hours and validated progress
-    const remainingHours = Math.max(
-      0,
-      Math.round(job.estimated_hours * (1 - validatedProgress / 100) * 10) / 10
-    );
 
     const picMeetsMinLevel = pic.skill_level >= job.minimal_job_level;
 
     return {
       ...job,
+      estimated_hours: estimatedHours > 0 ? estimatedHours : job.estimated_hours,
       pic,
       deliverables,
       tasks,
       startDate,
       endDate,
+      progress,
       claimedProgress,
       validatedProgress,
       remainingHours,
@@ -234,7 +269,7 @@ export function getEnrichedJobDetail(
     allTasks.push(...tasks);
 
     const totalWeight = tasks.reduce((sum, t) => sum + (t.weight || 0), 0);
-    const totalProgress = calculateValidatedProgress(tasks);
+    const totalProgress = calculateJobProgress(tasks);
 
     return {
       ...d,
@@ -245,37 +280,61 @@ export function getEnrichedJobDetail(
   });
 
   // Calculate start/end date
-  let startDate = "";
-  let endDate = "";
-  if (allTasks.length > 0) {
-    const startDates = allTasks.map((t) => new Date(t.start_date).getTime()).filter((t) => !isNaN(t));
-    const endDates = allTasks.map((t) => new Date(t.end_date).getTime()).filter((t) => !isNaN(t));
-    if (startDates.length > 0) {
-      startDate = new Date(Math.min(...startDates)).toISOString().split("T")[0];
-    }
-    if (endDates.length > 0) {
-      endDate = new Date(Math.max(...endDates)).toISOString().split("T")[0];
+  let startDate = job.start_date || "";
+  let endDate = job.end_date || "";
+
+  if (!startDate || !endDate) {
+    if (allTasks.length > 0) {
+      const startDates = allTasks.map((t) => new Date(t.start_date).getTime()).filter((t) => !isNaN(t));
+      const endDates = allTasks.map((t) => new Date(t.end_date).getTime()).filter((t) => !isNaN(t));
+      if (!startDate && startDates.length > 0) {
+        startDate = new Date(Math.min(...startDates)).toISOString().split("T")[0];
+      }
+      if (!endDate && endDates.length > 0) {
+        endDate = new Date(Math.max(...endDates)).toISOString().split("T")[0];
+      }
     }
   }
+
   if (!startDate) startDate = job.created_at ? job.created_at.split("T")[0] : "2026-08-10";
   if (!endDate) endDate = "2026-09-05";
 
+  // 1. Calculate estimated hours: date difference between start and end date * 8 hours
+  const startMs = new Date(startDate).getTime();
+  const endMs = new Date(endDate).getTime();
+  const totalDays = isNaN(startMs) || isNaN(endMs) || endMs <= startMs
+    ? 0
+    : Math.max(0, Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)));
+  const estimatedHours = totalDays * 8;
+
+  // 2. Calculate remaining hours: date difference from current date to job end date * 8 hours
+  const nowMs = referenceDate.getTime();
+  let remainingDays = 0;
+  if (nowMs <= startMs) {
+    remainingDays = totalDays;
+  } else if (nowMs >= endMs) {
+    remainingDays = 0;
+  } else {
+    remainingDays = Math.max(0, Math.round((endMs - nowMs) / (1000 * 60 * 60 * 24)));
+  }
+  const remainingHours = remainingDays * 8;
+
+  // 3. Single progress bar: average of all tasks assigned to that job
+  const progress = calculateJobProgress(allTasks);
   const claimedProgress = calculateClaimedProgress(startDate, endDate, referenceDate);
   const validatedProgress = calculateValidatedProgress(allTasks);
-  const remainingHours = Math.max(
-    0,
-    Math.round(job.estimated_hours * (1 - validatedProgress / 100) * 10) / 10
-  );
   const picMeetsMinLevel = pic.skill_level >= job.minimal_job_level;
 
   return {
     ...job,
+    estimated_hours: estimatedHours > 0 ? estimatedHours : job.estimated_hours,
     projectName: project ? project.name : `Project ${projectId}`,
     pic,
     deliverables: enrichedDeliverables,
     tasks: allTasks,
     startDate,
     endDate,
+    progress,
     claimedProgress,
     validatedProgress,
     remainingHours,

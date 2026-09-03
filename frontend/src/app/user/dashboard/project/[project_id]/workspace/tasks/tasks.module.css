@@ -42,10 +42,36 @@
 /* =========================================================================
    Tree Hierarchy
    ========================================================================= */
+.treeWrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 0.75rem;
+}
+
+.treeWrapper::-webkit-scrollbar {
+  height: 6px;
+}
+
+.treeWrapper::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+
+.treeWrapper::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.treeWrapper::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
 .treeContainer {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  min-width: 720px;
 }
 
 /* ---------------- Layer 1: Job Node ---------------- */
@@ -67,6 +93,7 @@
   cursor: pointer;
   user-select: none;
   transition: background-color 0.15s ease;
+  gap: 1rem;
 }
 
 .jobHeader:hover {
@@ -77,6 +104,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .chevronIcon {
@@ -111,18 +139,21 @@
   padding: 0.2rem 0.55rem;
   border-radius: 0.375rem;
   border: 1px solid #475569;
+  flex-shrink: 0;
 }
 
 .jobTitle {
   font-size: 0.95rem;
   font-weight: 600;
   color: #ffffff;
+  white-space: nowrap;
 }
 
 .jobHeaderRight {
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  flex-shrink: 0;
 }
 
 .jobTypePill {
@@ -194,6 +225,7 @@
   cursor: pointer;
   user-select: none;
   transition: background-color 0.15s ease;
+  gap: 1rem;
 }
 
 .deliverableHeader:hover {
@@ -204,6 +236,7 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  min-width: 0;
 }
 
 .deliverableCodePill {
@@ -214,12 +247,14 @@
   font-weight: 700;
   padding: 0.15rem 0.5rem;
   border-radius: 0.375rem;
+  flex-shrink: 0;
 }
 
 .deliverableTitle {
   font-size: 0.875rem;
   font-weight: 600;
   color: #ffffff;
+  white-space: nowrap;
 }
 
 .deliverableBadge {
@@ -229,6 +264,8 @@
   padding: 0.2rem 0.55rem;
   border-radius: 1rem;
   font-weight: 500;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* ---------------- Layer 3: Task Node ---------------- */
@@ -259,7 +296,6 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 0.75rem;
   cursor: pointer;
   background: #f8fafc;
@@ -276,7 +312,7 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .taskCodePill {
@@ -287,19 +323,21 @@
   font-weight: 700;
   padding: 0.15rem 0.45rem;
   border-radius: 0.25rem;
+  flex-shrink: 0;
 }
 
 .taskTitle {
   font-size: 0.875rem;
   font-weight: 600;
   color: #1e293b;
+  white-space: nowrap;
 }
 
 .taskHeaderRight {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .taskMetaPill {
@@ -722,4 +760,11 @@
   color: #64748b;
   max-width: 460px;
   margin: 0;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 1rem 0.875rem 2rem 0.875rem;
+    gap: 1rem;
+  }
 }
