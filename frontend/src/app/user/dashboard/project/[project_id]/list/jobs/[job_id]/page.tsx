@@ -26,6 +26,7 @@ import {
 } from "@/lib/data/jobs";
 import projectsData from "@/db/projects.json";
 import usersData from "@/db/users.json";
+import currentUser from "@/db/current_user.json";
 import NewDeliverableModal, { NewDeliverableFormData } from "@/components/NewDeliverableModal";
 import NewTaskModal, { NewTaskFormData } from "@/components/NewTaskModal";
 import EditJobModal, { EditJobFormData } from "@/components/EditJobModal";
@@ -40,6 +41,12 @@ export default function JobDetailPage() {
 
   // Project details for end date constraint
   const project = projectsData.find((p) => p.id === projectId);
+
+  // Check if current user is Project Leader
+  const isProjectLeader = useMemo(() => {
+    if (!project || !currentUser) return false;
+    return project.project_leader_uid === currentUser.id;
+  }, [project]);
   const projectEndDate = useMemo(() => {
     if (!project?.end_date) return undefined;
     const monthMap: Record<string, string> = {
@@ -118,6 +125,15 @@ export default function JobDetailPage() {
       picMeetsMinLevel,
     };
   }, [rawJobDetail, jobOverrides]);
+
+  // Check if current user is Job PIC
+  const isJobPic = useMemo(() => {
+    if (!jobDetail || !currentUser) return false;
+    return jobDetail.pic_uid === currentUser.id;
+  }, [jobDetail]);
+
+  // Permission to edit/delete deliverables and tasks: Project Leader OR Job PIC
+  const canManageDeliverablesAndTasks = isProjectLeader || isJobPic;
 
   // Combine raw deliverables, user-created deliverables, newly added tasks, and applied edits
   const allDeliverables: EnrichedDeliverable[] = useMemo(() => {
@@ -325,15 +341,18 @@ export default function JobDetailPage() {
               <span>Validator Log</span>
             </Link>
 
-            <button
-              type="button"
-              className={styles.actionBtn}
-              title="Edit Job Details"
-              onClick={() => setIsEditJobModalOpen(true)}
-            >
-              <Pencil size={15} />
-              <span>Edit Job</span>
-            </button>
+            {/* Edit Job Button (Visible only to Project Leader) */}
+            {isProjectLeader && (
+              <button
+                type="button"
+                className={styles.actionBtn}
+                title="Edit Job Details"
+                onClick={() => setIsEditJobModalOpen(true)}
+              >
+                <Pencil size={15} />
+                <span>Edit Job</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -504,19 +523,21 @@ export default function JobDetailPage() {
                     <span className={`${styles.bannerPill} ${styles.bannerPillProgress}`}>
                       Progress: {deliverable.totalProgress}%
                     </span>
-                    <button
-                      type="button"
-                      className={styles.bannerEditBtn}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingDeliverable(deliverable);
-                      }}
-                      title="Edit Deliverable"
-                      aria-label="Edit Deliverable"
-                    >
-                      <Pencil size={13} />
-                      <span>Edit</span>
-                    </button>
+                    {canManageDeliverablesAndTasks && (
+                      <button
+                        type="button"
+                        className={styles.bannerEditBtn}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingDeliverable(deliverable);
+                        }}
+                        title="Edit Deliverable"
+                        aria-label="Edit Deliverable"
+                      >
+                        <Pencil size={13} />
+                        <span>Edit</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -575,16 +596,18 @@ export default function JobDetailPage() {
                                 </div>
                               </td>
                               <td className={`${styles.td} ${styles.colAction}`} style={{ textAlign: "right" }}>
-                                <button
-                                  type="button"
-                                  className={styles.taskEditBtn}
-                                  title="Edit Task"
-                                  aria-label="Edit Task"
-                                  onClick={() => setEditingTask({ deliverable, task })}
-                                >
-                                  <Pencil size={12} />
-                                  <span>Edit</span>
-                                </button>
+                                {canManageDeliverablesAndTasks && (
+                                  <button
+                                    type="button"
+                                    className={styles.taskEditBtn}
+                                    title="Edit Task"
+                                    aria-label="Edit Task"
+                                    onClick={() => setEditingTask({ deliverable, task })}
+                                  >
+                                    <Pencil size={12} />
+                                    <span>Edit</span>
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           ))
@@ -592,17 +615,19 @@ export default function JobDetailPage() {
                       </tbody>
                     </table>
                     {/* Add New Task Button */}
-                    <div className={styles.addTaskContainer}>
-                      <button
-                        type="button"
-                        className={styles.addTaskBtn}
-                        onClick={() => setActiveDeliverableForTask(deliverable)}
-                        title="Add New Task"
-                      >
-                        <PlusCircle size={16} />
-                        <span>Add New Task</span>
-                      </button>
-                    </div>
+                    {canManageDeliverablesAndTasks && (
+                      <div className={styles.addTaskContainer}>
+                        <button
+                          type="button"
+                          className={styles.addTaskBtn}
+                          onClick={() => setActiveDeliverableForTask(deliverable)}
+                          title="Add New Task"
+                        >
+                          <PlusCircle size={16} />
+                          <span>Add New Task</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -610,15 +635,17 @@ export default function JobDetailPage() {
           })}
 
           {/* Add New Deliverable Button */}
-          <button
-            type="button"
-            className={styles.addDeliverableBtn}
-            onClick={() => setIsNewDeliverableModalOpen(true)}
-            title="Add New Deliverable"
-          >
-            <Plus size={18} />
-            <span>Add New Deliverable</span>
-          </button>
+          {canManageDeliverablesAndTasks && (
+            <button
+              type="button"
+              className={styles.addDeliverableBtn}
+              onClick={() => setIsNewDeliverableModalOpen(true)}
+              title="Add New Deliverable"
+            >
+              <Plus size={18} />
+              <span>Add New Deliverable</span>
+            </button>
+          )}
         </div>
       </div>
 

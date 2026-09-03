@@ -1,16 +1,16 @@
-# Graph Report - ProjectFlow  (2026-09-02)
+# Graph Report - ProjectFlow  (2026-09-03)
 
 ## Corpus Check
-- 54 files · ~68,456 words
+- 54 files · ~69,138 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 295 nodes · 390 edges · 31 communities (18 shown, 6 thin omitted)
+- 295 nodes · 392 edges · 31 communities (18 shown, 6 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `80362013`
+- Built from commit: `f3dd745f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -47,10 +47,10 @@
 4. `User` - 7 edges
 5. `include` - 7 edges
 6. `EnrichedClaim` - 6 edges
-7. `scripts` - 5 edges
-8. `calculateValidatedProgress()` - 5 edges
-9. `getEnrichedJobsByProject()` - 5 edges
-10. `getEnrichedJobDetail()` - 5 edges
+7. `getProjectValidations()` - 6 edges
+8. `scripts` - 5 edges
+9. `calculateValidatedProgress()` - 5 edges
+10. `getEnrichedJobsByProject()` - 5 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Vercel Platform Deployment` --references--> `Vercel Logo SVG`  [INFERRED]
@@ -59,10 +59,10 @@
   README.md → frontend/README.md
 - `JobListPage()` --calls--> `getEnrichedJobsByProject()`  [EXTRACTED]
   frontend/src/app/user/dashboard/project/[project_id]/list/jobs/page.tsx → frontend/src/lib/data/jobs.ts
+- `ValidatorLogPage()` --calls--> `getProjectValidations()`  [EXTRACTED]
+  frontend/src/app/user/dashboard/project/[project_id]/logs/validator/page.tsx → frontend/src/lib/data/validations.ts
 - `ClaimDetailsModalProps` --references--> `EnrichedClaim`  [EXTRACTED]
   frontend/src/components/ClaimDetailsModal.tsx → frontend/src/lib/data/claims.ts
-- `NewJobModal()` --calls--> `getProjectEnrolledUsers()`  [EXTRACTED]
-  frontend/src/components/NewJobModal.tsx → frontend/src/lib/data/jobs.ts
 
 ## Import Cycles
 - None detected.
@@ -130,7 +130,7 @@ Cohesion: 0.21
 Nodes (12): GanttChartPage(), PopoverState, DAY_NAMES_ID, formatISODate(), GanttDeliverableItem, GanttJobItem, GanttTaskItem, getProjectGanttData() (+4 more)
 
 ### Community 21 - "validations.ts"
-Cohesion: 0.17
+Cohesion: 0.18
 Nodes (18): SortOrder, StatusTabType, ValidationListPage(), SortOrder, StatusTabType, ValidatorLogPage(), MyValidationsWorkspacePage(), SortOrder (+10 more)
 
 ### Community 23 - "claims.ts"

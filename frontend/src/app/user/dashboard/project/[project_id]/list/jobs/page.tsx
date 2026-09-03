@@ -25,6 +25,7 @@ import {
 import { getEnrichedJobsByProject, EnrichedJob, User } from "@/lib/data/jobs";
 import projectsData from "@/db/projects.json";
 import usersData from "@/db/users.json";
+import currentUser from "@/db/current_user.json";
 import NewJobModal, { NewJobFormData } from "@/components/NewJobModal";
 import styles from "./jobs.module.css";
 
@@ -41,6 +42,12 @@ export default function JobListPage() {
   // Get project information
   const project = projectsData.find((p) => p.id === projectId);
   const projectName = project ? project.name : `Project ${projectId}`;
+
+  // Check if current user is the project leader
+  const isProjectLeader = useMemo(() => {
+    if (!project || !currentUser) return false;
+    return project.project_leader_uid === currentUser.id;
+  }, [project]);
 
   // State management
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
@@ -256,15 +263,17 @@ export default function JobListPage() {
             </button>
           </div>
 
-          {/* New Job Button */}
-          <button
-            type="button"
-            className={styles.newJobBtn}
-            onClick={() => setIsNewJobModalOpen(true)}
-          >
-            <Plus size={18} />
-            <span>New Job</span>
-          </button>
+          {/* New Job Button (Visible only to Project Leader) */}
+          {isProjectLeader && (
+            <button
+              type="button"
+              className={styles.newJobBtn}
+              onClick={() => setIsNewJobModalOpen(true)}
+            >
+              <Plus size={18} />
+              <span>New Job</span>
+            </button>
+          )}
         </div>
       </div>
 

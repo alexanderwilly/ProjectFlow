@@ -379,8 +379,9 @@ export default function MyTasksWorkspacePage() {
           </p>
         </div>
       ) : (
-        <div className={styles.treeContainer}>
-          {jobs.map((job) => {
+        <div className={styles.treeWrapper}>
+          <div className={styles.treeContainer}>
+            {jobs.map((job) => {
             const isJobCollapsed = !!collapsedJobs[job.id];
             const jobTypeDisplay = job.type
               ? job.type.charAt(0).toUpperCase() + job.type.slice(1)
@@ -813,6 +814,7 @@ export default function MyTasksWorkspacePage() {
               </div>
             );
           })}
+          </div>
         </div>
       )}
 

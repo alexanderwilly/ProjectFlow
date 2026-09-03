@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import {
   User,
-  Mail,
   Menu,
   X,
   ChevronLeft,
@@ -174,11 +173,8 @@ export default function TopNavigationBar() {
           )}
         </div>
 
-        {/* Inbox Mail & Profile */}
+        {/* Profile */}
         <div className={styles.actionsContainer}>
-          <button className={styles.iconButton} aria-label="Mail">
-            <Mail size={20} />
-          </button>
           <button
             className={styles.iconButton}
             aria-label={`Profile (${currentUser.full_name})`}

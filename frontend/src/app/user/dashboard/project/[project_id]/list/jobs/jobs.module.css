@@ -6,6 +6,7 @@
   max-width: 1360px;
   width: 100%;
   margin: 0 auto;
+  box-sizing: border-box;
 }
 
 .headerSection {
@@ -554,8 +555,10 @@
    ========================================================================== */
 .gridView {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 1.5rem;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .gridCard {
@@ -568,6 +571,8 @@
   flex-direction: column;
   gap: 1.25rem;
   transition: transform 0.2s, box-shadow 0.2s;
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .gridCard:hover {
@@ -667,4 +672,71 @@
 .cardActionIcons {
   display: flex;
   gap: 0.35rem;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints (Tablet & Mobile)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .container {
+    padding: 1.5rem;
+    gap: 1.25rem;
+  }
+
+  .gridView {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1.25rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 1rem 0.875rem 2rem 0.875rem;
+    gap: 1rem;
+  }
+
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    padding: 0.875rem;
+  }
+
+  .toolbarLeft {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .searchBox {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .filterGroup {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    text-align: center;
+  }
+
+  .filterBtn {
+    text-align: center;
+    padding: 0.4rem 0.25rem;
+  }
+
+  .toolbarRight {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .gridView {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .gridCard {
+    padding: 1.25rem 1rem;
+  }
 }

@@ -208,6 +208,23 @@ export default function ValidationDetailsModal({
               </span>
             </div>
 
+            {/* Assignee */}
+            <div className={styles.detailsRow}>
+              <span className={styles.detailsLabel}>Assignee:</span>
+              <span className={styles.detailsValue}>
+                <div className={styles.validatorWrapper}>
+                  <div className={styles.validatorAvatar} style={{ backgroundColor: "#f0fdf4", color: "#16a34a", borderColor: "#bbf7d0" }}>
+                    {validation.assignee_name
+                      .split(" ")
+                      .map((n) => n[0])
+                      .slice(0, 2)
+                      .join("")}
+                  </div>
+                  <span>{validation.assignee_name}</span>
+                </div>
+              </span>
+            </div>
+
             <div className={styles.divider} />
 
             {/* Submitted At */}

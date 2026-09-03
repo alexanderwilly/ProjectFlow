@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useParams } from "next/navigation";
 import {
   ClipboardCheck,
@@ -17,15 +17,17 @@ import {
 } from "lucide-react";
 import currentUser from "@/db/current_user.json";
 import projectsData from "@/db/projects.json";
+import jobsData from "@/db/jobs.json";
 import {
   getValidatorProjectValidations,
+  getProjectValidations,
   EnrichedValidation,
 } from "@/lib/data/validations";
 import ValidateTaskModal from "@/components/ValidateTaskModal";
 import ValidationDetailsModal from "@/components/ValidationDetailsModal";
 import styles from "./validations.module.css";
 
-type StatusTabType = "pending" | "history";
+type StatusTabType = "pending" | "history" | "all";
 type SortOrder = "asc" | "desc";
 const ITEMS_PER_PAGE = 5;
 
@@ -37,8 +39,29 @@ export default function ValidationListPage() {
   const project = projectsData.find((p) => p.id === projectId);
   const projectName = project ? project.name : `Project ${projectId}`;
 
-  // Status Switcher state: "pending" vs "history" (Approved & Rejected)
-  const [statusTab, setStatusTab] = useState<StatusTabType>("pending");
+  // Check if current user is a PIC of at least one job in this project
+  const isUserPicInProject = useMemo(() => {
+    if (!projectId || !currentUser?.id) return false;
+    return (jobsData as Array<{ project_id: string | number; pic_uid: string }>).some(
+      (j) => String(j.project_id) === String(projectId) && j.pic_uid === currentUser.id
+    );
+  }, [projectId]);
+
+  // Status Switcher state: "pending" vs "history" vs "all"
+  const [statusTab, setStatusTab] = useState<StatusTabType>(() => {
+    if (!projectId || !currentUser?.id) return "all";
+    const isPic = (jobsData as Array<{ project_id: string | number; pic_uid: string }>).some(
+      (j) => String(j.project_id) === String(projectId) && j.pic_uid === currentUser.id
+    );
+    return isPic ? "pending" : "all";
+  });
+
+  // Ensure non-PIC user stays on "all" tab
+  useEffect(() => {
+    if (!isUserPicInProject && statusTab !== "all") {
+      setStatusTab("all");
+    }
+  }, [isUserPicInProject, statusTab]);
 
   // Search & Sorting states
   const [searchQuery, setSearchQuery] = useState("");
@@ -58,6 +81,12 @@ export default function ValidationListPage() {
     return getValidatorProjectValidations(projectId, currentUser.id);
   }, [projectId]);
 
+  // All validations across all jobs in this project
+  const allProjectValidations = useMemo(() => {
+    if (!projectId) return [];
+    return getProjectValidations(projectId);
+  }, [projectId]);
+
   // Counts for Status Tabs
   const pendingCount = useMemo(() => {
     return myJobValidations.filter((v) => v.status === "pending").length;
@@ -66,6 +95,10 @@ export default function ValidationListPage() {
   const historyCount = useMemo(() => {
     return myJobValidations.filter((v) => v.status === "approved" || v.status === "rejected").length;
   }, [myJobValidations]);
+
+  const allCount = useMemo(() => {
+    return allProjectValidations.length;
+  }, [allProjectValidations]);
 
   // Handle Status Tab Switch
   const handleStatusTabChange = (tab: StatusTabType) => {
@@ -78,7 +111,7 @@ export default function ValidationListPage() {
     setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
   };
 
-  // Open appropriate modal (ValidateTaskModal for pending validations, ValidationDetailsModal for history)
+  // Open appropriate modal (ValidateTaskModal for pending validations in pending tab, ValidationDetailsModal for history & all)
   const handleOpenModal = (val: EnrichedValidation) => {
     setSelectedValidation(val);
     if (statusTab === "pending") {
@@ -91,12 +124,14 @@ export default function ValidationListPage() {
   // Filtered & Sorted validations
   const filteredValidations = useMemo(() => {
     // 1. Filter by Status Tab
-    let list = myJobValidations.filter((v) => {
-      if (statusTab === "pending") {
-        return v.status === "pending";
-      }
-      return v.status === "approved" || v.status === "rejected";
-    });
+    let list: EnrichedValidation[] = [];
+    if (statusTab === "pending") {
+      list = myJobValidations.filter((v) => v.status === "pending");
+    } else if (statusTab === "history") {
+      list = myJobValidations.filter((v) => v.status === "approved" || v.status === "rejected");
+    } else {
+      list = [...allProjectValidations];
+    }
 
     // 2. Filter by Search Query
     if (searchQuery.trim()) {
@@ -107,6 +142,7 @@ export default function ValidationListPage() {
         const matchesCode = hierarchyCode.includes(query);
         const matchesDeliverable = val.deliverable_name.toLowerCase().includes(query);
         const matchesAssignee = val.assignee_name.toLowerCase().includes(query);
+        const matchesValidator = val.validator_name.toLowerCase().includes(query);
         const matchesStatus = val.status.toLowerCase().includes(query);
 
         return (
@@ -114,24 +150,29 @@ export default function ValidationListPage() {
           matchesCode ||
           matchesDeliverable ||
           matchesAssignee ||
+          matchesValidator ||
           matchesStatus
         );
       });
     }
 
-    // 3. Sort by Date column (Submitted At for pending, Validated At for history)
+    // 3. Sort by Date column (Submitted At for pending & all, Validated At for history)
     return list.sort((a, b) => {
       if (statusTab === "pending") {
         const timeA = new Date(a.submitted_at).getTime() || 0;
         const timeB = new Date(b.submitted_at).getTime() || 0;
         return sortOrder === "asc" ? timeA - timeB : timeB - timeA;
-      } else {
+      } else if (statusTab === "history") {
         const timeA = new Date(a.validated_at || a.modified_at || 0).getTime() || 0;
         const timeB = new Date(b.validated_at || b.modified_at || 0).getTime() || 0;
         return sortOrder === "asc" ? timeA - timeB : timeB - timeA;
+      } else {
+        const timeA = new Date(a.submitted_at).getTime() || 0;
+        const timeB = new Date(b.submitted_at).getTime() || 0;
+        return sortOrder === "asc" ? timeA - timeB : timeB - timeA;
       }
     });
-  }, [myJobValidations, statusTab, searchQuery, sortOrder]);
+  }, [myJobValidations, allProjectValidations, statusTab, searchQuery, sortOrder]);
 
   // Reset page when search changes
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -223,15 +264,23 @@ export default function ValidationListPage() {
           <h1 className={styles.pageTitle}>
             <ClipboardCheck size={26} color="#0d6efd" />
             <span>Validation List</span>
-            <span className={styles.countBadge}>{myJobValidations.length} Validations</span>
+            <span className={styles.countBadge}>
+              {statusTab === "all"
+                ? `${allCount} Validations`
+                : statusTab === "history"
+                ? `${historyCount} Validations`
+                : `${pendingCount} Validations`}
+            </span>
           </h1>
           <p className={styles.pageSubtitle}>
-            Review and manage task progress submissions for your managed jobs in <strong>{projectName}</strong>
+            {isUserPicInProject
+              ? `Review and manage task progress submissions for your managed jobs in ${projectName}`
+              : `Overview of all task validations and progress reviews in ${projectName}`}
           </p>
         </div>
       </div>
 
-      {/* Controls Bar with Search & Status Tabs (Pending vs History) */}
+      {/* Controls Bar with Search & Status Tabs */}
       <div className={styles.controlsBar}>
         {/* Search Bar */}
         <div className={styles.searchWrapper}>
@@ -245,35 +294,57 @@ export default function ValidationListPage() {
           />
         </div>
 
-        {/* Status Switcher: Pending vs History */}
-        <div className={styles.viewTabs}>
-          <button
-            type="button"
-            className={`${styles.viewTab} ${statusTab === "pending" ? styles.viewTabActive : ""}`}
-            onClick={() => handleStatusTabChange("pending")}
-          >
-            <span>Pending Validations</span>
-            <span
-              className={`${styles.tabBadge} ${
-                statusTab === "pending" ? styles.tabBadgePendingActive : ""
-              }`}
-            >
-              {pendingCount}
-            </span>
-          </button>
+        {/* Status Switcher: Pending vs History vs All */}
+        <div className={`${styles.viewTabs} ${!isUserPicInProject ? styles.viewTabsSingle : ""}`}>
+          {isUserPicInProject && (
+            <>
+              <button
+                type="button"
+                className={`${styles.viewTab} ${statusTab === "pending" ? styles.viewTabActive : ""}`}
+                onClick={() => handleStatusTabChange("pending")}
+              >
+                <span className={styles.tabTextFull}>Pending Validations</span>
+                <span className={styles.tabTextShort}>Pending</span>
+                <span
+                  className={`${styles.tabBadge} ${
+                    statusTab === "pending" ? styles.tabBadgePendingActive : ""
+                  }`}
+                >
+                  {pendingCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.viewTab} ${statusTab === "history" ? styles.viewTabActive : ""}`}
+                onClick={() => handleStatusTabChange("history")}
+              >
+                <span className={styles.tabTextFull}>Validation History</span>
+                <span className={styles.tabTextShort}>History</span>
+                <span
+                  className={`${styles.tabBadge} ${
+                    statusTab === "history" ? styles.tabBadgeActive : ""
+                  }`}
+                >
+                  {historyCount}
+                </span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
-            className={`${styles.viewTab} ${statusTab === "history" ? styles.viewTabActive : ""}`}
-            onClick={() => handleStatusTabChange("history")}
+            className={`${styles.viewTab} ${statusTab === "all" ? styles.viewTabActive : ""}`}
+            onClick={() => handleStatusTabChange("all")}
           >
-            <span>Validation History</span>
+            <span className={styles.tabTextFull}>All Validations</span>
+            <span className={styles.tabTextShort}>All</span>
             <span
               className={`${styles.tabBadge} ${
-                statusTab === "history" ? styles.tabBadgeActive : ""
+                statusTab === "all" ? styles.tabBadgeAllActive : ""
               }`}
             >
-              {historyCount}
+              {allCount}
             </span>
           </button>
         </div>
@@ -285,14 +356,20 @@ export default function ValidationListPage() {
           <div className={styles.emptyState}>
             <AlertCircle size={36} className={styles.emptyIcon} />
             <h3 className={styles.emptyTitle}>
-              {statusTab === "pending" ? "No Pending Validations" : "No Validation History"}
+              {statusTab === "pending"
+                ? "No Pending Validations"
+                : statusTab === "history"
+                ? "No Validation History"
+                : "No Validations Found"}
             </h3>
             <p className={styles.emptySubtitle}>
               {searchQuery
                 ? "No validations match your search criteria."
                 : statusTab === "pending"
                 ? "All task validations under your managed jobs have been reviewed."
-                : "No approved or rejected validations found for your managed jobs."}
+                : statusTab === "history"
+                ? "No approved or rejected validations found for your managed jobs."
+                : "No validation records exist for this project yet."}
             </p>
           </div>
         ) : (
@@ -304,23 +381,46 @@ export default function ValidationListPage() {
                     <th className={`${styles.th} ${styles.thHierarchy}`}>Code Hierarchy</th>
                     <th className={`${styles.th} ${styles.thTaskName}`}>Task Name</th>
                     <th className={`${styles.th} ${styles.thStatus}`}>Status</th>
+                    {statusTab === "all" && (
+                      <th className={`${styles.th} ${styles.thValidator}`}>Validator (PIC)</th>
+                    )}
                     <th className={`${styles.th} ${styles.thAssignee}`}>Assignee</th>
 
-                    {/* Date Column: "Submitted At" for Pending tab, "Validated At" for History tab */}
-                    <th
-                      className={`${styles.th} ${isHistoryTab ? styles.thValidated : styles.thSubmitted} ${styles.thSortable}`}
-                      onClick={handleSortToggle}
-                      title={`Click to sort by date ${isHistoryTab ? "validated" : "submitted"} (${sortOrder === "asc" ? "Oldest first" : "Latest first"})`}
-                    >
-                      <div className={styles.thSortContent}>
-                        <span>{isHistoryTab ? "Validated At" : "Submitted At"}</span>
-                        {sortOrder === "asc" ? (
-                          <ArrowUp size={13} className={styles.sortIconActive} />
-                        ) : (
-                          <ArrowDown size={13} className={styles.sortIconActive} />
-                        )}
-                      </div>
-                    </th>
+                    {/* Date Columns */}
+                    {statusTab !== "all" ? (
+                      <th
+                        className={`${styles.th} ${isHistoryTab ? styles.thValidated : styles.thSubmitted} ${styles.thSortable}`}
+                        onClick={handleSortToggle}
+                        title={`Click to sort by date ${isHistoryTab ? "validated" : "submitted"} (${sortOrder === "asc" ? "Oldest first" : "Latest first"})`}
+                      >
+                        <div className={styles.thSortContent}>
+                          <span>{isHistoryTab ? "Validated At" : "Submitted At"}</span>
+                          {sortOrder === "asc" ? (
+                            <ArrowUp size={13} className={styles.sortIconActive} />
+                          ) : (
+                            <ArrowDown size={13} className={styles.sortIconActive} />
+                          )}
+                        </div>
+                      </th>
+                    ) : (
+                      <>
+                        <th
+                          className={`${styles.th} ${styles.thSubmitted} ${styles.thSortable}`}
+                          onClick={handleSortToggle}
+                          title={`Click to sort by date submitted (${sortOrder === "asc" ? "Oldest first" : "Latest first"})`}
+                        >
+                          <div className={styles.thSortContent}>
+                            <span>Submitted At</span>
+                            {sortOrder === "asc" ? (
+                              <ArrowUp size={13} className={styles.sortIconActive} />
+                            ) : (
+                              <ArrowDown size={13} className={styles.sortIconActive} />
+                            )}
+                          </div>
+                        </th>
+                        <th className={`${styles.th} ${styles.thValidated}`}>Validated At</th>
+                      </>
+                    )}
 
                     <th className={`${styles.th} ${styles.thActions}`}>
                       {statusTab === "pending" ? "Validate" : "View Details"}
@@ -353,7 +453,39 @@ export default function ValidationListPage() {
                           {renderStatusBadge(val.status)}
                         </td>
 
-                        {/* 4. Assignee Name */}
+                        {/* 4. Validator (PIC) - only shown on All tab */}
+                        {statusTab === "all" && (
+                          <td className={styles.td}>
+                            <div className={styles.assigneeCell}>
+                              <div
+                                className={styles.validatorAvatar}
+                                style={{
+                                  width: "1.75rem",
+                                  height: "1.75rem",
+                                  borderRadius: "50%",
+                                  backgroundColor: "#e0f2fe",
+                                  color: "#0284c7",
+                                  border: "1px solid #bae6fd",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  fontWeight: 600,
+                                  fontSize: "0.75rem",
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {val.validator_name
+                                  .split(" ")
+                                  .map((n) => n[0])
+                                  .slice(0, 2)
+                                  .join("")}
+                              </div>
+                              <span className={styles.assigneeName}>{val.validator_name}</span>
+                            </div>
+                          </td>
+                        )}
+
+                        {/* 5. Assignee Name */}
                         <td className={styles.td}>
                           <div className={styles.assigneeCell}>
                             <div className={styles.assigneeAvatar}>
@@ -367,14 +499,27 @@ export default function ValidationListPage() {
                           </div>
                         </td>
 
-                        {/* 5. Date Column: Validated At (History) or Submitted At (Pending) */}
-                        <td className={styles.td}>
-                          <span className={styles.dateText}>
-                            {formatDateTime(isHistoryTab ? val.validated_at : val.submitted_at)}
-                          </span>
-                        </td>
+                        {/* 6. Submitted / Validated Date */}
+                        {statusTab !== "all" ? (
+                          <td className={styles.td}>
+                            <span className={styles.dateText}>
+                              {formatDateTime(isHistoryTab ? val.validated_at : val.submitted_at)}
+                            </span>
+                          </td>
+                        ) : (
+                          <>
+                            <td className={styles.td}>
+                              <span className={styles.dateText}>{formatDateTime(val.submitted_at)}</span>
+                            </td>
+                            <td className={styles.td}>
+                              <span className={styles.dateText}>
+                                {val.validated_at ? formatDateTime(val.validated_at) : "-"}
+                              </span>
+                            </td>
+                          </>
+                        )}
 
-                        {/* 6. View Details / Validate Button */}
+                        {/* 7. View Details / Validate Button */}
                         <td className={styles.td}>
                           <div className={styles.actionsWrapper}>
                             <button

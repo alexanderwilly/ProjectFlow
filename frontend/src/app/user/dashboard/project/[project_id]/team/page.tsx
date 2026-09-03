@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import projectsData from "@/db/projects.json";
 import usersData from "@/db/users.json";
+import currentUser from "@/db/current_user.json";
 import { getProjectTeamWorkload, TeamMemberWorkload } from "@/lib/data/team";
 import InviteMemberModal, { InviteMemberFormData } from "@/components/InviteMemberModal";
 import styles from "./team.module.css";
@@ -20,6 +21,12 @@ export default function TeamWorkloadPage() {
   // Get project info
   const project = projectsData.find((p) => p.id === projectId);
   const projectName = project ? project.name : `Project ${projectId}`;
+
+  // Check if current user is Project Leader
+  const isProjectLeader = useMemo(() => {
+    if (!project || !currentUser) return false;
+    return project.project_leader_uid === currentUser.id;
+  }, [project]);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
@@ -141,13 +148,16 @@ export default function TeamWorkloadPage() {
           />
         </div>
 
-        <button
-          type="button"
-          className={styles.inviteBtn}
-          onClick={() => setIsInviteModalOpen(true)}
-        >
-          Invite
-        </button>
+        {/* Invite Button (Visible only to Project Leader) */}
+        {isProjectLeader && (
+          <button
+            type="button"
+            className={styles.inviteBtn}
+            onClick={() => setIsInviteModalOpen(true)}
+          >
+            Invite
+          </button>
+        )}
       </div>
 
       {/* Team Cards Grid */}
@@ -245,14 +255,16 @@ export default function TeamWorkloadPage() {
         </div>
       )}
 
-      {/* Invite Member Modal */}
-      <InviteMemberModal
-        isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
-        projectName={projectName}
-        enrolledUserIds={enrolledUserIds}
-        onSubmit={handleInviteMember}
-      />
+      {/* Invite Member Modal (Project Leader only) */}
+      {isProjectLeader && (
+        <InviteMemberModal
+          isOpen={isInviteModalOpen}
+          onClose={() => setIsInviteModalOpen(false)}
+          projectName={projectName}
+          enrolledUserIds={enrolledUserIds}
+          onSubmit={handleInviteMember}
+        />
+      )}
     </div>
   );
 }
