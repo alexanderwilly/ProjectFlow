@@ -1,21 +1,21 @@
 # Graph Report - ProjectFlow  (2026-09-03)
 
 ## Corpus Check
-- 54 files · ~69,138 words
+- 55 files · ~69,278 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 295 nodes · 392 edges · 31 communities (18 shown, 6 thin omitted)
+- 297 nodes · 393 edges · 32 communities (18 shown, 6 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f3dd745f`
+- Built from commit: `914c785f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- jobs.ts
+- [job_id]/page.tsx
 - Backend Package Configuration
 - Frontend Runtime Dependencies
 - compilerOptions
@@ -23,7 +23,7 @@
 - User Dashboard & Project Modals
 - Backend Server Dependencies
 - assignment/page.tsx
-- [job_id]/page.tsx
+- workspace.ts
 - Next.js Build & Brand Assets
 - Project Navigation & Sidebar Layout
 - User Shell & Header Navigation
@@ -67,11 +67,11 @@
 ## Import Cycles
 - None detected.
 
-## Communities (31 total, 6 thin omitted)
+## Communities (32 total, 6 thin omitted)
 
-### Community 0 - "jobs.ts"
-Cohesion: 0.10
-Nodes (30): JobDetailPage(), JobListPage(), SortDirection, SortField, TypeFilter, ViewMode, MyTasksWorkspacePage(), NewJobFormData (+22 more)
+### Community 0 - "[job_id]/page.tsx"
+Cohesion: 0.09
+Nodes (38): JobDetailPage(), JobListPage(), SortDirection, SortField, TypeFilter, ViewMode, EditDeliverableFormData, EditDeliverableModal() (+30 more)
 
 ### Community 1 - "Backend Package Configuration"
 Cohesion: 0.10
@@ -101,9 +101,9 @@ Nodes (13): dependencies, body-parser, cors, dotenv, express, helmet, @supabase/
 Cohesion: 0.39
 Nodes (6): AssignmentLogPage(), formatDateTime(), TabType, AssignmentHistoryRecord, EnrichedAssignmentHistory, getProjectAssignmentHistory()
 
-### Community 8 - "[job_id]/page.tsx"
-Cohesion: 0.16
-Nodes (17): EditDeliverableFormData, EditDeliverableModal(), EditDeliverableModalProps, EditJobFormData, EditJobModal(), EditJobModalProps, EditTaskFormData, EditTaskModal() (+9 more)
+### Community 8 - "workspace.ts"
+Cohesion: 0.32
+Nodes (9): MyTasksWorkspacePage(), SubmitClaimModal(), SubmitClaimModalProps, getUserWorkspaceHierarchy(), UserWorkspaceData, WorkspaceDeliverable, WorkspaceJob, WorkspaceSubtask (+1 more)
 
 ### Community 9 - "Next.js Build & Brand Assets"
 Cohesion: 0.25
@@ -143,7 +143,7 @@ Nodes (9): TeamWorkloadPage(), InviteMemberFormData, InviteMemberModal(), Invite
 
 ## Knowledge Gaps
 - **120 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+115 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 139 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 141 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
@@ -155,8 +155,8 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.007) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
   _120 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `jobs.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.10158730158730159 - nodes in this community are weakly interconnected._
+- **Should `[job_id]/page.tsx` be split into smaller, more focused modules?**
+  _Cohesion score 0.08603145235892692 - nodes in this community are weakly interconnected._
 - **Should `Backend Package Configuration` be split into smaller, more focused modules?**
   _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._
 - **Should `Frontend Runtime Dependencies` be split into smaller, more focused modules?**
