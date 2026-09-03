@@ -1,16 +1,16 @@
 # Graph Report - ProjectFlow  (2026-09-03)
 
 ## Corpus Check
-- 55 files · ~69,278 words
+- 56 files · ~71,349 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 297 nodes · 393 edges · 32 communities (18 shown, 6 thin omitted)
+- 303 nodes · 414 edges · 31 communities (18 shown, 6 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `914c785f`
+- Built from commit: `30767436`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -32,7 +32,7 @@
 - Agent Development Guidelines
 - ESLint Configuration
 - gantt.ts
-- validations.ts
+- [project_id]/page.tsx
 - claims.ts
 - team/page.tsx
 - File Icon Asset
@@ -42,15 +42,15 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `compilerOptions` - 16 edges
-2. `getProjectEnrolledUsers()` - 9 edges
-3. `EnrichedValidation` - 9 edges
-4. `User` - 7 edges
-5. `include` - 7 edges
-6. `EnrichedClaim` - 6 edges
-7. `getProjectValidations()` - 6 edges
-8. `scripts` - 5 edges
-9. `calculateValidatedProgress()` - 5 edges
-10. `getEnrichedJobsByProject()` - 5 edges
+2. `EnrichedValidation` - 10 edges
+3. `getProjectEnrolledUsers()` - 9 edges
+4. `getProjectValidations()` - 8 edges
+5. `User` - 7 edges
+6. `include` - 7 edges
+7. `ProjectDashboardPage()` - 6 edges
+8. `EnrichedClaim` - 6 edges
+9. `getProjectTeamWorkload()` - 6 edges
+10. `getValidatorProjectValidations()` - 6 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Vercel Platform Deployment` --references--> `Vercel Logo SVG`  [INFERRED]
@@ -61,13 +61,13 @@
   frontend/src/app/user/dashboard/project/[project_id]/list/jobs/page.tsx → frontend/src/lib/data/jobs.ts
 - `ValidatorLogPage()` --calls--> `getProjectValidations()`  [EXTRACTED]
   frontend/src/app/user/dashboard/project/[project_id]/logs/validator/page.tsx → frontend/src/lib/data/validations.ts
-- `ClaimDetailsModalProps` --references--> `EnrichedClaim`  [EXTRACTED]
-  frontend/src/components/ClaimDetailsModal.tsx → frontend/src/lib/data/claims.ts
+- `ProjectDashboardPage()` --calls--> `getProjectTeamWorkload()`  [EXTRACTED]
+  frontend/src/app/user/dashboard/project/[project_id]/page.tsx → frontend/src/lib/data/team.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (32 total, 6 thin omitted)
+## Communities (31 total, 6 thin omitted)
 
 ### Community 0 - "[job_id]/page.tsx"
 Cohesion: 0.09
@@ -90,7 +90,7 @@ Cohesion: 0.13
 Nodes (15): babel-plugin-react-compiler, eslint, eslint-config-next, devDependencies, babel-plugin-react-compiler, eslint, eslint-config-next, @types/node (+7 more)
 
 ### Community 5 - "User Dashboard & Project Modals"
-Cohesion: 0.19
+Cohesion: 0.20
 Nodes (12): DashboardPage(), DashboardProject, formatToIndonesianDate(), initialProjects, parseIndonesianDate(), SortDirection, SortField, userEnrolledProjectIds (+4 more)
 
 ### Community 6 - "Backend Server Dependencies"
@@ -129,9 +129,9 @@ Nodes (3): graphify Rules, Knowledge Graph Integration, graphify Workflow
 Cohesion: 0.21
 Nodes (12): GanttChartPage(), PopoverState, DAY_NAMES_ID, formatISODate(), GanttDeliverableItem, GanttJobItem, GanttTaskItem, getProjectGanttData() (+4 more)
 
-### Community 21 - "validations.ts"
-Cohesion: 0.18
-Nodes (18): SortOrder, StatusTabType, ValidationListPage(), SortOrder, StatusTabType, ValidatorLogPage(), MyValidationsWorkspacePage(), SortOrder (+10 more)
+### Community 21 - "[project_id]/page.tsx"
+Cohesion: 0.14
+Nodes (24): SortOrder, StatusTabType, ValidationListPage(), SortOrder, StatusTabType, ValidatorLogPage(), formatDateTime(), formatToIndonesianDate() (+16 more)
 
 ### Community 23 - "claims.ts"
 Cohesion: 0.25
@@ -143,7 +143,7 @@ Nodes (9): TeamWorkloadPage(), InviteMemberFormData, InviteMemberModal(), Invite
 
 ## Knowledge Gaps
 - **120 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+115 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 141 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 139 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions

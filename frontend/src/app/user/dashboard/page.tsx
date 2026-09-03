@@ -43,8 +43,8 @@ const initialProjects: DashboardProject[] = projectsData
     return {
       ...project,
       title: project.name,
-      startDate: project.start_date,
-      endDate: project.end_date,
+      startDate: formatToIndonesianDate(project.start_date),
+      endDate: formatToIndonesianDate(project.end_date),
       projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
     };
   });
