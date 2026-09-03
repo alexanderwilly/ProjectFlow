@@ -254,6 +254,112 @@ export default function ProjectDashboardPage() {
     });
   }, [projectJobs, projectDeliverables, projectTasks]);
 
+  // 9. Overall Project Progress Tabular Breakdown
+  const progressTableData = useMemo(() => {
+    // Group deliverables by job
+    const deliverablesMap = new Map<string, typeof projectDeliverables>();
+    for (const d of projectDeliverables) {
+      if (!deliverablesMap.has(d.job_id)) {
+        deliverablesMap.set(d.job_id, []);
+      }
+      deliverablesMap.get(d.job_id)!.push(d);
+    }
+
+    interface ProcessedDeliverable {
+      id: string;
+      code: string;
+      name: string;
+      letter: string;
+      percentComplete: number;
+      weight: number;
+      weightPercentage: number;
+      total: number;
+    }
+
+    interface ProcessedJob {
+      id: string;
+      code: string;
+      title: string;
+      weight: number;
+      weightPercentage: number;
+      deliverables: ProcessedDeliverable[];
+    }
+
+    // First pass: gather deliverables with raw weights and % complete
+    const tempJobs = projectJobs.map((job) => {
+      const delivs = deliverablesMap.get(job.id) || [];
+      const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+      const processedDelivs = delivs.map((d, index) => {
+        const tasks = projectTasks.filter((t) => t.deliverable_id === d.id);
+        const taskWeightsSum = tasks.reduce((sum, t) => sum + (typeof t.weight === "number" ? t.weight : 0), 0);
+        const delivWeight = taskWeightsSum > 0 ? taskWeightsSum : (d.workload_weight || 0);
+
+        let progressSum = 0;
+        for (const t of tasks) {
+          progressSum += typeof t.progress === "number" ? t.progress : 0;
+        }
+        const percentComplete = tasks.length > 0 ? progressSum / tasks.length : 0;
+
+        return {
+          id: d.id,
+          code: d.deliverable_code || `OUT${index + 1}`,
+          name: d.name,
+          letter: alphabet[index % alphabet.length] || `D${index + 1}`,
+          percentComplete,
+          weight: delivWeight,
+          weightPercentage: 0,
+          total: 0,
+        };
+      });
+
+      const jobWeight = processedDelivs.reduce((sum, d) => sum + d.weight, 0);
+
+      return {
+        id: job.id,
+        code: job.job_code,
+        title: job.title,
+        weight: jobWeight,
+        weightPercentage: 0,
+        deliverables: processedDelivs,
+      };
+    });
+
+    // Compute total project weight
+    const totalProjectWeight = tempJobs.reduce((sum, j) => sum + j.weight, 0);
+
+    // Second pass: compute weightPercentage and total contribution
+    let grandTotalPercentage = 0;
+
+    const processedJobs: ProcessedJob[] = tempJobs.map((job) => {
+      const jobWeightPercentage = totalProjectWeight > 0 ? (job.weight / totalProjectWeight) * 100 : 0;
+
+      const deliverables: ProcessedDeliverable[] = job.deliverables.map((d) => {
+        const weightPercentage = totalProjectWeight > 0 ? (d.weight / totalProjectWeight) * 100 : 0;
+        const total = (d.percentComplete * weightPercentage) / 100;
+        grandTotalPercentage += total;
+
+        return {
+          ...d,
+          weightPercentage,
+          total,
+        };
+      });
+
+      return {
+        ...job,
+        weightPercentage: jobWeightPercentage,
+        deliverables,
+      };
+    });
+
+    return {
+      jobs: processedJobs,
+      totalProjectWeight,
+      grandTotalPercentage,
+    };
+  }, [projectJobs, projectDeliverables, projectTasks]);
+
   return (
     <div className={styles.container}>
       {/* 1. Project Header Banner */}
@@ -386,62 +492,11 @@ export default function ProjectDashboardPage() {
         </div>
       </div>
 
-      {/* 3. Main Dashboard Layout (2 Columns: Left 65%, Right 35%) */}
+      {/* 3. Main Dashboard Layout (2 Columns: Left 60%, Right 40%) */}
       <div className={styles.mainGrid}>
-        {/* Left / Main Column */}
+        {/* Left Column: Validator Notification & Project Jobs */}
         <div className={styles.leftColumn}>
-          {/* Card 1: Project Progress & Status Breakdown */}
-          <div className={styles.card}>
-            <div className={styles.cardHeader}>
-              <div className={styles.cardTitleWrapper}>
-                <TrendingUp size={18} color="#0d6efd" />
-                <h3 className={styles.cardTitle}>Overall Project Progress</h3>
-              </div>
-            </div>
-
-            <div className={styles.progressOverview}>
-              <div className={styles.progressLabelRow}>
-                <span className={styles.progressLabelTitle}>Completion Rate</span>
-                <span className={styles.progressPercentageText}>
-                  {taskStats.overallPercentage}%
-                </span>
-              </div>
-              <div className={styles.progressBarTrack}>
-                <div
-                  className={styles.progressBarFill}
-                  style={{ width: `${taskStats.overallPercentage}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Status Breakdown Tiles */}
-            <div className={styles.statusTilesGrid}>
-              <div className={styles.statusTile}>
-                <span className={styles.statusTileValue}>{taskStats.toDo}</span>
-                <span className={styles.statusTileLabel}>To Do</span>
-              </div>
-              <div className={styles.statusTile}>
-                <span className={styles.statusTileValue} style={{ color: "#0284c7" }}>
-                  {taskStats.inProgress}
-                </span>
-                <span className={styles.statusTileLabel}>In Progress</span>
-              </div>
-              <div className={styles.statusTile}>
-                <span className={styles.statusTileValue} style={{ color: "#d97706" }}>
-                  {taskStats.toReview}
-                </span>
-                <span className={styles.statusTileLabel}>Under Review</span>
-              </div>
-              <div className={styles.statusTile}>
-                <span className={styles.statusTileValue} style={{ color: "#059669" }}>
-                  {taskStats.completed}
-                </span>
-                <span className={styles.statusTileLabel}>Completed</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Validator Notification (Pending Validations - Top 5) */}
+          {/* Card 1: Validator Notification (Pending Validations - Top 5) */}
           {canViewValidatorNotification && (
             <div className={styles.card}>
               <div className={styles.cardHeader}>
@@ -533,7 +588,7 @@ export default function ProjectDashboardPage() {
             </div>
           )}
 
-          {/* Card 3: Project Jobs Overview */}
+          {/* Card 2: Project Jobs Overview */}
           <div className={styles.card}>
             <div className={styles.cardHeader}>
               <div className={styles.cardTitleWrapper}>
@@ -573,9 +628,9 @@ export default function ProjectDashboardPage() {
           </div>
         </div>
 
-        {/* Right / Sidebar Column */}
+        {/* Right / Sidebar Column: Team Members */}
         <div className={styles.rightColumn}>
-          {/* Card 1: Team Members & Workload (UI format from Active Projects reference) */}
+          {/* Card 1: Team Members & Workload */}
           <div className={styles.card}>
             <div className={styles.cardHeader}>
               <div className={styles.cardTitleWrapper}>
@@ -634,6 +689,108 @@ export default function ProjectDashboardPage() {
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Faint Section Divider */}
+      <hr className={styles.sectionDivider} />
+
+      {/* 4. Bottom Full-Width Section: Overall Project Progress Tabular Breakdown */}
+      <div className={styles.fullWidthSection}>
+        <div className={styles.card}>
+          <div className={styles.cardHeader}>
+            <div className={styles.cardTitleWrapper}>
+              <TrendingUp size={18} color="#0d6efd" />
+              <h3 className={styles.cardTitle}>Overall Project Progress</h3>
+            </div>
+          </div>
+
+          <div className={styles.progressTableContainer}>
+            <table className={styles.progressTable}>
+              <thead>
+                <tr>
+                  <th style={{ width: "26%" }}>Job</th>
+                  <th style={{ width: "34%" }}>Deliverable</th>
+                  <th style={{ textAlign: "right", width: "10%" }}>% Complete</th>
+                  <th style={{ textAlign: "right", width: "8%" }}>Weight</th>
+                  <th style={{ textAlign: "right", width: "11%" }}>% Weight</th>
+                  <th style={{ textAlign: "right", width: "11%" }}>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {progressTableData.jobs.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ textAlign: "center", padding: "1.5rem", color: "#64748b" }}>
+                      No jobs or deliverables found in this project.
+                    </td>
+                  </tr>
+                ) : (
+                  progressTableData.jobs.map((job) => (
+                    <React.Fragment key={job.id}>
+                      {/* Job Header Row (Black with neon cyan-blue text) */}
+                      <tr className={styles.jobGroupRow}>
+                        <td>
+                          <div className={styles.jobTitleText}>
+                            <span className={styles.jobCodeTag}>{job.code}</span>
+                            <span>{job.title}</span>
+                          </div>
+                        </td>
+                        <td></td>
+                        <td style={{ textAlign: "right" }}></td>
+                        <td style={{ textAlign: "right" }} className={styles.jobNeonText}>{job.weight}</td>
+                        <td style={{ textAlign: "right" }} className={styles.jobNeonText}>{job.weightPercentage.toFixed(2)}%</td>
+                        <td style={{ textAlign: "right" }}></td>
+                      </tr>
+
+                      {/* Deliverable Sub-rows */}
+                      {job.deliverables.map((deliv) => (
+                        <tr key={deliv.id} className={styles.deliverableRow}>
+                          <td></td>
+                          <td>
+                            <div className={styles.deliverableTitle}>
+                              <span className={styles.delivCodeTag}>{deliv.code}</span>
+                              <span className={styles.delivName}>{deliv.name}</span>
+                            </div>
+                          </td>
+                          <td style={{ textAlign: "right" }}>{deliv.percentComplete.toFixed(2)}%</td>
+                          <td style={{ textAlign: "right" }}>{deliv.weight}</td>
+                          <td style={{ textAlign: "right" }}>{deliv.weightPercentage.toFixed(2)}%</td>
+                          <td style={{ textAlign: "right", fontWeight: 600 }}>{deliv.total.toFixed(2)}%</td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  ))
+                )}
+
+                {/* Summary Total Row */}
+                <tr className={styles.tableTotalRow}>
+                  <td colSpan={2} style={{ textAlign: "center", fontWeight: 700 }}>
+                    Total
+                  </td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td style={{ textAlign: "right", fontWeight: 700, color: "#0d6efd" }}>
+                    {progressTableData.grandTotalPercentage.toFixed(2)}%
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          {/* Below Table Summary Info */}
+          <div className={styles.progressTableFooter}>
+            <div className={styles.summaryRow}>
+              <span className={styles.summaryLabel}>Total weight:</span>
+              <span className={styles.summaryValue}>{progressTableData.totalProjectWeight}</span>
+            </div>
+            <div className={styles.summaryRow}>
+              <span className={styles.summaryLabel}>Total percentage:</span>
+              <span className={`${styles.summaryValue} ${styles.summaryValueTotal}`}>
+                {progressTableData.grandTotalPercentage.toFixed(2)}%
+              </span>
             </div>
           </div>
         </div>

@@ -21,6 +21,7 @@ import {
   getEnrichedJobDetail,
   EnrichedDeliverable,
   EnrichedTask,
+  calculateJobProgress,
   calculateValidatedProgress,
   User,
 } from "@/lib/data/jobs";
@@ -163,7 +164,7 @@ export default function JobDetailPage() {
       });
 
       const totalWeight = updatedTasks.reduce((sum, t) => sum + (t.weight || 0), 0);
-      const totalProgress = calculateValidatedProgress(updatedTasks);
+      const totalProgress = calculateJobProgress(updatedTasks);
 
       return {
         ...d,
@@ -180,6 +181,14 @@ export default function JobDetailPage() {
   const totalTasksInJob = useMemo(() => {
     return allDeliverables.reduce((sum, d) => sum + d.tasks.length, 0);
   }, [allDeliverables]);
+
+  const allTasksInJob = useMemo(() => {
+    return allDeliverables.flatMap((d) => d.tasks);
+  }, [allDeliverables]);
+
+  const jobProgress = useMemo(() => {
+    return calculateJobProgress(allTasksInJob);
+  }, [allTasksInJob]);
 
   // Handle Create Deliverable
   const handleCreateDeliverable = (formData: NewDeliverableFormData) => {
@@ -368,8 +377,8 @@ export default function JobDetailPage() {
                 <div className={styles.detailValue}>
                   <span
                     className={`${styles.typeBadge} ${jobDetail.type === "quantitative"
-                        ? styles.typeQuantitative
-                        : styles.typeQualitative
+                      ? styles.typeQuantitative
+                      : styles.typeQualitative
                       }`}
                   >
                     {jobDetail.type}
@@ -393,7 +402,7 @@ export default function JobDetailPage() {
                 <span className={styles.detailLabel}>Estimated Hours</span>
                 <div className={styles.detailValue}>
                   <Clock size={16} color="#64748b" />
-                  <span>{jobDetail.estimated_hours.toFixed(1)} hrs</span>
+                  <span>{jobDetail.estimated_hours} hrs</span>
                 </div>
               </div>
 
@@ -402,42 +411,23 @@ export default function JobDetailPage() {
                 <span className={styles.detailLabel}>Remaining Hours</span>
                 <div className={styles.detailValue}>
                   <Clock size={16} color="#64748b" />
-                  <span>{jobDetail.remainingHours.toFixed(1)} hrs</span>
+                  <span>{jobDetail.remainingHours} hrs</span>
                 </div>
               </div>
             </div>
 
-            {/* Progress Row (Horizontally Expanded) */}
+            {/* Progress Row (Single Progress Bar) */}
             <div className={styles.progressRow}>
-              {/* Claimed Progress */}
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Claimed Progress</span>
+              <div className={styles.detailItem} style={{ width: "100%" }}>
                 <div className={styles.progressWrapper}>
                   <div className={styles.progressValueRow}>
-                    <span>Day Progression</span>
-                    <span>{jobDetail.claimedProgress}%</span>
+                    <span className={styles.detailLabel}>Job Progress</span>
+                    <span>{jobProgress}%</span>
                   </div>
                   <div className={styles.progressBarTrack}>
                     <div
-                      className={styles.progressBarClaimed}
-                      style={{ width: `${jobDetail.claimedProgress}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Validated Progress */}
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Validated Progress</span>
-                <div className={styles.progressWrapper}>
-                  <div className={styles.progressValueRow}>
-                    <span>Tasks Average</span>
-                    <span>{jobDetail.validatedProgress}%</span>
-                  </div>
-                  <div className={styles.progressBarTrack}>
-                    <div
-                      className={styles.progressBarValidated}
-                      style={{ width: `${jobDetail.validatedProgress}%` }}
+                      className={styles.progressBarFill}
+                      style={{ width: `${jobProgress}%` }}
                     />
                   </div>
                 </div>

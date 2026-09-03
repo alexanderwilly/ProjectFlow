@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   Search,
   LayoutGrid,
@@ -9,6 +10,7 @@ import {
   Plus,
   Calendar,
   User,
+  Users,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -29,29 +31,6 @@ interface DashboardProject {
   projectLeader: string;
   project_leader_uid?: string;
 }
-
-const userEnrolledProjectIds = new Set(
-  projectEnrollmentsData
-    .filter((e) => e.user_id === currentUser.id)
-    .map((e) => e.project_id)
-);
-
-const initialProjects: DashboardProject[] = projectsData
-  .filter((project) => userEnrolledProjectIds.has(project.id) || project.project_leader_uid === currentUser.id)
-  .map((project) => {
-    const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
-    return {
-      ...project,
-      title: project.name,
-      startDate: formatToIndonesianDate(project.start_date),
-      endDate: formatToIndonesianDate(project.end_date),
-      projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
-    };
-  });
-
-type ViewMode = 'grid' | 'list';
-type SortField = 'title' | 'projectLeader' | 'startDate' | 'endDate' | null;
-type SortDirection = 'asc' | 'desc';
 
 const formatToIndonesianDate = (isoDateStr: string): string => {
   if (!isoDateStr) return "-";
@@ -86,6 +65,29 @@ const parseIndonesianDate = (dateStr: string) => {
   const year = parseInt(parts[2], 10);
   return new Date(year, month, day).getTime();
 };
+
+const userEnrolledProjectIds = new Set(
+  projectEnrollmentsData
+    .filter((e) => e.user_id === currentUser.id)
+    .map((e) => e.project_id)
+);
+
+const initialProjects: DashboardProject[] = projectsData
+  .filter((project) => userEnrolledProjectIds.has(project.id) || project.project_leader_uid === currentUser.id)
+  .map((project) => {
+    const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
+    return {
+      ...project,
+      title: project.name,
+      startDate: formatToIndonesianDate(project.start_date),
+      endDate: formatToIndonesianDate(project.end_date),
+      projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
+    };
+  });
+
+type ViewMode = 'grid' | 'list';
+type SortField = 'title' | 'projectLeader' | 'startDate' | 'endDate' | null;
+type SortDirection = 'asc' | 'desc';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -202,6 +204,16 @@ export default function DashboardPage() {
               <ListIcon size={18} />
             </button>
           </div>
+
+          {/* Admin Panel Button */}
+          <Link
+            href="/user/admin-panel"
+            className={styles.adminPanelBtn}
+            title="User Management & Admin Panel"
+          >
+            <Users size={16} />
+            <span>Admin Panel</span>
+          </Link>
 
           {/* New Project Button */}
           <button
