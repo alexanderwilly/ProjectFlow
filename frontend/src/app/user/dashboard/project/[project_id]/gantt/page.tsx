@@ -266,9 +266,6 @@ export default function GanttChartPage() {
             <div className={styles.headerInfoCol}>
               <span>Task Information</span>
             </div>
-            <div className={styles.headerWeightCol}>
-              <span>Weight Estimate</span>
-            </div>
           </div>
 
           <div className={styles.leftPanelBody}>
@@ -291,11 +288,6 @@ export default function GanttChartPage() {
                       <span className={styles.jobTitleText} title={job.title}>
                         {job.title}
                       </span>
-                    </div>
-
-                    {/* Weight Estimate badge on the Job bar */}
-                    <div className={styles.jobWeightCol}>
-                      <span className={styles.jobWeightBadge}>{job.workloadWeight}%</span>
                     </div>
                   </div>
 
@@ -324,13 +316,6 @@ export default function GanttChartPage() {
                                 {deliv.name}
                               </span>
                             </div>
-
-                            {/* Weight Estimate badge on the Deliverable bar */}
-                            <div className={styles.deliverableWeightCol}>
-                              <span className={styles.deliverableWeightBadge}>
-                                {deliv.workloadWeight}%
-                              </span>
-                            </div>
                           </div>
 
                           {/* Tasks under Deliverable */}
@@ -344,10 +329,6 @@ export default function GanttChartPage() {
                                     <span className={styles.taskTitleText} title={task.name}>
                                       {task.name}
                                     </span>
-                                  </div>
-
-                                  <div className={styles.taskWeightCol}>
-                                    <span className={styles.treeBranch}>—</span>
                                   </div>
                                 </div>
                               );

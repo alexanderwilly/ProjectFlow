@@ -139,9 +139,9 @@
 
 /* ---------------- Left Tree Panel ---------------- */
 .leftPanel {
-  width: 480px;
-  min-width: 480px;
-  max-width: 480px;
+  width: 360px;
+  min-width: 360px;
+  max-width: 360px;
   background: #ffffff;
   border-right: 1px solid #cbd5e1;
   display: flex;
@@ -170,19 +170,6 @@
   display: flex;
   align-items: center;
   padding: 0 1rem;
-  border-right: 1px solid #1e293b;
-}
-
-.headerWeightCol {
-  width: 140px;
-  min-width: 140px;
-  max-width: 140px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 0.85rem;
-  text-align: center;
 }
 
 .leftPanelBody {
@@ -216,20 +203,7 @@
   align-items: center;
   gap: 0.65rem;
   padding: 0 0.85rem;
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
   overflow: hidden;
-  box-sizing: border-box;
-}
-
-.jobWeightCol {
-  width: 140px;
-  min-width: 140px;
-  max-width: 140px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 0.85rem;
   box-sizing: border-box;
 }
 
@@ -322,31 +296,8 @@
   align-items: center;
   gap: 0.65rem;
   padding: 0 0.85rem 0 1.5rem;
-  border-right: 1px solid rgba(255, 255, 255, 0.15);
   overflow: hidden;
   box-sizing: border-box;
-}
-
-.deliverableWeightCol {
-  width: 140px;
-  min-width: 140px;
-  max-width: 140px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 0.85rem;
-  box-sizing: border-box;
-}
-
-.deliverableWeightBadge {
-  background: rgba(255, 255, 255, 0.2);
-  color: #ffffff;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.15rem 0.55rem;
-  border-radius: 0.375rem;
 }
 
 .deliverableCodeBadge {
@@ -392,23 +343,8 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0 0.85rem 0 2.25rem;
-  border-right: 1px solid #f1f5f9;
   overflow: hidden;
   box-sizing: border-box;
-}
-
-.taskWeightCol {
-  width: 140px;
-  min-width: 140px;
-  max-width: 140px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 0.85rem;
-  box-sizing: border-box;
-  color: #cbd5e1;
-  font-size: 0.75rem;
 }
 
 .treeBranch {

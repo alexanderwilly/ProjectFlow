@@ -1,11 +1,14 @@
 .container {
   padding: 1.5rem 2rem 3rem 2rem;
   max-width: 1600px;
+  width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
   box-sizing: border-box;
+  min-width: 0;
+  overflow-x: hidden;
 }
 
 /* 1. Project Header Banner */
@@ -20,6 +23,10 @@
   flex-wrap: wrap;
   gap: 1.25rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .headerLeft {
@@ -173,6 +180,9 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 1.25rem;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .kpiCard {
@@ -184,6 +194,8 @@
   align-items: flex-start;
   justify-content: space-between;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .kpiLeft {
@@ -262,18 +274,29 @@
   grid-template-columns: 1.8fr 1.2fr;
   gap: 1.5rem;
   align-items: start;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .leftColumn {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .rightColumn {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .sectionDivider {
@@ -285,8 +308,11 @@
 
 .fullWidthSection {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
 }
 
 /* Dashboard Card Standard Styling */
@@ -299,6 +325,10 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .cardHeader {
@@ -351,9 +381,29 @@
 /* Tabular Progress Breakdown */
 .progressTableContainer {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border-radius: 0.5rem;
   border: 1px solid #cbd5e1;
+}
+
+.progressTableContainer::-webkit-scrollbar {
+  height: 6px;
+}
+
+.progressTableContainer::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+
+.progressTableContainer::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.progressTableContainer::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 .progressTable {
@@ -580,13 +630,35 @@
 
 /* Validator Notification Table */
 .tableContainer {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid #e2e8f0;
   border-radius: 0.625rem;
 }
 
+.tableContainer::-webkit-scrollbar {
+  height: 6px;
+}
+
+.tableContainer::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+
+.tableContainer::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.tableContainer::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
 .table {
   width: 100%;
+  min-width: 520px;
   border-collapse: collapse;
   text-align: left;
   font-size: 0.84375rem;
@@ -710,7 +782,7 @@
   margin: 0;
 }
 
-/* Team Workload List (Styled after Active Projects card in attachment) */
+/* Team Workload List */
 .teamWorkloadList {
   display: flex;
   flex-direction: column;
@@ -720,6 +792,7 @@
 .teamMemberRow {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.875rem;
   padding: 0.625rem 0.75rem;
   border-radius: 0.625rem;
@@ -728,6 +801,14 @@
 
 .teamMemberRow:hover {
   background-color: #f8fafc;
+}
+
+.memberTopSection {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1;
+  min-width: 0;
 }
 
 .memberAvatar {
@@ -818,35 +899,75 @@
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .kpiGridThree {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
   .mainGrid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1024px) {
+  .mainGrid {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+
+  .teamWorkloadList {
+    width: 100%;
+  }
+
+  .teamMemberRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.625rem;
+    padding: 0.75rem;
+    background-color: #f8fafc;
+    border: 1px solid #f1f5f9;
+    border-radius: 0.625rem;
+  }
+
+  .teamMemberRow:hover {
+    background-color: #f1f5f9;
+  }
+
+  .memberTopSection {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .memberProgressWrapper {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .memberProgressBarTrack {
+    flex: 1;
   }
 }
 
 @media (max-width: 768px) {
   .container {
     padding: 1rem 0.875rem 2rem 0.875rem;
+    gap: 1rem;
   }
 
   .projectHeader {
     padding: 1.25rem 1rem;
   }
 
-  .kpiGrid,
-  .kpiGridThree {
+  .kpiGrid {
     grid-template-columns: 1fr;
     gap: 0.75rem;
   }
 
-  .statusTilesGrid {
-    grid-template-columns: repeat(2, 1fr);
+  .card {
+    padding: 1rem;
+    gap: 1rem;
   }
 
-  .memberProgressWrapper {
-    width: 90px;
+  .taskCell {
+    max-width: 180px;
   }
 }

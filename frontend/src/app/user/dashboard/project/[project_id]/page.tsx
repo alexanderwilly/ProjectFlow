@@ -254,6 +254,7 @@ export default function ProjectDashboardPage() {
       letter: string;
       percentComplete: number;
       weight: number;
+      estWeightPercentage: number;
       weightPercentage: number;
       total: number;
     }
@@ -263,6 +264,7 @@ export default function ProjectDashboardPage() {
       code: string;
       title: string;
       weight: number;
+      estWeightPercentage: number;
       weightPercentage: number;
       deliverables: ProcessedDeliverable[];
     }
@@ -276,6 +278,7 @@ export default function ProjectDashboardPage() {
         const tasks = projectTasks.filter((t) => t.deliverable_id === d.id);
         const taskWeightsSum = tasks.reduce((sum, t) => sum + (typeof t.weight === "number" ? t.weight : 0), 0);
         const delivWeight = taskWeightsSum > 0 ? taskWeightsSum : (d.workload_weight || 0);
+        const delivEstWeight = typeof d.workload_weight === "number" ? d.workload_weight : 0;
 
         let progressSum = 0;
         for (const t of tasks) {
@@ -290,18 +293,21 @@ export default function ProjectDashboardPage() {
           letter: alphabet[index % alphabet.length] || `D${index + 1}`,
           percentComplete,
           weight: delivWeight,
+          estWeightPercentage: delivEstWeight,
           weightPercentage: 0,
           total: 0,
         };
       });
 
       const jobWeight = processedDelivs.reduce((sum, d) => sum + d.weight, 0);
+      const jobEstWeight = processedDelivs.reduce((sum, d) => sum + d.estWeightPercentage, 0);
 
       return {
         id: job.id,
         code: job.job_code,
         title: job.title,
         weight: jobWeight,
+        estWeightPercentage: jobEstWeight,
         weightPercentage: 0,
         deliverables: processedDelivs,
       };
@@ -575,11 +581,13 @@ export default function ProjectDashboardPage() {
             <div className={styles.teamWorkloadList}>
               {jobsOverview.map((job) => (
                 <div key={job.id} className={styles.teamMemberRow}>
-                  <div className={styles.memberInfo}>
-                    <span className={styles.memberName}>{job.title}</span>
-                    <span className={styles.memberRole}>
-                      PIC: {job.picName} • {job.tasksCount} Tasks
-                    </span>
+                  <div className={styles.memberTopSection}>
+                    <div className={styles.memberInfo}>
+                      <span className={styles.memberName}>{job.title}</span>
+                      <span className={styles.memberRole}>
+                        PIC: {job.picName} • {job.tasksCount} Tasks
+                      </span>
+                    </div>
                   </div>
                   <div className={styles.memberProgressWrapper}>
                     <div className={styles.memberProgressBarTrack}>
@@ -634,14 +642,16 @@ export default function ProjectDashboardPage() {
 
                 return (
                   <div key={member.id} className={styles.teamMemberRow}>
-                    <div className={styles.memberAvatar}>
-                      {initials}
-                    </div>
-                    <div className={styles.memberInfo}>
-                      <span className={styles.memberName}>{member.fullName}</span>
-                      <span className={styles.memberRole}>
-                        {member.role} • {member.completedTasks}/{member.totalTasks} Tasks
-                      </span>
+                    <div className={styles.memberTopSection}>
+                      <div className={styles.memberAvatar}>
+                        {initials}
+                      </div>
+                      <div className={styles.memberInfo}>
+                        <span className={styles.memberName}>{member.fullName}</span>
+                        <span className={styles.memberRole}>
+                          {member.role} • {member.completedTasks}/{member.totalTasks} Tasks
+                        </span>
+                      </div>
                     </div>
                     <div className={styles.memberProgressWrapper}>
                       <div className={styles.memberProgressBarTrack}>
@@ -679,18 +689,19 @@ export default function ProjectDashboardPage() {
             <table className={styles.progressTable}>
               <thead>
                 <tr>
-                  <th style={{ width: "26%" }}>Job</th>
-                  <th style={{ width: "34%" }}>Deliverable</th>
-                  <th style={{ textAlign: "right", width: "10%" }}>% Complete</th>
-                  <th style={{ textAlign: "right", width: "8%" }}>Weight</th>
-                  <th style={{ textAlign: "right", width: "11%" }}>% Weight</th>
-                  <th style={{ textAlign: "right", width: "11%" }}>Total</th>
+                  <th style={{ width: "24%" }}>Job</th>
+                  <th style={{ width: "28%" }}>Deliverable</th>
+                  <th style={{ textAlign: "right", width: "9%" }}>% Complete</th>
+                  <th style={{ textAlign: "right", width: "7%" }}>Weight</th>
+                  <th style={{ textAlign: "right", width: "10%" }}>% Weight (Target)</th>
+                  <th style={{ textAlign: "right", width: "10%" }}>% Weight (Actual)</th>
+                  <th style={{ textAlign: "right", width: "12%" }}>Total</th>
                 </tr>
               </thead>
               <tbody>
                 {progressTableData.jobs.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: "center", padding: "1.5rem", color: "#64748b" }}>
+                    <td colSpan={7} style={{ textAlign: "center", padding: "1.5rem", color: "#64748b" }}>
                       No jobs or deliverables found in this project.
                     </td>
                   </tr>
@@ -708,6 +719,7 @@ export default function ProjectDashboardPage() {
                         <td></td>
                         <td style={{ textAlign: "right" }}></td>
                         <td style={{ textAlign: "right" }} className={styles.jobNeonText}>{job.weight}</td>
+                        <td style={{ textAlign: "right" }} className={styles.jobNeonText}>{job.estWeightPercentage.toFixed(2)}%</td>
                         <td style={{ textAlign: "right" }} className={styles.jobNeonText}>{job.weightPercentage.toFixed(2)}%</td>
                         <td style={{ textAlign: "right" }}></td>
                       </tr>
@@ -724,6 +736,7 @@ export default function ProjectDashboardPage() {
                           </td>
                           <td style={{ textAlign: "right" }}>{deliv.percentComplete.toFixed(2)}%</td>
                           <td style={{ textAlign: "right" }}>{deliv.weight}</td>
+                          <td style={{ textAlign: "right" }}>{deliv.estWeightPercentage.toFixed(2)}%</td>
                           <td style={{ textAlign: "right" }}>{deliv.weightPercentage.toFixed(2)}%</td>
                           <td style={{ textAlign: "right", fontWeight: 600 }}>{deliv.total.toFixed(2)}%</td>
                         </tr>
@@ -737,6 +750,7 @@ export default function ProjectDashboardPage() {
                   <td colSpan={2} style={{ textAlign: "center", fontWeight: 700 }}>
                     Total
                   </td>
+                  <td></td>
                   <td></td>
                   <td></td>
                   <td></td>
