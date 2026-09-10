@@ -1,4 +1,5 @@
 import TopNavigationBar from '@/components/TopNavigationBar';
+import AuthGuard from '@/components/AuthGuard';
 import styles from './layout.module.css';
 
 export default function UserLayout({
@@ -7,13 +8,15 @@ export default function UserLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className={styles.layoutContainer}>
-      <TopNavigationBar />
+    <AuthGuard>
+      <div className={styles.layoutContainer}>
+        <TopNavigationBar />
 
-      {/* Main Content Area */}
-      <main className={styles.mainContent}>
-        {children}
-      </main>
-    </div>
+        {/* Main Content Area */}
+        <main className={styles.mainContent}>
+          {children}
+        </main>
+      </div>
+    </AuthGuard>
   );
 }
