@@ -6,6 +6,14 @@ import usersData from "@/db/users.json";
 
 export interface Validation {
   id: string;
+  project_id?: string;
+  job_code?: string;
+  deliverable_code?: string;
+  deliverable_name?: string;
+  task_code?: string;
+  task_name?: string;
+  validator_name?: string;
+  assignee_name?: string;
   task_id: string;
   status: "approved" | "pending" | "rejected" | string;
   validator_uid: string;
@@ -48,22 +56,32 @@ export function getEnrichedValidations(): EnrichedValidation[] {
     const assignee = task ? usersMap.get(task.assignee_uid) : undefined;
     const validator = usersMap.get(v.validator_uid) || (job ? usersMap.get(job.pic_uid) : undefined);
 
+    const task_name = task?.name || v.task_name || "Unknown Task";
+    const task_code = task?.task_code || v.task_code || "TASK";
+    const deliverable_name = deliverable?.name || v.deliverable_name || "Unknown Deliverable";
+    const deliverable_code = deliverable?.deliverable_code || v.deliverable_code || "OUT";
+    const job_code = job?.job_code || v.job_code || "JOB";
+    const job_title = job?.title || "Unknown Job";
+    const project_id = job ? String(job.project_id) : (v.project_id ? String(v.project_id) : "");
+    const assignee_name = assignee?.full_name || v.assignee_name || "Unassigned";
+    const validator_name = validator?.full_name || v.validator_name || "Unknown Validator";
+
     return {
       ...v,
       revised_progress: v.revised_progress !== undefined ? v.revised_progress : null,
       reason: v.reason || null,
-      task_name: task ? task.name : "Unknown Task",
-      task_code: task ? task.task_code : "TASK",
+      task_name,
+      task_code,
       task_current_progress: task ? task.progress : 0,
       task_status: task ? task.status : "Unknown",
-      deliverable_name: deliverable ? deliverable.name : "Unknown Deliverable",
-      deliverable_code: deliverable ? deliverable.deliverable_code : "OUT",
-      job_title: job ? job.title : "Unknown Job",
-      job_code: job ? job.job_code : "JOB",
-      project_id: job ? String(job.project_id) : "",
+      deliverable_name,
+      deliverable_code,
+      job_title,
+      job_code,
+      project_id,
       assignee_id: task ? task.assignee_uid : "",
-      assignee_name: assignee ? assignee.full_name : "Unassigned",
-      validator_name: validator ? validator.full_name : "Unknown Validator",
+      assignee_name,
+      validator_name,
       validator_email: validator ? validator.email : "",
     };
   });

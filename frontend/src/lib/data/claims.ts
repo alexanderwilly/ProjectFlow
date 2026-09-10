@@ -6,6 +6,13 @@ import usersData from "@/db/users.json";
 
 export interface Claim {
   id: string;
+  project_id?: string;
+  job_code?: string;
+  deliverable_code?: string;
+  deliverable_name?: string;
+  task_code?: string;
+  task_name?: string;
+  assignee_name?: string;
   task_id: string;
   claimed_progress: number;
   claimed_duration: number;
@@ -68,22 +75,31 @@ export function getEnrichedClaims(): EnrichedClaim[] {
           ? "approved"
           : "pending");
 
+    const task_name = task?.name || claim.task_name || "Unknown Task";
+    const task_code = task?.task_code || claim.task_code || "TASK-?";
+    const deliverable_name = deliverable?.name || claim.deliverable_name || "Unknown Deliverable";
+    const deliverable_code = deliverable?.deliverable_code || claim.deliverable_code || "DELIV-?";
+    const job_title = job?.title || "Unknown Job";
+    const job_code = job?.job_code || claim.job_code || "JOB-?";
+    const project_id = job?.project_id || claim.project_id || "";
+    const assignee_name = user?.full_name || claim.assignee_name || "Unknown User";
+
     return {
       ...claim,
       status,
-      task_name: task?.name || "Unknown Task",
-      task_code: task?.task_code || "TASK-?",
+      task_name,
+      task_code,
       task_current_progress: task?.progress || 0,
       task_status: task?.status || "Unknown",
       task_weight: task?.weight || 0,
-      deliverable_name: deliverable?.name || "Unknown Deliverable",
-      deliverable_code: deliverable?.deliverable_code || "DELIV-?",
-      job_title: job?.title || "Unknown Job",
-      job_code: job?.job_code || "JOB-?",
+      deliverable_name,
+      deliverable_code,
+      job_title,
+      job_code,
       job_type: (job?.type as "quantitative" | "qualitative") || "quantitative",
-      project_id: job?.project_id || "",
-      assignee_id: user?.id || "",
-      assignee_name: user?.full_name || "Unknown User",
+      project_id,
+      assignee_id: user?.id || (task?.assignee_uid || ""),
+      assignee_name,
       assignee_email: user?.email || "",
       assignee_skill_level: user?.skill_level || 1,
       validator_id: validator?.id || "",

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useParams, usePathname } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import {
   User,
   Menu,
@@ -16,9 +16,10 @@ import {
   ScrollText,
   CalendarRange,
   Users,
+  LogOut,
 } from 'lucide-react';
 import projects from '@/db/projects.json';
-import currentUser from '@/db/current_user.json';
+import { useAuth } from '@/contexts/AuthContext';
 import styles from './TopNavigationBar.module.css';
 
 interface SubMenuItem {
@@ -38,7 +39,16 @@ export default function TopNavigationBar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const pathname = usePathname();
   const params = useParams();
+  const router = useRouter();
+  const { user, logout } = useAuth();
   const projectId = (params?.project_id as string) || '';
+
+  const displayName = user?.full_name || user?.email || 'User';
+
+  const handleLogout = async () => {
+    await logout();
+    router.push('/sign-in');
+  };
 
   // Get Project details
   const currentProject = projects.find((p) => p.id === projectId);
@@ -173,14 +183,23 @@ export default function TopNavigationBar() {
           )}
         </div>
 
-        {/* Profile */}
+        {/* Profile & Logout */}
         <div className={styles.actionsContainer}>
+          <div className={styles.userBadge} title={displayName}>
+            <div className={styles.userAvatar}>
+              {displayName.charAt(0).toUpperCase()}
+            </div>
+            <span className={styles.userName}>{displayName}</span>
+          </div>
+
           <button
-            className={styles.iconButton}
-            aria-label={`Profile (${currentUser.full_name})`}
-            title={currentUser.full_name}
+            type="button"
+            className={styles.logoutButton}
+            onClick={handleLogout}
+            aria-label="Log out"
+            title="Log out"
           >
-            <User size={20} />
+            <LogOut size={18} />
           </button>
 
           {/* Three dashed line icon for navigation menu (mobile & tablet view only) */}
@@ -270,6 +289,18 @@ export default function TopNavigationBar() {
                 </li>
               );
             })}
+
+            <li className={styles.mobileNavItem}>
+              <button
+                type="button"
+                className={styles.mobileNavLink}
+                onClick={handleLogout}
+                style={{ color: '#dc2626' }}
+              >
+                <LogOut className={styles.mobileNavIcon} />
+                <span className={styles.mobileNavText}>Log Out</span>
+              </button>
+            </li>
           </ul>
         </nav>
       )}

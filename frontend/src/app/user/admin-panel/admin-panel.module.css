@@ -178,7 +178,7 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  min-width: 650px;
+  min-width: 900px;
 }
 
 .tableHeader {
@@ -311,6 +311,84 @@
   color: #0284c7;
   flex-shrink: 0;
 }
+
+/* Workload Classification Pill */
+.workloadPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  white-space: nowrap;
+  width: fit-content;
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.workloadPillLow {
+  background-color: var(--workload-low-bg, #d1fae5);
+  color: var(--workload-low, #059669);
+  border: 1px solid var(--workload-low-border, #a7f3d0);
+}
+
+.workloadPillLow .statusDot {
+  background-color: var(--workload-low, #10b981);
+}
+
+.workloadPillModerate {
+  background-color: var(--workload-moderate-bg, #fef3c7);
+  color: #b45309;
+  border: 1px solid var(--workload-moderate-border, #fde68a);
+}
+
+.workloadPillModerate .statusDot {
+  background-color: var(--workload-moderate, #f59e0b);
+}
+
+.workloadPillHigh {
+  background-color: var(--workload-high-bg, #fee2e2);
+  color: var(--workload-high, #dc2626);
+  border: 1px solid var(--workload-high-border, #fecaca);
+}
+
+.workloadPillHigh .statusDot {
+  background-color: var(--workload-high, #ef4444);
+}
+
+/* Allocated Remaining Hours Cell */
+.hoursCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.hoursBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.clockIcon {
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.hoursSubtext {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
 
 /* Empty State */
 .emptyState {

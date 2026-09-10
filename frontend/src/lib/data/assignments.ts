@@ -8,6 +8,15 @@ import projectsData from "@/db/projects.json";
 export interface AssignmentHistoryRecord {
   id: string;
   type: "pic" | "task";
+  project_id?: string;
+  user_name?: string;
+  user_level?: number;
+  job_code?: string;
+  job_name?: string;
+  job_level?: number;
+  deliverable_code?: string | null;
+  task_code?: string | null;
+  task_name?: string | null;
   new_uid: string;
   job_id: string | null;
   task_id: string | null;
@@ -62,57 +71,59 @@ export function getProjectAssignmentHistory(
 
   for (const record of rawHistory) {
     const user = usersMap.get(record.new_uid);
-    const userName = user ? user.full_name : "Unknown User";
+    const userName = user ? user.full_name : (record.user_name || "Unknown User");
     const userEmail = user ? user.email : "";
-    const userSkillLevel = user ? user.skill_level : 0;
+    const userSkillLevel = user ? user.skill_level : (record.user_level ?? 0);
 
-    let recProjectId = "";
-    let jobId: string | null = null;
-    let jobCode: string | null = null;
-    let jobTitle: string | null = null;
+    let recProjectId = record.project_id || "";
+    let jobId: string | null = record.job_id;
+    let jobCode: string | null = record.job_code || null;
+    let jobTitle: string | null = record.job_name || null;
     let jobType: "quantitative" | "qualitative" | null = null;
-    let jobMinimalLevel: number | null = null;
+    let jobMinimalLevel: number | null = record.job_level ?? null;
 
-    let taskId: string | null = null;
-    let taskCode: string | null = null;
-    let taskName: string | null = null;
+    let taskId: string | null = record.task_id;
+    let taskCode: string | null = record.task_code || null;
+    let taskName: string | null = record.task_name || null;
     let taskWeight: number | null = null;
 
     let deliverableId: string | null = null;
-    let deliverableCode: string | null = null;
+    let deliverableCode: string | null = record.deliverable_code || null;
     let deliverableName: string | null = null;
 
     if (record.type === "pic" && record.job_id) {
       const job = jobsMap.get(record.job_id);
-      if (!job) continue;
-      recProjectId = job.project_id;
-      jobId = job.id;
-      jobCode = job.job_code;
-      jobTitle = job.title;
-      jobType = job.type as "quantitative" | "qualitative";
-      jobMinimalLevel = job.minimal_job_level;
+      if (job) {
+        recProjectId = job.project_id;
+        jobId = job.id;
+        jobCode = job.job_code;
+        jobTitle = job.title;
+        jobType = job.type as "quantitative" | "qualitative";
+        jobMinimalLevel = job.minimal_job_level;
+      }
     } else if (record.type === "task" && record.task_id) {
       const task = tasksMap.get(record.task_id);
-      if (!task) continue;
-      taskId = task.id;
-      taskCode = task.task_code;
-      taskName = task.name;
-      taskWeight = task.weight;
+      if (task) {
+        taskId = task.id;
+        taskCode = task.task_code;
+        taskName = task.name;
+        taskWeight = task.weight;
 
-      const deliv = deliverablesMap.get(task.deliverable_id);
-      if (deliv) {
-        deliverableId = deliv.id;
-        deliverableCode = deliv.deliverable_code;
-        deliverableName = deliv.name;
+        const deliv = deliverablesMap.get(task.deliverable_id);
+        if (deliv) {
+          deliverableId = deliv.id;
+          deliverableCode = deliv.deliverable_code;
+          deliverableName = deliv.name;
 
-        const job = jobsMap.get(deliv.job_id);
-        if (job) {
-          recProjectId = job.project_id;
-          jobId = job.id;
-          jobCode = job.job_code;
-          jobTitle = job.title;
-          jobType = job.type as "quantitative" | "qualitative";
-          jobMinimalLevel = job.minimal_job_level;
+          const job = jobsMap.get(deliv.job_id);
+          if (job) {
+            recProjectId = job.project_id;
+            jobId = job.id;
+            jobCode = job.job_code;
+            jobTitle = job.title;
+            jobType = job.type as "quantitative" | "qualitative";
+            jobMinimalLevel = job.minimal_job_level;
+          }
         }
       }
     }
