@@ -57,12 +57,12 @@ export default function LoginPage() {
           <form className={styles.form} onSubmit={handleSignIn}>
             <div className={styles.inputGroup}>
               <label htmlFor="email">Email</label>
-              <input 
-                type="email" 
-                id="email" 
+              <input
+                type="email"
+                id="email"
                 placeholder="Enter your email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)} 
+                onChange={(e) => setEmail(e.target.value)}
               />
             </div>
 
@@ -91,24 +91,11 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className={styles.formOptions}>
-              <label className={styles.remember}>
-                <input type="checkbox" />
-                <span>Remember me</span>
-              </label>
-              <Link href="#" className={styles.forgotPassword}>
-                Forgot Password?
-              </Link>
-            </div>
-
             <button type="submit" className={styles.signInButton}>
               Sign In
             </button>
           </form>
 
-          <div className={styles.signUpLink}>
-            Don't have an account? <Link href="#">Sign Up</Link>
-          </div>
         </div>
       </div>
     </div>

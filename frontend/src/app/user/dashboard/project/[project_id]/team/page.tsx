@@ -73,7 +73,7 @@ export default function TeamWorkloadPage() {
       remainingHours: 0,
       progressPercentage: 0,
       workloadLevel: "low",
-      workloadLabel: "Ringan",
+      workloadLabel: "Low Load",
     };
 
     setCustomInvitedMembers((prev) => [...prev, newMember]);

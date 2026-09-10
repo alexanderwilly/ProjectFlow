@@ -163,3 +163,100 @@ export function getProjectTeamWorkload(projectId: string): TeamMemberWorkload[] 
     return a.fullName.localeCompare(b.fullName);
   });
 }
+
+export interface UserOverallWorkload {
+  userId: string;
+  totalTasks: number;
+  completedTasks: number;
+  openedTasks: number;
+  totalEstimatedHours: number;
+  completedHours: number;
+  remainingHours: number;
+  progressPercentage: number;
+  workloadLevel: WorkloadLevel;
+  workloadLabel: string;
+}
+
+/**
+ * Calculate aggregated workload across all projects and tasks for a given user
+ */
+export function getUserOverallWorkload(userId: string): UserOverallWorkload {
+  const userTasks = (tasksData as Array<{
+    id: string;
+    start_date: string;
+    end_date: string;
+    progress: number;
+    status: string;
+    assignee_uid: string;
+  }>).filter((t) => t.assignee_uid === userId);
+
+  let totalEstimatedHours = 0;
+  let completedHours = 0;
+  let completedTasks = 0;
+  let openedTasks = 0;
+
+  for (const task of userTasks) {
+    const days = getTaskCalendarDays(task.start_date, task.end_date);
+    const taskEstimatedHours = days * 8; // 8 working hours per calendar day
+    const taskProgress = typeof task.progress === "number" ? task.progress : 0;
+    const taskCompletedHours = taskEstimatedHours * (taskProgress / 100);
+
+    totalEstimatedHours += taskEstimatedHours;
+    completedHours += taskCompletedHours;
+
+    if (task.status === "Completed" || taskProgress >= 100) {
+      completedTasks += 1;
+    } else {
+      openedTasks += 1;
+    }
+  }
+
+  const remainingHours = Math.max(0, totalEstimatedHours - completedHours);
+  const progressPercentage =
+    totalEstimatedHours > 0
+      ? Math.min(100, Math.round((completedHours / totalEstimatedHours) * 100))
+      : 0;
+
+  // Workload Classification based on Remaining Working Hours:
+  // Low Load (Green): < 8 hrs (< 1 working day)
+  // Moderate Load (Yellow): 8 - 24 hrs (1 - 3 working days)
+  // High Load (Red): > 24 hrs (> 3 working days)
+  let workloadLevel: WorkloadLevel = "low";
+  let workloadLabel = "Low Load";
+
+  if (remainingHours > 24) {
+    workloadLevel = "high";
+    workloadLabel = "High Load";
+  } else if (remainingHours >= 8) {
+    workloadLevel = "moderate";
+    workloadLabel = "Moderate Load";
+  } else {
+    workloadLevel = "low";
+    workloadLabel = "Low Load";
+  }
+
+  return {
+    userId,
+    totalTasks: userTasks.length,
+    completedTasks,
+    openedTasks,
+    totalEstimatedHours: Math.round(totalEstimatedHours),
+    completedHours: Math.round(completedHours),
+    remainingHours: Math.round(remainingHours),
+    progressPercentage,
+    workloadLevel,
+    workloadLabel,
+  };
+}
+
+/**
+ * Get aggregated workload metrics for all users
+ */
+export function getAllUsersOverallWorkload(): Map<string, UserOverallWorkload> {
+  const map = new Map<string, UserOverallWorkload>();
+  for (const user of usersData) {
+    map.set(user.id, getUserOverallWorkload(user.id));
+  }
+  return map;
+}
+

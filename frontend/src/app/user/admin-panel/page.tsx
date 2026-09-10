@@ -13,9 +13,15 @@ import {
   Mail,
   Users,
   UserX,
+  Clock,
 } from "lucide-react";
 import usersData from "@/db/users.json";
 import AddUserModal, { AddUserFormData } from "@/components/AddUserModal";
+import {
+  getUserOverallWorkload,
+  UserOverallWorkload,
+  WorkloadLevel,
+} from "@/lib/data/team";
 import styles from "./admin-panel.module.css";
 
 interface AdminUser {
@@ -25,7 +31,18 @@ interface AdminUser {
   skill_level: number;
 }
 
-type SortField = "id" | "full_name" | "email" | "skill_level" | null;
+interface AdminUserWithWorkload extends AdminUser {
+  workload: UserOverallWorkload;
+}
+
+type SortField =
+  | "id"
+  | "full_name"
+  | "email"
+  | "skill_level"
+  | "workload_level"
+  | "remaining_hours"
+  | null;
 type SortDirection = "asc" | "desc";
 
 export default function AdminPanelPage() {
@@ -40,9 +57,16 @@ export default function AdminPanelPage() {
     return usersData as AdminUser[];
   }, []);
 
-  // Combined users list
-  const allUsers = useMemo(() => {
-    return [...initialUsers, ...customUsers];
+  // Combined users list with calculated workload
+  const allUsers: AdminUserWithWorkload[] = useMemo(() => {
+    const rawList = [...initialUsers, ...customUsers];
+    return rawList.map((user) => {
+      const workload = getUserOverallWorkload(user.id);
+      return {
+        ...user,
+        workload,
+      };
+    });
   }, [initialUsers, customUsers]);
 
   // Handle Add User
@@ -86,6 +110,20 @@ export default function AdminPanelPage() {
     );
   };
 
+  // Helper for Workload Pill styling
+  const getWorkloadPillClass = (level: WorkloadLevel) => {
+    switch (level) {
+      case "low":
+        return styles.workloadPillLow;
+      case "moderate":
+        return styles.workloadPillModerate;
+      case "high":
+        return styles.workloadPillHigh;
+      default:
+        return styles.workloadPillLow;
+    }
+  };
+
   // Filtered and Sorted Users
   const filteredAndSortedUsers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -95,21 +133,44 @@ export default function AdminPanelPage() {
         u.full_name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         u.id.toLowerCase().includes(q) ||
-        String(u.skill_level).includes(q)
+        String(u.skill_level).includes(q) ||
+        u.workload.workloadLabel.toLowerCase().includes(q) ||
+        u.workload.workloadLevel.toLowerCase().includes(q) ||
+        `${u.workload.remainingHours}h`.toLowerCase().includes(q) ||
+        `${u.workload.remainingHours} hrs`.toLowerCase().includes(q)
       );
     });
 
     if (sortField) {
       result = [...result].sort((a, b) => {
-        let aVal: string | number = a[sortField];
-        let bVal: string | number = b[sortField];
-
         // Custom numeric ID sort if field is 'id' (e.g. u1, u2, u10)
         if (sortField === "id") {
           const aNum = parseInt(a.id.replace(/\D/g, ""), 10) || 0;
           const bNum = parseInt(b.id.replace(/\D/g, ""), 10) || 0;
           return sortDirection === "asc" ? aNum - bNum : bNum - aNum;
         }
+
+        // Workload level rank sort
+        if (sortField === "workload_level") {
+          const rank: Record<WorkloadLevel, number> = {
+            low: 1,
+            moderate: 2,
+            high: 3,
+          };
+          const aRank = rank[a.workload.workloadLevel] || 0;
+          const bRank = rank[b.workload.workloadLevel] || 0;
+          return sortDirection === "asc" ? aRank - bRank : bRank - aRank;
+        }
+
+        // Remaining hours sort
+        if (sortField === "remaining_hours") {
+          const aHours = a.workload.remainingHours;
+          const bHours = b.workload.remainingHours;
+          return sortDirection === "asc" ? aHours - bHours : bHours - aHours;
+        }
+
+        let aVal: string | number = a[sortField];
+        let bVal: string | number = b[sortField];
 
         if (typeof aVal === "string" && typeof bVal === "string") {
           return sortDirection === "asc"
@@ -182,7 +243,7 @@ export default function AdminPanelPage() {
               {/* ID Column */}
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
-                style={{ width: "120px" }}
+                style={{ width: "90px" }}
                 onClick={() => handleSort("id")}
                 title="Sort by ID"
               >
@@ -219,7 +280,7 @@ export default function AdminPanelPage() {
               {/* Skill Level Column */}
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
-                style={{ width: "160px" }}
+                style={{ width: "130px" }}
                 onClick={() => handleSort("skill_level")}
                 title="Sort by Skill Level"
               >
@@ -228,12 +289,38 @@ export default function AdminPanelPage() {
                   {renderSortIcon("skill_level")}
                 </div>
               </th>
+
+              {/* Workload Classification Column */}
+              <th
+                className={`${styles.th} ${styles.sortableHeader}`}
+                style={{ width: "170px" }}
+                onClick={() => handleSort("workload_level")}
+                title="Sort by Workload Classification"
+              >
+                <div className={styles.sortContent}>
+                  <span>Workload</span>
+                  {renderSortIcon("workload_level")}
+                </div>
+              </th>
+
+              {/* Allocated Tasks Remaining Hours Column */}
+              <th
+                className={`${styles.th} ${styles.sortableHeader}`}
+                style={{ width: "190px" }}
+                onClick={() => handleSort("remaining_hours")}
+                title="Sort by Allocated Tasks Remaining Hours"
+              >
+                <div className={styles.sortContent}>
+                  <span>Remaining Hours</span>
+                  {renderSortIcon("remaining_hours")}
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody className={styles.tableBody}>
             {filteredAndSortedUsers.length === 0 ? (
               <tr>
-                <td colSpan={4}>
+                <td colSpan={6}>
                   <div className={styles.emptyState}>
                     <UserX size={36} className={styles.emptyIcon} />
                     <p className={styles.emptyTitle}>No users found</p>
@@ -284,6 +371,27 @@ export default function AdminPanelPage() {
                         Level {user.skill_level}
                       </span>
                     </td>
+
+                    {/* Workload Classification */}
+                    <td className={styles.td}>
+                      <div className={`${styles.workloadPill} ${getWorkloadPillClass(user.workload.workloadLevel)}`}>
+                        <span className={styles.statusDot} />
+                        <span>{user.workload.workloadLabel}</span>
+                      </div>
+                    </td>
+
+                    {/* Allocated Tasks Remaining Hours */}
+                    <td className={styles.td}>
+                      <div className={styles.hoursCell}>
+                        <span className={styles.hoursBadge}>
+                          <Clock size={13} className={styles.clockIcon} />
+                          <span>{user.workload.remainingHours} hrs</span>
+                        </span>
+                        <span className={styles.hoursSubtext}>
+                          {user.workload.totalTasks} {user.workload.totalTasks === 1 ? "task" : "tasks"}
+                        </span>
+                      </div>
+                    </td>
                   </tr>
                 );
               })
@@ -301,3 +409,4 @@ export default function AdminPanelPage() {
     </div>
   );
 }
+
