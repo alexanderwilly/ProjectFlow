@@ -14,7 +14,7 @@ export interface NewProjectFormData {
 interface NewProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: NewProjectFormData) => void;
+  onSubmit: (data: NewProjectFormData) => Promise<void> | void;
 }
 
 export default function NewProjectModal({
@@ -35,6 +35,7 @@ export default function NewProjectModal({
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(defaultEndDateStr);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset form when modal opens
   useEffect(() => {
@@ -42,13 +43,14 @@ export default function NewProjectModal({
       setName("");
       setStartDate(todayStr);
       setEndDate(defaultEndDateStr);
+      setIsSubmitting(false);
     }
   }, [isOpen, todayStr, defaultEndDateStr]);
 
   if (!isOpen) return null;
 
   // Handle form submission
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!name.trim()) {
@@ -82,19 +84,27 @@ export default function NewProjectModal({
       end_date: endDate,
     };
 
-    // Trigger confirmation toast
-    toast.success(`Project "${name.trim()}" created successfully!`);
-
-    // Submit and close modal
-    onSubmit(newProject);
-    onClose();
+    try {
+      setIsSubmitting(true);
+      await onSubmit(newProject);
+      toast.success(`Project "${name.trim()}" created successfully!`);
+      onClose();
+    } catch (err: any) {
+      const errorMsg =
+        err.response?.data?.message ||
+        err.message ||
+        "Failed to create project.";
+      toast.error(errorMsg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div
       className={styles.modalBackdrop}
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (!isSubmitting && e.target === e.currentTarget) {
           onClose();
         }
       }}
@@ -182,11 +192,17 @@ export default function NewProjectModal({
               type="button"
               className={styles.btnCancel}
               onClick={onClose}
+              disabled={isSubmitting}
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
-              Create Project
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isSubmitting}
+              style={isSubmitting ? { opacity: 0.7, cursor: "not-allowed" } : undefined}
+            >
+              {isSubmitting ? "Creating..." : "Create Project"}
             </button>
           </div>
         </form>

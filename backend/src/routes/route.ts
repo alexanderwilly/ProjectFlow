@@ -5,6 +5,8 @@ import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { supabaseClient } from "../db/supabase.js";
 import AuthService from "../services/auth_service.js";
+import ProjectService from "../services/project_service.js";
+import { requireAuth, AuthenticatedRequest } from "../middleware/auth_middleware.js";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -23,6 +25,7 @@ app.use(bodyParser.json());
 app.use(cookieParser());
 
 const authService = new AuthService(supabaseClient);
+const projectService = new ProjectService(supabaseClient);
 
 // ==============================================================================
 // Authentication Routes
@@ -124,6 +127,56 @@ app.post("/api/auth/logout", async (req: Request, res: Response): Promise<any> =
 
     return res.status(200).json({
       message: "Logged out successfully",
+    });
+  }
+});
+
+// ==============================================================================
+// Project Routes
+// ==============================================================================
+
+/**
+ * GET /api/projects
+ * Returns all projects assigned to the authenticated user (as leader or enrolled member).
+ */
+app.get("/api/projects", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projects = await projectService.getAssignedProjects(userId);
+
+    return res.status(200).json({
+      message: "Projects retrieved successfully",
+      data: projects,
+    });
+  } catch (error: any) {
+    return res.status(500).json({
+      message: error.message || "Failed to retrieve projects",
+    });
+  }
+});
+
+/**
+ * POST /api/projects
+ * Creates a new project with the authenticated user as project leader and enrolls them as leader.
+ */
+app.post("/api/projects", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const { name, start_date, end_date } = req.body;
+
+    const newProject = await projectService.createProject(userId, {
+      name,
+      start_date,
+      end_date,
+    });
+
+    return res.status(201).json({
+      message: "Project created successfully",
+      data: newProject,
+    });
+  } catch (error: any) {
+    return res.status(400).json({
+      message: error.message || "Failed to create project",
     });
   }
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -15,11 +15,11 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowRight,
+  FolderPlus,
+  AlertCircle,
 } from 'lucide-react';
-import projectsData from '@/db/projects.json';
-import usersData from '@/db/users.json';
-import currentUser from '@/db/current_user.json';
-import projectEnrollmentsData from '@/db/project_enrollments.json';
+import { api } from '@/app/api/axios';
+import { useAuth } from '@/contexts/AuthContext';
 import NewProjectModal, { NewProjectFormData } from '@/components/NewProjectModal';
 import styles from './dashboard.module.css';
 
@@ -67,56 +67,59 @@ const parseIndonesianDate = (dateStr: string) => {
   return new Date(year, month, day).getTime();
 };
 
-const userEnrolledProjectIds = new Set(
-  projectEnrollmentsData
-    .filter((e) => e.user_id === currentUser.id)
-    .map((e) => e.project_id)
-);
-
-const initialProjects: DashboardProject[] = projectsData
-  .filter((project) => userEnrolledProjectIds.has(project.id) || project.project_leader_uid === currentUser.id)
-  .map((project) => {
-    const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
-    return {
-      ...project,
-      title: project.name,
-      startDate: formatToIndonesianDate(project.start_date),
-      endDate: formatToIndonesianDate(project.end_date),
-      projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
-    };
-  });
-
 type ViewMode = 'grid' | 'list';
 type SortField = 'title' | 'projectLeader' | 'startDate' | 'endDate' | null;
 type SortDirection = 'asc' | 'desc';
 
 export default function DashboardPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState<SortField>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
-  const [customProjects, setCustomProjects] = useState<DashboardProject[]>([]);
+  const [projects, setProjects] = useState<DashboardProject[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Combine initial projects and newly created projects
-  const allProjects = useMemo(() => {
-    return [...initialProjects, ...customProjects];
-  }, [customProjects]);
+  // Fetch assigned projects from backend API
+  const fetchProjects = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get('/projects');
+      const rawList = res.data?.data || [];
+      const mapped: DashboardProject[] = rawList.map((p: any) => ({
+        id: p.id,
+        name: p.name,
+        title: p.name,
+        startDate: formatToIndonesianDate(p.start_date),
+        endDate: formatToIndonesianDate(p.end_date),
+        projectLeader: p.project_leader_name || 'Unassigned',
+        project_leader_uid: p.project_leader_uid,
+      }));
+      setProjects(mapped);
+    } catch (err: any) {
+      console.error('Failed to load projects:', err);
+      setError(
+        err.response?.data?.message || 'Failed to load projects. Please try again.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  // Handle Project Creation
-  const handleCreateProject = (formData: NewProjectFormData) => {
-    const newProj: DashboardProject = {
-      id: `p_new_${Date.now()}`,
-      name: formData.name,
-      title: formData.name,
-      startDate: formatToIndonesianDate(formData.start_date),
-      endDate: formatToIndonesianDate(formData.end_date),
-      projectLeader: currentUser.full_name,
-      project_leader_uid: currentUser.id,
-    };
+  useEffect(() => {
+    if (user) {
+      fetchProjects();
+    }
+  }, [user, fetchProjects]);
 
-    setCustomProjects((prev) => [...prev, newProj]);
+  // Handle Project Creation via backend API
+  const handleCreateProject = async (formData: NewProjectFormData) => {
+    await api.post('/projects', formData);
+    await fetchProjects();
   };
 
   // Redirect to project dashboard
@@ -147,7 +150,7 @@ export default function DashboardPage() {
   };
 
   // Filter project
-  const filteredProjects = allProjects.filter(project =>
+  const filteredProjects = projects.filter((project) =>
     project.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
@@ -228,11 +231,56 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Display Grid View */}
-      {viewMode === 'grid' ? (
+      {/* Loading State */}
+      {isLoading ? (
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading assigned projects...</p>
+        </div>
+      ) : error ? (
+        /* Error State */
+        <div className={styles.errorContainer}>
+          <AlertCircle size={32} color="#dc2626" />
+          <p className={styles.errorText}>{error}</p>
+          <button
+            type="button"
+            className={styles.retryBtn}
+            onClick={fetchProjects}
+          >
+            Retry
+          </button>
+        </div>
+      ) : sortedProjects.length === 0 ? (
+        /* Empty State */
+        <div className={styles.emptyState}>
+          <div className={styles.emptyIconWrapper}>
+            <FolderPlus size={32} />
+          </div>
+          <h3 className={styles.emptyTitle}>
+            {searchQuery
+              ? "No matching projects found"
+              : "No projects assigned yet"}
+          </h3>
+          <p className={styles.emptySubtitle}>
+            {searchQuery
+              ? `No projects matched "${searchQuery}". Try a different search term.`
+              : "You are not enrolled in any projects yet. Create your first project to get started."}
+          </p>
+          {!searchQuery && (
+            <button
+              type="button"
+              className={styles.emptyActionBtn}
+              onClick={() => setIsNewProjectModalOpen(true)}
+            >
+              <Plus size={16} />
+              <span>Create new project</span>
+            </button>
+          )}
+        </div>
+      ) : viewMode === 'grid' ? (
+        /* Display Grid View */
         <div className={styles.gridView}>
-          {/* Project card (Grid) */}
-          {sortedProjects.map(project => (
+          {sortedProjects.map((project) => (
             <div
               key={project.id}
               className={styles.gridCard}
@@ -241,7 +289,9 @@ export default function DashboardPage() {
               <h2 className={styles.cardTitle}>{project.title}</h2>
               <div className={styles.cardMeta}>
                 <Calendar size={16} className={styles.metaIcon} />
-                <span>{project.startDate} - {project.endDate}</span>
+                <span>
+                  {project.startDate} - {project.endDate}
+                </span>
               </div>
               <div className={styles.cardBottom}>
                 <div className={styles.cardLeader}>
@@ -250,7 +300,9 @@ export default function DashboardPage() {
                   </div>
                   <div className={styles.leaderInfo}>
                     <span className={styles.leaderLabel}>LEADER</span>
-                    <span className={styles.leaderName}>{project.projectLeader}</span>
+                    <span className={styles.leaderName}>
+                      {project.projectLeader}
+                    </span>
                   </div>
                 </div>
 
@@ -263,10 +315,9 @@ export default function DashboardPage() {
           ))}
         </div>
       ) : (
+        /* Display List View */
         <div className={styles.listView}>
-          {/* Display List View */}
           <div className={styles.listHeader}>
-            {/* Interactive Headers */}
             <div
               className={`${styles.colTitle} ${styles.sortableHeader}`}
               onClick={() => handleSort('title')}
@@ -303,8 +354,8 @@ export default function DashboardPage() {
               <span>QUICK ACTIONS</span>
             </div>
           </div>
-          {/* Project card (List view) */}
-          {sortedProjects.map(project => (
+
+          {sortedProjects.map((project) => (
             <div
               key={project.id}
               className={styles.listItem}
