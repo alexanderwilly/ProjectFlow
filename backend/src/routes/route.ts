@@ -181,6 +181,128 @@ app.post("/api/projects", requireAuth, async (req: AuthenticatedRequest, res: Re
   }
 });
 
+/**
+ * GET /api/projects/:projectId/access
+ * Checks whether the authenticated user has authorization to access the specified project.
+ * Returns 200 if authorized, 403 if unauthorized, 404 if project does not exist.
+ */
+app.get(
+  "/api/projects/:projectId/access",
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+    try {
+      const userId = req.user!.id;
+      const projectId = req.params.projectId as string;
+
+      if (!projectId) {
+        return res.status(400).json({
+          message: "Project ID is required.",
+        });
+      }
+
+      const accessResult = await projectService.checkProjectAccess(
+        userId,
+        projectId
+      );
+
+      if (!accessResult.projectExists) {
+        return res.status(404).json({
+          message: "Project not found.",
+          exists: false,
+          authorized: false,
+        });
+      }
+
+      if (!accessResult.hasAccess) {
+        return res.status(403).json({
+          message: "Access denied. You are not enrolled in this project.",
+          exists: true,
+          authorized: false,
+        });
+      }
+
+      return res.status(200).json({
+        message: "Access granted.",
+        exists: true,
+        authorized: true,
+        role: accessResult.role,
+        data: accessResult.project,
+      });
+    } catch (error: any) {
+      return res.status(500).json({
+        message: error.message || "Failed to verify project access.",
+      });
+    }
+  }
+);
+
+/**
+ * GET /api/projects/:projectId/dashboard
+ * Retrieves consolidated dashboard data for a project (KPIs, jobs, deliverables, tasks, team, validations).
+ */
+app.get(
+  "/api/projects/:projectId/dashboard",
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+    try {
+      const userId = req.user!.id;
+      const projectId = req.params.projectId as string;
+
+      if (!projectId) {
+        return res.status(400).json({
+          message: "Project ID is required.",
+        });
+      }
+
+      const dashboardData = await projectService.getProjectDashboardData(
+        userId,
+        projectId
+      );
+
+      return res.status(200).json({
+        message: "Project dashboard data retrieved successfully",
+        data: dashboardData,
+      });
+    } catch (error: any) {
+      const statusCode = error.statusCode || 500;
+      return res.status(statusCode).json({
+        message: error.message || "Failed to retrieve project dashboard data",
+      });
+    }
+  }
+);
+
+/**
+ * PATCH /api/projects/:projectId
+ * Updates project details (Project Leader only).
+ */
+app.patch(
+  "/api/projects/:projectId",
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+    try {
+      const userId = req.user!.id;
+      const projectId = req.params.projectId as string;
+      const { name, end_date } = req.body;
+
+      const updated = await projectService.updateProject(userId, projectId, {
+        name,
+        end_date,
+      });
+
+      return res.status(200).json({
+        message: "Project updated successfully",
+        data: updated,
+      });
+    } catch (error: any) {
+      const statusCode = error.statusCode || 400;
+      return res.status(statusCode).json({
+        message: error.message || "Failed to update project",
+      });
+    }
+  }
+);
+
 // Run Server
 app.listen(PORT, () => {
   console.log(`ProjectFlow Backend running on port ${PORT}`);

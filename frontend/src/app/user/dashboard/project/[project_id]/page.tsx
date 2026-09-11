@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   CheckCircle2,
-  Clock,
   AlertCircle,
   Users,
   Layers,
@@ -14,30 +13,17 @@ import {
   User,
   ListTodo,
   CalendarRange,
-  FileText,
   ShieldCheck,
-  BarChart3,
   TrendingUp,
   Pencil,
 } from "lucide-react";
-import projectsData from "@/db/projects.json";
-import usersData from "@/db/users.json";
-import jobsData from "@/db/jobs.json";
-import deliverablesData from "@/db/deliverables.json";
-import tasksData from "@/db/tasks.json";
-import currentUser from "@/db/current_user.json";
-import {
-  getProjectValidations,
-  getValidatorProjectValidations,
-  EnrichedValidation,
-} from "@/lib/data/validations";
-import { getProjectTeamWorkload, TeamMemberWorkload } from "@/lib/data/team";
+import { api } from "@/app/api/axios";
+import { useAuth } from "@/contexts/AuthContext";
 import EditProjectModal, { EditProjectFormData } from "@/components/EditProjectModal";
 import styles from "./dashboard.module.css";
 
 const formatToIndonesianDate = (dateStr?: string): string => {
   if (!dateStr) return "-";
-  // If already formatted like "10 Agt 2026"
   if (dateStr.includes(" ") && !dateStr.includes("T")) {
     return dateStr;
   }
@@ -85,62 +71,75 @@ const formatDateTime = (isoDateStr?: string | null): string => {
   }
 };
 
+interface TeamMemberItem {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+  totalTasks: number;
+  completedTasks: number;
+  progressPercentage: number;
+  workloadLevel: "low" | "moderate" | "high";
+}
+
 export default function ProjectDashboardPage() {
   const params = useParams();
   const projectId = (params?.project_id as string) || "";
+  const { user } = useAuth();
 
-  // 1. Project details
-  const project = useMemo(() => {
-    return projectsData.find((p) => p.id === projectId);
-  }, [projectId]);
-
-  const [customProjectName, setCustomProjectName] = useState<string | null>(null);
-  const [customEndDate, setCustomEndDate] = useState<string | null>(null);
+  const [dashboardData, setDashboardData] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [isEditProjectModalOpen, setIsEditProjectModalOpen] = useState(false);
 
-  const projectName = customProjectName || (project ? project.name : `Project ${projectId}`);
-  const projectEndDate = customEndDate || (project ? project.end_date : "");
+  // Fetch project dashboard data from backend API
+  const fetchDashboardData = useCallback(async () => {
+    if (!projectId) return;
 
-  const handleEditProject = (data: EditProjectFormData) => {
-    setCustomProjectName(data.name);
-    setCustomEndDate(data.end_date);
-  };
-
-  const leaderUser = useMemo(() => {
-    if (!project) return null;
-    return usersData.find((u) => u.id === project.project_leader_uid);
-  }, [project]);
-
-  // 2. Project Jobs, Deliverables, and Tasks
-  const projectJobs = useMemo(() => {
-    if (!projectId) return [];
-    return jobsData.filter((j) => String(j.project_id) === String(projectId));
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get(`/projects/${projectId}/dashboard`);
+      setDashboardData(res.data?.data || null);
+    } catch (err: any) {
+      console.error("Failed to load project dashboard data:", err);
+      setError(
+        err.response?.data?.message || "Failed to load project dashboard."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }, [projectId]);
 
-  const projectDeliverables = useMemo(() => {
-    const jobIds = new Set(projectJobs.map((j) => j.id));
-    return deliverablesData.filter((d) => jobIds.has(d.job_id));
-  }, [projectJobs]);
+  useEffect(() => {
+    if (user && projectId) {
+      fetchDashboardData();
+    }
+  }, [user, projectId, fetchDashboardData]);
 
-  const projectTasks = useMemo(() => {
-    const deliverableIds = new Set(projectDeliverables.map((d) => d.id));
-    return tasksData.filter((t) => deliverableIds.has(t.deliverable_id));
-  }, [projectDeliverables]);
+  // Handle Edit Project
+  const handleEditProject = async (data: EditProjectFormData) => {
+    await api.patch(`/projects/${projectId}`, data);
+    await fetchDashboardData();
+  };
 
-  // 3. User Role in this project
-  const isProjectLeader = useMemo(() => {
-    if (!project || !currentUser?.id) return false;
-    return project.project_leader_uid === currentUser.id;
-  }, [project]);
-
-  const isJobPic = useMemo(() => {
-    if (!currentUser?.id) return false;
-    return projectJobs.some((j) => j.pic_uid === currentUser.id);
-  }, [projectJobs]);
-
+  // 1. Project details & user roles
+  const project = dashboardData?.project;
+  const userRole = dashboardData?.userRole || {};
+  const isProjectLeader = userRole.isProjectLeader || (project?.project_leader_uid === user?.id);
+  const isJobPic = userRole.isJobPic || false;
   const canViewValidatorNotification = isProjectLeader || isJobPic;
 
-  // 4. Tasks & Progress Calculations
+  const projectJobs: any[] = useMemo(() => dashboardData?.jobs || [], [dashboardData]);
+  const projectDeliverables: any[] = useMemo(() => dashboardData?.deliverables || [], [dashboardData]);
+  const projectTasks: any[] = useMemo(() => dashboardData?.tasks || [], [dashboardData]);
+  const teamMembers: TeamMemberItem[] = useMemo(() => dashboardData?.teamMembers || [], [dashboardData]);
+  const validations: any[] = useMemo(() => dashboardData?.validations || [], [dashboardData]);
+
+  const pendingValidations = useMemo(() => validations.slice(0, 5), [validations]);
+  const allPendingCount = validations.length;
+
+  // 2. Tasks & Progress Calculations
   const taskStats = useMemo(() => {
     const total = projectTasks.length;
     let completed = 0;
@@ -176,37 +175,8 @@ export default function ProjectDashboardPage() {
     };
   }, [projectTasks]);
 
-
-  // 6. Pending Validations for Validator Notification (Top 5)
-  const { pendingValidations, allPendingCount } = useMemo(() => {
-    if (!projectId || !canViewValidatorNotification) {
-      return { pendingValidations: [], allPendingCount: 0 };
-    }
-
-    let allPending: EnrichedValidation[] = [];
-    if (isProjectLeader) {
-      allPending = getProjectValidations(projectId).filter((v) => v.status === "pending");
-    } else if (isJobPic) {
-      allPending = getValidatorProjectValidations(projectId, currentUser.id).filter(
-        (v) => v.status === "pending"
-      );
-    }
-
-    return {
-      pendingValidations: allPending.slice(0, 5),
-      allPendingCount: allPending.length,
-    };
-  }, [projectId, canViewValidatorNotification, isProjectLeader, isJobPic]);
-
-  // 7. Team Members & Workload
-  const teamMembers = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectTeamWorkload(projectId);
-  }, [projectId]);
-
-  // 8. Jobs Overview with Progress
+  // 3. Jobs Overview with Progress
   const jobsOverview = useMemo(() => {
-    const usersMap = new Map(usersData.map((u) => [u.id, u]));
     const deliverablesByJob = new Map<string, string[]>();
 
     for (const d of projectDeliverables) {
@@ -217,7 +187,6 @@ export default function ProjectDashboardPage() {
     }
 
     return projectJobs.map((job) => {
-      const picUser = usersMap.get(job.pic_uid);
       const delivIds = new Set(deliverablesByJob.get(job.id) || []);
       const tasksInJob = projectTasks.filter((t) => delivIds.has(t.deliverable_id));
 
@@ -229,16 +198,15 @@ export default function ProjectDashboardPage() {
 
       return {
         ...job,
-        picName: picUser ? picUser.full_name : "Unassigned",
+        picName: job.pic_name || "Unassigned",
         tasksCount: tasksInJob.length,
         progress,
       };
     });
   }, [projectJobs, projectDeliverables, projectTasks]);
 
-  // 9. Overall Project Progress Tabular Breakdown
+  // 4. Overall Project Progress Tabular Breakdown
   const progressTableData = useMemo(() => {
-    // Group deliverables by job
     const deliverablesMap = new Map<string, typeof projectDeliverables>();
     for (const d of projectDeliverables) {
       if (!deliverablesMap.has(d.job_id)) {
@@ -276,15 +244,21 @@ export default function ProjectDashboardPage() {
 
       const processedDelivs = delivs.map((d, index) => {
         const tasks = projectTasks.filter((t) => t.deliverable_id === d.id);
-        const taskWeightsSum = tasks.reduce((sum, t) => sum + (typeof t.weight === "number" ? t.weight : 0), 0);
-        const delivWeight = taskWeightsSum > 0 ? taskWeightsSum : (d.workload_weight || 0);
-        const delivEstWeight = typeof d.workload_weight === "number" ? d.workload_weight : 0;
+        const taskWeightsSum = tasks.reduce(
+          (sum, t) => sum + (typeof t.weight === "number" ? t.weight : 0),
+          0
+        );
+        const delivWeight =
+          taskWeightsSum > 0 ? taskWeightsSum : (d.workload_weight || 0);
+        const delivEstWeight =
+          typeof d.workload_weight === "number" ? d.workload_weight : 0;
 
         let progressSum = 0;
         for (const t of tasks) {
           progressSum += typeof t.progress === "number" ? t.progress : 0;
         }
-        const percentComplete = tasks.length > 0 ? progressSum / tasks.length : 0;
+        const percentComplete =
+          tasks.length > 0 ? progressSum / tasks.length : 0;
 
         return {
           id: d.id,
@@ -300,7 +274,10 @@ export default function ProjectDashboardPage() {
       });
 
       const jobWeight = processedDelivs.reduce((sum, d) => sum + d.weight, 0);
-      const jobEstWeight = processedDelivs.reduce((sum, d) => sum + d.estWeightPercentage, 0);
+      const jobEstWeight = processedDelivs.reduce(
+        (sum, d) => sum + d.estWeightPercentage,
+        0
+      );
 
       return {
         id: job.id,
@@ -313,17 +290,16 @@ export default function ProjectDashboardPage() {
       };
     });
 
-    // Compute total project weight
     const totalProjectWeight = tempJobs.reduce((sum, j) => sum + j.weight, 0);
 
-    // Second pass: compute weightPercentage and total contribution
     let grandTotalPercentage = 0;
-
     const processedJobs: ProcessedJob[] = tempJobs.map((job) => {
-      const jobWeightPercentage = totalProjectWeight > 0 ? (job.weight / totalProjectWeight) * 100 : 0;
+      const jobWeightPercentage =
+        totalProjectWeight > 0 ? (job.weight / totalProjectWeight) * 100 : 0;
 
       const deliverables: ProcessedDeliverable[] = job.deliverables.map((d) => {
-        const weightPercentage = totalProjectWeight > 0 ? (d.weight / totalProjectWeight) * 100 : 0;
+        const weightPercentage =
+          totalProjectWeight > 0 ? (d.weight / totalProjectWeight) * 100 : 0;
         const total = (d.percentComplete * weightPercentage) / 100;
         grandTotalPercentage += total;
 
@@ -348,15 +324,55 @@ export default function ProjectDashboardPage() {
     };
   }, [projectJobs, projectDeliverables, projectTasks]);
 
+  // Loading Screen
+  if (isLoading) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading project workspace...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Error Screen
+  if (error || !project) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.errorContainer}>
+          <AlertCircle size={36} color="#dc2626" />
+          <p className={styles.errorText}>
+            {error || "Project details could not be loaded."}
+          </p>
+          <button
+            type="button"
+            className={styles.retryBtn}
+            onClick={fetchDashboardData}
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.container}>
       {/* 1. Project Header Banner */}
       <div className={styles.projectHeader}>
         <div className={styles.headerLeft}>
           <div className={styles.titleRow}>
-            <h1 className={styles.projectTitle}>{projectName}</h1>
+            <h1 className={styles.projectTitle}>{project.name}</h1>
             <span className={styles.statusPill}>
-              <span style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: "#10b981" }} />
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: "50%",
+                  backgroundColor: "#10b981",
+                }}
+              />
               Active Project
             </span>
             {isProjectLeader && (
@@ -377,17 +393,18 @@ export default function ProjectDashboardPage() {
               <User size={15} color="#64748b" />
               <span>Project Leader:</span>
               <div className={styles.leaderAvatar}>
-                {leaderUser ? leaderUser.full_name.charAt(0) : "P"}
+                {project.project_leader_name ? project.project_leader_name.charAt(0) : "P"}
               </div>
               <strong style={{ color: "#1e293b" }}>
-                {leaderUser ? leaderUser.full_name : "Unassigned"}
+                {project.project_leader_name || "Unassigned"}
               </strong>
             </div>
 
             <div className={styles.metaItem}>
               <Calendar size={15} color="#64748b" />
               <span>
-                {formatToIndonesianDate(project?.start_date)} - {formatToIndonesianDate(projectEndDate)}
+                {formatToIndonesianDate(project.start_date)} -{" "}
+                {formatToIndonesianDate(project.end_date)}
               </span>
             </div>
           </div>
@@ -514,11 +531,11 @@ export default function ProjectDashboardPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {pendingValidations.map((val) => {
+                      {pendingValidations.map((val: any) => {
                         const hierarchyCode = `${val.job_code}/${val.deliverable_code}/${val.task_code}`;
-                        const initials = val.assignee_name
+                        const initials = (val.assignee_name || "U")
                           .split(" ")
-                          .map((n) => n[0])
+                          .map((n: string) => n[0])
                           .slice(0, 2)
                           .join("");
 
@@ -531,10 +548,16 @@ export default function ProjectDashboardPage() {
                             </td>
                             <td className={styles.td}>
                               <div className={styles.taskCell}>
-                                <span className={styles.taskNameText} title={val.task_name}>
+                                <span
+                                  className={styles.taskNameText}
+                                  title={val.task_name}
+                                >
                                   {val.task_name}
                                 </span>
-                                <span className={styles.taskSubText} title={val.deliverable_name}>
+                                <span
+                                  className={styles.taskSubText}
+                                  title={val.deliverable_name}
+                                >
                                   {val.deliverable_name}
                                 </span>
                               </div>
@@ -578,41 +601,59 @@ export default function ProjectDashboardPage() {
               </Link>
             </div>
 
-            <div className={styles.teamWorkloadList}>
-              {jobsOverview.map((job) => (
-                <div key={job.id} className={styles.teamMemberRow}>
-                  <div className={styles.memberTopSection}>
-                    <div className={styles.memberInfo}>
-                      <span className={styles.memberName}>{job.title}</span>
-                      <span className={styles.memberRole}>
-                        PIC: {job.picName} • {job.tasksCount} Tasks
+            {jobsOverview.length === 0 ? (
+              <div className={styles.emptyState}>
+                <ListTodo size={32} color="#94a3b8" />
+                <p className={styles.emptyStateTitle}>No Jobs Yet</p>
+                <p className={styles.emptyStateSubtitle}>
+                  There are currently no active jobs created for this project.
+                </p>
+              </div>
+            ) : (
+              <div className={styles.teamWorkloadList}>
+                {jobsOverview.map((job) => (
+                  <div key={job.id} className={styles.teamMemberRow}>
+                    <div className={styles.memberTopSection}>
+                      <div className={styles.memberInfo}>
+                        <span className={styles.memberName}>{job.title}</span>
+                        <span className={styles.memberRole}>
+                          PIC: {job.picName} • {job.tasksCount} Tasks
+                        </span>
+                      </div>
+                    </div>
+                    <div className={styles.memberProgressWrapper}>
+                      <div className={styles.memberProgressBarTrack}>
+                        <div
+                          className={`${styles.memberProgressBarFill} ${styles.barLow}`}
+                          style={{ width: `${job.progress}%` }}
+                        />
+                      </div>
+                      <span className={styles.memberPercentText}>
+                        {job.progress}%
                       </span>
                     </div>
                   </div>
-                  <div className={styles.memberProgressWrapper}>
-                    <div className={styles.memberProgressBarTrack}>
-                      <div
-                        className={`${styles.memberProgressBarFill} ${styles.barLow}`}
-                        style={{ width: `${job.progress}%` }}
-                      />
-                    </div>
-                    <span className={styles.memberPercentText}>{job.progress}%</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Right / Sidebar Column: Team Members */}
+        {/* Right Column: Team Members */}
         <div className={styles.rightColumn}>
-          {/* Card 1: Team Members & Workload */}
           <div className={styles.card}>
             <div className={styles.cardHeader}>
               <div className={styles.cardTitleWrapper}>
                 <Users size={18} color="#0d6efd" />
                 <h3 className={styles.cardTitle}>Team Members</h3>
-                <span className={styles.cardBadge} style={{ backgroundColor: "#e0f2fe", color: "#0284c7", borderColor: "#bae6fd" }}>
+                <span
+                  className={styles.cardBadge}
+                  style={{
+                    backgroundColor: "#e0f2fe",
+                    color: "#0284c7",
+                    borderColor: "#bae6fd",
+                  }}
+                >
                   {teamMembers.length}
                 </span>
               </div>
@@ -625,57 +666,68 @@ export default function ProjectDashboardPage() {
               </Link>
             </div>
 
-            <div className={styles.teamWorkloadList}>
-              {teamMembers.map((member: TeamMemberWorkload) => {
-                const initials = member.fullName
-                  .split(" ")
-                  .map((n) => n[0])
-                  .slice(0, 2)
-                  .join("");
+            {teamMembers.length === 0 ? (
+              <div className={styles.emptyState}>
+                <Users size={32} color="#94a3b8" />
+                <p className={styles.emptyStateTitle}>No Enrolled Members</p>
+                <p className={styles.emptyStateSubtitle}>
+                  No members are currently enrolled in this project.
+                </p>
+              </div>
+            ) : (
+              <div className={styles.teamWorkloadList}>
+                {teamMembers.map((member) => {
+                  const initials = (member.fullName || "U")
+                    .split(" ")
+                    .map((n) => n[0])
+                    .slice(0, 2)
+                    .join("");
 
-                const barClass =
-                  member.workloadLevel === "high"
-                    ? styles.barHigh
-                    : member.workloadLevel === "moderate"
-                      ? styles.barModerate
-                      : styles.barLow;
+                  const barClass =
+                    member.workloadLevel === "high"
+                      ? styles.barHigh
+                      : member.workloadLevel === "moderate"
+                        ? styles.barModerate
+                        : styles.barLow;
 
-                return (
-                  <div key={member.id} className={styles.teamMemberRow}>
-                    <div className={styles.memberTopSection}>
-                      <div className={styles.memberAvatar}>
-                        {initials}
+                  return (
+                    <div key={member.id} className={styles.teamMemberRow}>
+                      <div className={styles.memberTopSection}>
+                        <div className={styles.memberAvatar}>{initials}</div>
+                        <div className={styles.memberInfo}>
+                          <span className={styles.memberName}>
+                            {member.fullName}
+                          </span>
+                          <span className={styles.memberRole}>
+                            {member.role} • {member.completedTasks}/
+                            {member.totalTasks} Tasks
+                          </span>
+                        </div>
                       </div>
-                      <div className={styles.memberInfo}>
-                        <span className={styles.memberName}>{member.fullName}</span>
-                        <span className={styles.memberRole}>
-                          {member.role} • {member.completedTasks}/{member.totalTasks} Tasks
+                      <div className={styles.memberProgressWrapper}>
+                        <div className={styles.memberProgressBarTrack}>
+                          <div
+                            className={`${styles.memberProgressBarFill} ${barClass}`}
+                            style={{ width: `${member.progressPercentage}%` }}
+                          />
+                        </div>
+                        <span className={styles.memberPercentText}>
+                          {member.progressPercentage}%
                         </span>
                       </div>
                     </div>
-                    <div className={styles.memberProgressWrapper}>
-                      <div className={styles.memberProgressBarTrack}>
-                        <div
-                          className={`${styles.memberProgressBarFill} ${barClass}`}
-                          style={{ width: `${member.progressPercentage}%` }}
-                        />
-                      </div>
-                      <span className={styles.memberPercentText}>
-                        {member.progressPercentage}%
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Faint Section Divider */}
+      {/* Section Divider */}
       <hr className={styles.sectionDivider} />
 
-      {/* 4. Bottom Full-Width Section: Overall Project Progress Tabular Breakdown */}
+      {/* 4. Bottom Full-Width Section: Overall Project Progress Breakdown */}
       <div className={styles.fullWidthSection}>
         <div className={styles.card}>
           <div className={styles.cardHeader}>
@@ -693,22 +745,33 @@ export default function ProjectDashboardPage() {
                   <th style={{ width: "28%" }}>Deliverable</th>
                   <th style={{ textAlign: "right", width: "9%" }}>% Complete</th>
                   <th style={{ textAlign: "right", width: "7%" }}>Weight</th>
-                  <th style={{ textAlign: "right", width: "10%" }}>% Weight (Target)</th>
-                  <th style={{ textAlign: "right", width: "10%" }}>% Weight (Actual)</th>
+                  <th style={{ textAlign: "right", width: "10%" }}>
+                    % Weight (Target)
+                  </th>
+                  <th style={{ textAlign: "right", width: "10%" }}>
+                    % Weight (Actual)
+                  </th>
                   <th style={{ textAlign: "right", width: "12%" }}>Total</th>
                 </tr>
               </thead>
               <tbody>
                 {progressTableData.jobs.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center", padding: "1.5rem", color: "#64748b" }}>
+                    <td
+                      colSpan={7}
+                      style={{
+                        textAlign: "center",
+                        padding: "2rem",
+                        color: "#64748b",
+                      }}
+                    >
                       No jobs or deliverables found in this project.
                     </td>
                   </tr>
                 ) : (
                   progressTableData.jobs.map((job) => (
                     <React.Fragment key={job.id}>
-                      {/* Job Header Row (Black with neon cyan-blue text) */}
+                      {/* Job Header Row */}
                       <tr className={styles.jobGroupRow}>
                         <td>
                           <div className={styles.jobTitleText}>
@@ -718,9 +781,24 @@ export default function ProjectDashboardPage() {
                         </td>
                         <td></td>
                         <td style={{ textAlign: "right" }}></td>
-                        <td style={{ textAlign: "right" }} className={styles.jobNeonText}>{job.weight}</td>
-                        <td style={{ textAlign: "right" }} className={styles.jobNeonText}>{job.estWeightPercentage.toFixed(2)}%</td>
-                        <td style={{ textAlign: "right" }} className={styles.jobNeonText}>{job.weightPercentage.toFixed(2)}%</td>
+                        <td
+                          style={{ textAlign: "right" }}
+                          className={styles.jobNeonText}
+                        >
+                          {job.weight}
+                        </td>
+                        <td
+                          style={{ textAlign: "right" }}
+                          className={styles.jobNeonText}
+                        >
+                          {job.estWeightPercentage.toFixed(2)}%
+                        </td>
+                        <td
+                          style={{ textAlign: "right" }}
+                          className={styles.jobNeonText}
+                        >
+                          {job.weightPercentage.toFixed(2)}%
+                        </td>
                         <td style={{ textAlign: "right" }}></td>
                       </tr>
 
@@ -730,15 +808,29 @@ export default function ProjectDashboardPage() {
                           <td></td>
                           <td>
                             <div className={styles.deliverableTitle}>
-                              <span className={styles.delivCodeTag}>{deliv.code}</span>
-                              <span className={styles.delivName}>{deliv.name}</span>
+                              <span className={styles.delivCodeTag}>
+                                {deliv.code}
+                              </span>
+                              <span className={styles.delivName}>
+                                {deliv.name}
+                              </span>
                             </div>
                           </td>
-                          <td style={{ textAlign: "right" }}>{deliv.percentComplete.toFixed(2)}%</td>
+                          <td style={{ textAlign: "right" }}>
+                            {deliv.percentComplete.toFixed(2)}%
+                          </td>
                           <td style={{ textAlign: "right" }}>{deliv.weight}</td>
-                          <td style={{ textAlign: "right" }}>{deliv.estWeightPercentage.toFixed(2)}%</td>
-                          <td style={{ textAlign: "right" }}>{deliv.weightPercentage.toFixed(2)}%</td>
-                          <td style={{ textAlign: "right", fontWeight: 600 }}>{deliv.total.toFixed(2)}%</td>
+                          <td style={{ textAlign: "right" }}>
+                            {deliv.estWeightPercentage.toFixed(2)}%
+                          </td>
+                          <td style={{ textAlign: "right" }}>
+                            {deliv.weightPercentage.toFixed(2)}%
+                          </td>
+                          <td
+                            style={{ textAlign: "right", fontWeight: 600 }}
+                          >
+                            {deliv.total.toFixed(2)}%
+                          </td>
                         </tr>
                       ))}
                     </React.Fragment>
@@ -747,14 +839,23 @@ export default function ProjectDashboardPage() {
 
                 {/* Summary Total Row */}
                 <tr className={styles.tableTotalRow}>
-                  <td colSpan={2} style={{ textAlign: "center", fontWeight: 700 }}>
+                  <td
+                    colSpan={2}
+                    style={{ textAlign: "center", fontWeight: 700 }}
+                  >
                     Total
                   </td>
                   <td></td>
                   <td></td>
                   <td></td>
                   <td></td>
-                  <td style={{ textAlign: "right", fontWeight: 700, color: "#0d6efd" }}>
+                  <td
+                    style={{
+                      textAlign: "right",
+                      fontWeight: 700,
+                      color: "#0d6efd",
+                    }}
+                  >
                     {progressTableData.grandTotalPercentage.toFixed(2)}%
                   </td>
                 </tr>
@@ -766,11 +867,15 @@ export default function ProjectDashboardPage() {
           <div className={styles.progressTableFooter}>
             <div className={styles.summaryRow}>
               <span className={styles.summaryLabel}>Total weight:</span>
-              <span className={styles.summaryValue}>{progressTableData.totalProjectWeight}</span>
+              <span className={styles.summaryValue}>
+                {progressTableData.totalProjectWeight}
+              </span>
             </div>
             <div className={styles.summaryRow}>
               <span className={styles.summaryLabel}>Total percentage:</span>
-              <span className={`${styles.summaryValue} ${styles.summaryValueTotal}`}>
+              <span
+                className={`${styles.summaryValue} ${styles.summaryValueTotal}`}
+              >
                 {progressTableData.grandTotalPercentage.toFixed(2)}%
               </span>
             </div>
@@ -784,9 +889,9 @@ export default function ProjectDashboardPage() {
           isOpen={isEditProjectModalOpen}
           onClose={() => setIsEditProjectModalOpen(false)}
           initialData={{
-            name: projectName,
+            name: project.name,
             start_date: project.start_date,
-            end_date: projectEndDate,
+            end_date: project.end_date,
           }}
           onSubmit={handleEditProject}
         />
