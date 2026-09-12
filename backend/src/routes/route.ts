@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import { supabaseClient } from "../db/supabase.js";
 import AuthService from "../services/auth_service.js";
 import UserService from "../services/user_service.js";
+import ProjectService from "../services/project_service.js";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth_middleware.js";
 
 const app = express();
@@ -26,6 +27,7 @@ app.use(cookieParser());
 
 const authService = new AuthService(supabaseClient);
 const userService = new UserService(supabaseClient);
+const projectService = new ProjectService(supabaseClient);
 
 // ==============================================================================
 // Authentication Routes
@@ -185,6 +187,115 @@ const handleCreateUser = async (req: AuthenticatedRequest, res: Response): Promi
 
 app.post("/api/users", requireAuth, handleCreateUser);
 app.post("/api/admin/users", requireAuth, handleCreateUser);
+
+// ==============================================================================
+// Project Routes
+// ==============================================================================
+
+/**
+ * GET /api/projects
+ * Returns all projects assigned to the authenticated user (as leader or enrolled member).
+ */
+app.get("/api/projects", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projects = await projectService.getAssignedProjects(userId);
+
+    return res.status(200).json({
+      message: "Projects retrieved successfully",
+      data: projects,
+    });
+  } catch (error: any) {
+    return res.status(500).json({
+      message: error.message || "Failed to retrieve projects",
+    });
+  }
+});
+
+/**
+ * POST /api/projects
+ * Creates a new project and auto-enrolls the creator as project leader.
+ */
+app.post("/api/projects", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const { name, start_date, end_date } = req.body;
+
+    const newProject = await projectService.createProject(userId, {
+      name,
+      start_date,
+      end_date,
+    });
+
+    return res.status(201).json({
+      message: `Project "${newProject.name}" created successfully`,
+      data: newProject,
+    });
+  } catch (error: any) {
+    return res.status(400).json({
+      message: error.message || "Failed to create project",
+    });
+  }
+});
+
+/**
+ * GET /api/projects/:projectId/access
+ * Checks whether the project exists and if the user is authorized to enter.
+ */
+app.get("/api/projects/:projectId/access", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const access = await projectService.checkProjectAccess(userId, projectId);
+
+    if (!access.projectExists) {
+      return res.status(404).json({
+        message: "Project does not exist",
+        data: access,
+      });
+    }
+
+    if (!access.hasAccess) {
+      return res.status(403).json({
+        message: "Access denied. You are not authorized to view this project.",
+        data: access,
+      });
+    }
+
+    return res.status(200).json({
+      message: "Access granted",
+      data: access,
+    });
+  } catch (error: any) {
+    return res.status(500).json({
+      message: error.message || "Failed to verify project access",
+    });
+  }
+});
+
+/**
+ * GET /api/projects/:projectId
+ * Returns project details if authorized.
+ */
+app.get("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const project = await projectService.getProjectById(userId, projectId);
+
+    return res.status(200).json({
+      message: "Project details retrieved successfully",
+      data: project,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to retrieve project details",
+    });
+  }
+});
 
 // Run Server
 app.listen(PORT, () => {

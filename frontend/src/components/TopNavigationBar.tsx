@@ -18,8 +18,8 @@ import {
   Users,
   LogOut,
 } from 'lucide-react';
-import projects from '@/db/projects.json';
 import { useAuth } from '@/contexts/AuthContext';
+import { api } from '@/app/api/axios';
 import styles from './TopNavigationBar.module.css';
 
 interface SubMenuItem {
@@ -37,6 +37,7 @@ interface MenuItem {
 
 export default function TopNavigationBar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [projectName, setProjectName] = useState<string>('');
   const pathname = usePathname();
   const params = useParams();
   const router = useRouter();
@@ -50,9 +51,29 @@ export default function TopNavigationBar() {
     router.push('/sign-in');
   };
 
-  // Get Project details
-  const currentProject = projects.find((p) => p.id === projectId);
-  const projectName = currentProject ? currentProject.name : `Project ${projectId}`;
+  // Fetch Project details dynamically from backend
+  useEffect(() => {
+    if (!projectId) {
+      setProjectName('');
+      return;
+    }
+
+    let isMounted = true;
+    api
+      .get(`/projects/${projectId}`)
+      .then((res) => {
+        if (isMounted && res.data?.data?.name) {
+          setProjectName(res.data.data.name);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch project details for top bar:', err?.message);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [projectId]);
 
   const menuItems: MenuItem[] = [
     {

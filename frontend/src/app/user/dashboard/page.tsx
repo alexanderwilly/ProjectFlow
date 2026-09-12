@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Search,
   LayoutGrid,
@@ -15,13 +15,12 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowRight,
-} from 'lucide-react';
-import projectsData from '@/db/projects.json';
-import usersData from '@/db/users.json';
-import currentUser from '@/db/current_user.json';
-import projectEnrollmentsData from '@/db/project_enrollments.json';
-import NewProjectModal, { NewProjectFormData } from '@/components/NewProjectModal';
-import styles from './dashboard.module.css';
+  FolderKanban,
+} from "lucide-react";
+import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
+import NewProjectModal, { NewProjectFormData } from "@/components/NewProjectModal";
+import styles from "./dashboard.module.css";
 
 interface DashboardProject {
   id: string;
@@ -31,6 +30,7 @@ interface DashboardProject {
   endDate: string;
   projectLeader: string;
   project_leader_uid?: string;
+  role?: string;
 }
 
 const formatToIndonesianDate = (isoDateStr: string): string => {
@@ -67,56 +67,67 @@ const parseIndonesianDate = (dateStr: string) => {
   return new Date(year, month, day).getTime();
 };
 
-const userEnrolledProjectIds = new Set(
-  projectEnrollmentsData
-    .filter((e) => e.user_id === currentUser.id)
-    .map((e) => e.project_id)
-);
-
-const initialProjects: DashboardProject[] = projectsData
-  .filter((project) => userEnrolledProjectIds.has(project.id) || project.project_leader_uid === currentUser.id)
-  .map((project) => {
-    const leaderUser = usersData.find((u) => u.id === project.project_leader_uid);
-    return {
-      ...project,
-      title: project.name,
-      startDate: formatToIndonesianDate(project.start_date),
-      endDate: formatToIndonesianDate(project.end_date),
-      projectLeader: leaderUser ? leaderUser.full_name : 'Unassigned',
-    };
-  });
-
 type ViewMode = 'grid' | 'list';
 type SortField = 'title' | 'projectLeader' | 'startDate' | 'endDate' | null;
 type SortDirection = 'asc' | 'desc';
 
 export default function DashboardPage() {
   const router = useRouter();
+  const [projects, setProjects] = useState<DashboardProject[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState<SortField>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
-  const [customProjects, setCustomProjects] = useState<DashboardProject[]>([]);
 
-  // Combine initial projects and newly created projects
-  const allProjects = useMemo(() => {
-    return [...initialProjects, ...customProjects];
-  }, [customProjects]);
+  // Fetch assigned projects from backend
+  const fetchProjects = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get('/projects');
+      const rawProjects = res.data?.data || [];
+      const formatted: DashboardProject[] = rawProjects.map((p: any) => ({
+        id: p.id,
+        name: p.name,
+        title: p.name,
+        startDate: formatToIndonesianDate(p.start_date),
+        endDate: formatToIndonesianDate(p.end_date),
+        projectLeader: p.project_leader_name || 'Unassigned',
+        project_leader_uid: p.project_leader_uid,
+        role: p.role,
+      }));
+      setProjects(formatted);
+    } catch (err: any) {
+      console.error('Failed to load projects:', err);
+      setError(err.response?.data?.message || 'Failed to load projects. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  // Handle Project Creation
-  const handleCreateProject = (formData: NewProjectFormData) => {
-    const newProj: DashboardProject = {
-      id: `p_new_${Date.now()}`,
-      name: formData.name,
-      title: formData.name,
-      startDate: formatToIndonesianDate(formData.start_date),
-      endDate: formatToIndonesianDate(formData.end_date),
-      projectLeader: currentUser.full_name,
-      project_leader_uid: currentUser.id,
-    };
+  useEffect(() => {
+    fetchProjects();
+  }, [fetchProjects]);
 
-    setCustomProjects((prev) => [...prev, newProj]);
+  // Handle Project Creation via backend API
+  const handleCreateProject = async (formData: NewProjectFormData) => {
+    try {
+      const res = await api.post('/projects', {
+        name: formData.name,
+        start_date: formData.start_date,
+        end_date: formData.end_date,
+      });
+      toast.success(res.data?.message || 'Project created successfully!');
+      setIsNewProjectModalOpen(false);
+      await fetchProjects();
+    } catch (err: any) {
+      console.error('Failed to create project:', err);
+      toast.error(err.response?.data?.message || 'Failed to create project.');
+    }
   };
 
   // Redirect to project dashboard
@@ -146,27 +157,31 @@ export default function DashboardPage() {
     );
   };
 
-  // Filter project
-  const filteredProjects = allProjects.filter(project =>
-    project.title.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Filter projects by search query
+  const filteredProjects = useMemo(() => {
+    return projects.filter((project) =>
+      project.title.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  }, [projects, searchQuery]);
 
-  // Sort Project
-  const sortedProjects = [...filteredProjects].sort((a, b) => {
-    if (!sortField) return 0;
+  // Sort Projects
+  const sortedProjects = useMemo(() => {
+    return [...filteredProjects].sort((a, b) => {
+      if (!sortField) return 0;
 
-    if (sortField === 'startDate' || sortField === 'endDate') {
-      const aTime = parseIndonesianDate(a[sortField]);
-      const bTime = parseIndonesianDate(b[sortField]);
-      return sortDirection === 'asc' ? aTime - bTime : bTime - aTime;
-    }
+      if (sortField === 'startDate' || sortField === 'endDate') {
+        const aTime = parseIndonesianDate(a[sortField]);
+        const bTime = parseIndonesianDate(b[sortField]);
+        return sortDirection === 'asc' ? aTime - bTime : bTime - aTime;
+      }
 
-    const aValue = a[sortField];
-    const bValue = b[sortField];
-    return sortDirection === 'asc'
-      ? aValue.localeCompare(bValue)
-      : bValue.localeCompare(aValue);
-  });
+      const aValue = a[sortField] || '';
+      const bValue = b[sortField] || '';
+      return sortDirection === 'asc'
+        ? aValue.localeCompare(bValue)
+        : bValue.localeCompare(aValue);
+    });
+  }, [filteredProjects, sortField, sortDirection]);
 
   return (
     <div className={styles.container}>
@@ -228,11 +243,47 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Display Grid View */}
-      {viewMode === 'grid' ? (
+      {/* Main Content Area */}
+      {isLoading ? (
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <span className={styles.loadingText}>Loading your projects...</span>
+        </div>
+      ) : error ? (
+        <div className={styles.errorContainer}>
+          <span className={styles.errorText}>{error}</span>
+          <button type="button" className={styles.retryBtn} onClick={fetchProjects}>
+            Try Again
+          </button>
+        </div>
+      ) : sortedProjects.length === 0 ? (
+        <div className={styles.emptyState}>
+          <div className={styles.emptyIconWrapper}>
+            <FolderKanban size={28} />
+          </div>
+          <h3 className={styles.emptyTitle}>
+            {searchQuery ? "No matching projects" : "No projects assigned"}
+          </h3>
+          <p className={styles.emptySubtitle}>
+            {searchQuery
+              ? `No projects found matching "${searchQuery}". Try adjusting your search term.`
+              : "You are not assigned to any projects yet. Create a new project to get started."}
+          </p>
+          {!searchQuery && (
+            <button
+              type="button"
+              className={styles.emptyActionBtn}
+              onClick={() => setIsNewProjectModalOpen(true)}
+            >
+              <Plus size={16} />
+              <span>Create Project</span>
+            </button>
+          )}
+        </div>
+      ) : viewMode === 'grid' ? (
         <div className={styles.gridView}>
           {/* Project card (Grid) */}
-          {sortedProjects.map(project => (
+          {sortedProjects.map((project) => (
             <div
               key={project.id}
               className={styles.gridCard}
@@ -304,7 +355,7 @@ export default function DashboardPage() {
             </div>
           </div>
           {/* Project card (List view) */}
-          {sortedProjects.map(project => (
+          {sortedProjects.map((project) => (
             <div
               key={project.id}
               className={styles.listItem}

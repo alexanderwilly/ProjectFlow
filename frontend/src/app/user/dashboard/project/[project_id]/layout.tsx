@@ -1,8 +1,6 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import LeftNavigationBar from "@/components/LeftNavigationBar";
-import projects from "@/db/projects.json";
-import projectEnrollments from "@/db/project_enrollments.json";
-import currentUser from "@/db/current_user.json";
 import styles from "./layout.module.css";
 
 export default async function ProjectLayout({
@@ -13,18 +11,42 @@ export default async function ProjectLayout({
   params: Promise<{ project_id: string }>;
 }) {
   const { project_id } = await params;
-  const projectExists = projects.some((p) => p.id === project_id);
 
-  if (!projectExists) {
-    redirect("/user/dashboard");
+  // Retrieve auth session token from cookies
+  const cookieStore = await cookies();
+  const token = cookieStore.get("access_token")?.value;
+
+  if (!token) {
+    redirect("/sign-in");
   }
 
-  // Check if current user is enrolled in this project
-  const isEnrolled = projectEnrollments.some(
-    (e) => e.project_id === project_id && e.user_id === currentUser.id
-  );
+  const backendUrl =
+    process.env.BACKEND_INTERNAL_URL ||
+    process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/?$/, "") ||
+    "http://localhost:8000";
 
-  if (!isEnrolled) {
+  try {
+    const res = await fetch(`${backendUrl}/api/projects/${project_id}/access`, {
+      headers: {
+        Cookie: `access_token=${token}`,
+      },
+      cache: "no-store",
+    });
+
+    if (res.status === 401) {
+      redirect("/sign-in");
+    }
+
+    if (!res.ok) {
+      // 403 Forbidden or 404 Project Not Found -> redirect to forbidden page
+      redirect("/user/forbidden");
+    }
+  } catch (error: any) {
+    // Next.js redirection throws an error with digest starting with NEXT_REDIRECT
+    if (error?.digest?.startsWith("NEXT_REDIRECT")) {
+      throw error;
+    }
+    console.error("Project access verification error:", error);
     redirect("/user/forbidden");
   }
 

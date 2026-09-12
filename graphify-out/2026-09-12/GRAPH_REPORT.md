@@ -1,7 +1,7 @@
 # Graph Report - ProjectFlow  (2026-09-12)
 
 ## Corpus Check
-- 66 files · ~77,232 words
+- 66 files · ~77,275 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
