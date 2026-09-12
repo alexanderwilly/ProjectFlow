@@ -1,20 +1,21 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X } from "lucide-react";
+import { X, Eye, EyeOff } from "lucide-react";
 import { toast } from "react-toastify";
 import styles from "./AddUserModal.module.css";
 
 export interface AddUserFormData {
   full_name: string;
   email: string;
+  password?: string;
   skill_level: number;
 }
 
 interface AddUserModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: AddUserFormData) => void;
+  onSubmit: (data: AddUserFormData) => Promise<void> | void;
 }
 
 export default function AddUserModal({
@@ -24,19 +25,25 @@ export default function AddUserModal({
 }: AddUserModalProps) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [skillLevel, setSkillLevel] = useState<number>(10);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setFullName("");
       setEmail("");
+      setPassword("");
+      setShowPassword(false);
       setSkillLevel(10);
+      setIsSubmitting(false);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!fullName.trim()) {
@@ -49,6 +56,11 @@ export default function AddUserModal({
       return;
     }
 
+    if (!password || password.length < 6) {
+      toast.error("Please enter a password with at least 6 characters.");
+      return;
+    }
+
     if (isNaN(skillLevel) || skillLevel < 1 || skillLevel > 20) {
       toast.error("Skill level must be an integer between 1 and 20.");
       return;
@@ -57,12 +69,19 @@ export default function AddUserModal({
     const userData: AddUserFormData = {
       full_name: fullName.trim(),
       email: email.trim().toLowerCase(),
+      password,
       skill_level: Math.round(skillLevel),
     };
 
-    onSubmit(userData);
-    toast.success(`User "${fullName.trim()}" added successfully!`);
-    onClose();
+    try {
+      setIsSubmitting(true);
+      await onSubmit(userData);
+      onClose();
+    } catch (err: any) {
+      // Error is caught/handled by caller toast
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -107,6 +126,7 @@ export default function AddUserModal({
               placeholder="e.g. John Doe"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
+              disabled={isSubmitting}
               required
               autoFocus
             />
@@ -124,8 +144,41 @@ export default function AddUserModal({
               placeholder="e.g. john.doe@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              disabled={isSubmitting}
               required
             />
+          </div>
+
+          {/* Password */}
+          <div className={styles.formGroup}>
+            <label htmlFor="userPassword" className={styles.label}>
+              Password <span className={styles.required}>*</span>
+            </label>
+            <div className={styles.passwordInputWrapper}>
+              <input
+                id="userPassword"
+                type={showPassword ? "text" : "password"}
+                className={styles.passwordInput}
+                placeholder="Min. 6 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={isSubmitting}
+                required
+                minLength={6}
+              />
+              <button
+                type="button"
+                className={styles.passwordToggleBtn}
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                tabIndex={-1}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            <span className={styles.hintText}>
+              Custom password for Supabase Auth login credentials (min. 6 characters).
+            </span>
           </div>
 
           {/* Skill Level */}
@@ -142,6 +195,7 @@ export default function AddUserModal({
               placeholder="10"
               value={skillLevel}
               onChange={(e) => setSkillLevel(parseInt(e.target.value, 10))}
+              disabled={isSubmitting}
               required
             />
             <span className={styles.hintText}>
@@ -155,14 +209,16 @@ export default function AddUserModal({
               type="button"
               className={styles.cancelBtn}
               onClick={onClose}
+              disabled={isSubmitting}
             >
               Cancel
             </button>
             <button
               type="submit"
               className={styles.submitBtn}
+              disabled={isSubmitting}
             >
-              Add User
+              {isSubmitting ? "Adding User..." : "Add User"}
             </button>
           </div>
         </form>

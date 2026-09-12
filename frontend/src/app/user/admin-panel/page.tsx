@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -11,32 +11,39 @@ import {
   ArrowDown,
   Award,
   Mail,
-  Users,
   UserX,
   Clock,
+  AlertCircle,
 } from "lucide-react";
-import usersData from "@/db/users.json";
+import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
 import AddUserModal, { AddUserFormData } from "@/components/AddUserModal";
-import {
-  getUserOverallWorkload,
-  UserOverallWorkload,
-  WorkloadLevel,
-} from "@/lib/data/team";
 import styles from "./admin-panel.module.css";
 
-interface AdminUser {
+export type WorkloadLevel = "low" | "moderate" | "high";
+
+export interface UserOverallWorkload {
+  userId: string;
+  totalTasks: number;
+  completedTasks: number;
+  openedTasks: number;
+  totalEstimatedHours: number;
+  completedHours: number;
+  remainingHours: number;
+  progressPercentage: number;
+  workloadLevel: WorkloadLevel;
+  workloadLabel: string;
+}
+
+export interface AdminUserWithWorkload {
   id: string;
   full_name: string;
   email: string;
   skill_level: number;
-}
-
-interface AdminUserWithWorkload extends AdminUser {
   workload: UserOverallWorkload;
 }
 
 type SortField =
-  | "id"
   | "full_name"
   | "email"
   | "skill_level"
@@ -46,46 +53,51 @@ type SortField =
 type SortDirection = "asc" | "desc";
 
 export default function AdminPanelPage() {
+  const [users, setUsers] = useState<AdminUserWithWorkload[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState("");
-  const [sortField, setSortField] = useState<SortField>("id");
+  const [sortField, setSortField] = useState<SortField>("full_name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
-  const [customUsers, setCustomUsers] = useState<AdminUser[]>([]);
 
-  // Base users from users.json
-  const initialUsers: AdminUser[] = useMemo(() => {
-    return usersData as AdminUser[];
+  // Fetch users and calculated workload from backend API
+  const fetchUsers = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get("/users");
+      const list = res.data?.data || [];
+      setUsers(list);
+    } catch (err: any) {
+      console.error("Failed to load users:", err);
+      setError(
+        err.response?.data?.message ||
+        "Failed to load user directory. Please try again."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
-  // Combined users list with calculated workload
-  const allUsers: AdminUserWithWorkload[] = useMemo(() => {
-    const rawList = [...initialUsers, ...customUsers];
-    return rawList.map((user) => {
-      const workload = getUserOverallWorkload(user.id);
-      return {
-        ...user,
-        workload,
-      };
-    });
-  }, [initialUsers, customUsers]);
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
 
   // Handle Add User
-  const handleAddUser = (formData: AddUserFormData) => {
-    // Generate next sequential user ID (e.g. u9, u10)
-    const existingNumIds = allUsers
-      .map((u) => parseInt(u.id.replace(/\D/g, ""), 10))
-      .filter((n) => !isNaN(n));
-    const nextNum = existingNumIds.length > 0 ? Math.max(...existingNumIds) + 1 : allUsers.length + 1;
-    const nextId = `u${nextNum}`;
-
-    const newUser: AdminUser = {
-      id: nextId,
-      full_name: formData.full_name,
-      email: formData.email,
-      skill_level: formData.skill_level,
-    };
-
-    setCustomUsers((prev) => [...prev, newUser]);
+  const handleAddUser = async (formData: AddUserFormData) => {
+    try {
+      await api.post("/users", formData);
+      toast.success(`User "${formData.full_name}" added successfully!`);
+      await fetchUsers();
+    } catch (err: any) {
+      const msg =
+        err.response?.data?.message ||
+        "Failed to create user. Please try again.";
+      toast.error(msg);
+      throw err;
+    }
   };
 
   // Handle Sorting
@@ -111,7 +123,7 @@ export default function AdminPanelPage() {
   };
 
   // Helper for Workload Pill styling
-  const getWorkloadPillClass = (level: WorkloadLevel) => {
+  const getWorkloadPillClass = (level?: WorkloadLevel) => {
     switch (level) {
       case "low":
         return styles.workloadPillLow;
@@ -127,29 +139,30 @@ export default function AdminPanelPage() {
   // Filtered and Sorted Users
   const filteredAndSortedUsers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    let result = allUsers.filter((u) => {
+    let result = users.filter((u) => {
       if (!q) return true;
+      const fullName = (u.full_name || "").toLowerCase();
+      const email = (u.email || "").toLowerCase();
+      const id = (u.id || "").toLowerCase();
+      const skillLevelStr = String(u.skill_level || "");
+      const workloadLabel = (u.workload?.workloadLabel || "").toLowerCase();
+      const workloadLevel = (u.workload?.workloadLevel || "").toLowerCase();
+      const remHours = u.workload?.remainingHours ?? 0;
+
       return (
-        u.full_name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.id.toLowerCase().includes(q) ||
-        String(u.skill_level).includes(q) ||
-        u.workload.workloadLabel.toLowerCase().includes(q) ||
-        u.workload.workloadLevel.toLowerCase().includes(q) ||
-        `${u.workload.remainingHours}h`.toLowerCase().includes(q) ||
-        `${u.workload.remainingHours} hrs`.toLowerCase().includes(q)
+        fullName.includes(q) ||
+        email.includes(q) ||
+        id.includes(q) ||
+        skillLevelStr.includes(q) ||
+        workloadLabel.includes(q) ||
+        workloadLevel.includes(q) ||
+        `${remHours}h`.includes(q) ||
+        `${remHours} hrs`.includes(q)
       );
     });
 
     if (sortField) {
       result = [...result].sort((a, b) => {
-        // Custom numeric ID sort if field is 'id' (e.g. u1, u2, u10)
-        if (sortField === "id") {
-          const aNum = parseInt(a.id.replace(/\D/g, ""), 10) || 0;
-          const bNum = parseInt(b.id.replace(/\D/g, ""), 10) || 0;
-          return sortDirection === "asc" ? aNum - bNum : bNum - aNum;
-        }
-
         // Workload level rank sort
         if (sortField === "workload_level") {
           const rank: Record<WorkloadLevel, number> = {
@@ -157,20 +170,20 @@ export default function AdminPanelPage() {
             moderate: 2,
             high: 3,
           };
-          const aRank = rank[a.workload.workloadLevel] || 0;
-          const bRank = rank[b.workload.workloadLevel] || 0;
+          const aRank = rank[a.workload?.workloadLevel || "low"] || 0;
+          const bRank = rank[b.workload?.workloadLevel || "low"] || 0;
           return sortDirection === "asc" ? aRank - bRank : bRank - aRank;
         }
 
         // Remaining hours sort
         if (sortField === "remaining_hours") {
-          const aHours = a.workload.remainingHours;
-          const bHours = b.workload.remainingHours;
+          const aHours = a.workload?.remainingHours ?? 0;
+          const bHours = b.workload?.remainingHours ?? 0;
           return sortDirection === "asc" ? aHours - bHours : bHours - aHours;
         }
 
-        let aVal: string | number = a[sortField];
-        let bVal: string | number = b[sortField];
+        const aVal = a[sortField];
+        const bVal = b[sortField];
 
         if (typeof aVal === "string" && typeof bVal === "string") {
           return sortDirection === "asc"
@@ -179,13 +192,13 @@ export default function AdminPanelPage() {
         }
 
         return sortDirection === "asc"
-          ? (aVal as number) - (bVal as number)
-          : (bVal as number) - (aVal as number);
+          ? (Number(aVal) || 0) - (Number(bVal) || 0)
+          : (Number(bVal) || 0) - (Number(aVal) || 0);
       });
     }
 
     return result;
-  }, [allUsers, searchQuery, sortField, sortDirection]);
+  }, [users, searchQuery, sortField, sortDirection]);
 
   return (
     <div className={styles.container}>
@@ -200,7 +213,7 @@ export default function AdminPanelPage() {
         <div className={styles.titleRow}>
           <h1 className={styles.pageTitle}>Admin Panel</h1>
           <span className={styles.countPill}>
-            {allUsers.length} Users
+            {users.length} Users
           </span>
         </div>
         <p className={styles.pageSubtitle}>
@@ -240,19 +253,6 @@ export default function AdminPanelPage() {
         <table className={styles.table}>
           <thead className={styles.tableHeader}>
             <tr>
-              {/* ID Column */}
-              <th
-                className={`${styles.th} ${styles.sortableHeader}`}
-                style={{ width: "90px" }}
-                onClick={() => handleSort("id")}
-                title="Sort by ID"
-              >
-                <div className={styles.sortContent}>
-                  <span>ID</span>
-                  {renderSortIcon("id")}
-                </div>
-              </th>
-
               {/* Full Name Column */}
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
@@ -318,41 +318,76 @@ export default function AdminPanelPage() {
             </tr>
           </thead>
           <tbody className={styles.tableBody}>
-            {filteredAndSortedUsers.length === 0 ? (
+            {isLoading ? (
+              /* Loading Buffer State */
               <tr>
-                <td colSpan={6}>
+                <td colSpan={5}>
+                  <div className={styles.loadingContainer}>
+                    <div className={styles.loadingSpinner} />
+                    <p className={styles.loadingText}>
+                      Loading user directory and calculating workload...
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            ) : error ? (
+              /* Error State */
+              <tr>
+                <td colSpan={5}>
+                  <div className={styles.errorContainer}>
+                    <AlertCircle size={32} color="#dc2626" />
+                    <p className={styles.errorText}>{error}</p>
+                    <button
+                      type="button"
+                      className={styles.retryBtn}
+                      onClick={fetchUsers}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ) : filteredAndSortedUsers.length === 0 ? (
+              /* Empty State */
+              <tr>
+                <td colSpan={5}>
                   <div className={styles.emptyState}>
                     <UserX size={36} className={styles.emptyIcon} />
                     <p className={styles.emptyTitle}>No users found</p>
                     <p className={styles.emptySubtext}>
-                      Try adjusting your search query or add a new user to the directory.
+                      {searchQuery
+                        ? `No users matched "${searchQuery}". Try a different search term.`
+                        : "No users exist in the directory yet. Click Add User to register the first account."}
                     </p>
                   </div>
                 </td>
               </tr>
             ) : (
               filteredAndSortedUsers.map((user) => {
-                const initials = user.full_name
+                const initials = (user.full_name || "User")
                   .split(" ")
+                  .filter(Boolean)
                   .map((n) => n[0])
                   .slice(0, 2)
                   .join("")
-                  .toUpperCase();
+                  .toUpperCase() || "U";
+
+                const workload = user.workload || {
+                  totalTasks: 0,
+                  remainingHours: 0,
+                  workloadLevel: "low",
+                  workloadLabel: "Low Load",
+                };
 
                 return (
                   <tr key={user.id}>
-                    {/* User ID */}
-                    <td className={styles.td}>
-                      <span className={styles.idBadge}>{user.id}</span>
-                    </td>
-
                     {/* Full Name with Avatar */}
                     <td className={styles.td}>
                       <div className={styles.userCell}>
-                        <div className={styles.userAvatar}>
-                          {initials}
-                        </div>
-                        <span className={styles.userName}>{user.full_name}</span>
+                        <div className={styles.userAvatar}>{initials}</div>
+                        <span className={styles.userName}>
+                          {user.full_name}
+                        </span>
                       </div>
                     </td>
 
@@ -374,9 +409,13 @@ export default function AdminPanelPage() {
 
                     {/* Workload Classification */}
                     <td className={styles.td}>
-                      <div className={`${styles.workloadPill} ${getWorkloadPillClass(user.workload.workloadLevel)}`}>
+                      <div
+                        className={`${styles.workloadPill} ${getWorkloadPillClass(
+                          workload.workloadLevel
+                        )}`}
+                      >
                         <span className={styles.statusDot} />
-                        <span>{user.workload.workloadLabel}</span>
+                        <span>{workload.workloadLabel}</span>
                       </div>
                     </td>
 
@@ -385,10 +424,11 @@ export default function AdminPanelPage() {
                       <div className={styles.hoursCell}>
                         <span className={styles.hoursBadge}>
                           <Clock size={13} className={styles.clockIcon} />
-                          <span>{user.workload.remainingHours} hrs</span>
+                          <span>{workload.remainingHours} hrs</span>
                         </span>
                         <span className={styles.hoursSubtext}>
-                          {user.workload.totalTasks} {user.workload.totalTasks === 1 ? "task" : "tasks"}
+                          {workload.totalTasks}{" "}
+                          {workload.totalTasks === 1 ? "task" : "tasks"}
                         </span>
                       </div>
                     </td>
@@ -409,4 +449,3 @@ export default function AdminPanelPage() {
     </div>
   );
 }
-

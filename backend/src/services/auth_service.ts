@@ -1,4 +1,4 @@
-import { SupabaseClient } from "@supabase/supabase-js";
+import { SupabaseClient, createClient } from "@supabase/supabase-js";
 
 export interface AuthUser {
   id: string;
@@ -22,8 +22,21 @@ export class AuthService {
     email: string,
     password: string
   ): Promise<{ accessToken: string; user: AuthUser }> {
+    // Create an isolated auth client so that signInWithPassword does NOT mutate
+    // the server's shared admin client into an 'authenticated' non-admin user role.
+    const authClient = createClient(
+      process.env.SUPABASE_URL || "",
+      process.env.SUPABASE_KEY || "",
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
     const { data: authResponse, error: authError } =
-      await this.supabaseClient.auth.signInWithPassword({
+      await authClient.auth.signInWithPassword({
         email,
         password,
       });
@@ -102,14 +115,8 @@ export class AuthService {
       try {
         await this.supabaseClient.auth.admin.signOut(token, "global");
       } catch {
-        try {
-          await this.supabaseClient.auth.signOut();
-        } catch {
-          // Ignore if already invalid
-        }
+        // Token was already expired or revoked
       }
-    } else {
-      await this.supabaseClient.auth.signOut();
     }
     return true;
   }

@@ -5,6 +5,8 @@ import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { supabaseClient } from "../db/supabase.js";
 import AuthService from "../services/auth_service.js";
+import UserService from "../services/user_service.js";
+import { requireAuth, AuthenticatedRequest } from "../middleware/auth_middleware.js";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -23,6 +25,7 @@ app.use(bodyParser.json());
 app.use(cookieParser());
 
 const authService = new AuthService(supabaseClient);
+const userService = new UserService(supabaseClient);
 
 // ==============================================================================
 // Authentication Routes
@@ -127,6 +130,61 @@ app.post("/api/auth/logout", async (req: Request, res: Response): Promise<any> =
     });
   }
 });
+
+// ==============================================================================
+// User Directory & Admin Routes
+// ==============================================================================
+
+/**
+ * GET /api/users (and /api/admin/users)
+ * Returns all users in the system with their calculated workload metrics.
+ */
+const handleGetUsers = async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const users = await userService.getAllUsersWithWorkload();
+
+    return res.status(200).json({
+      message: "Users retrieved successfully",
+      data: users,
+    });
+  } catch (error: any) {
+    return res.status(500).json({
+      message: error.message || "Failed to retrieve user directory",
+    });
+  }
+};
+
+app.get("/api/users", requireAuth, handleGetUsers);
+app.get("/api/admin/users", requireAuth, handleGetUsers);
+
+/**
+ * POST /api/users (and /api/admin/users)
+ * Provisions a new user in Supabase Auth and updates public.users with their skill level.
+ */
+const handleCreateUser = async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const { full_name, email, skill_level, password } = req.body;
+
+    const newUser = await userService.createUser({
+      full_name,
+      email,
+      skill_level,
+      password,
+    });
+
+    return res.status(201).json({
+      message: `User "${newUser.full_name}" created successfully`,
+      data: newUser,
+    });
+  } catch (error: any) {
+    return res.status(400).json({
+      message: error.message || "Failed to create user",
+    });
+  }
+};
+
+app.post("/api/users", requireAuth, handleCreateUser);
+app.post("/api/admin/users", requireAuth, handleCreateUser);
 
 // Run Server
 app.listen(PORT, () => {

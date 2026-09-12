@@ -10,6 +10,11 @@ if (!supabaseUrl || !supabaseKey) {
   console.warn("Warning: SUPABASE_URL or SUPABASE_KEY is not defined in environment variables.");
 }
 
-const supabaseClient = createClient(supabaseUrl, supabaseKey);
+const supabaseClient = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+  },
+});
 
 export { supabaseClient };
