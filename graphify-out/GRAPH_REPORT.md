@@ -1,16 +1,16 @@
-# Graph Report - ProjectFlow  (2026-09-11)
+# Graph Report - ProjectFlow  (2026-09-10)
 
 ## Corpus Check
-- 66 files · ~76,849 words
+- 64 files · ~75,824 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 357 nodes · 509 edges · 29 communities (17 shown, 6 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 5 edges (avg confidence: 0.83)
+- 347 nodes · 486 edges · 30 communities (18 shown, 6 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7d6c4c63`
+- Built from commit: `6b0fba59`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,12 +20,13 @@
 - dependencies
 - compilerOptions
 - Frontend Build & Lint Tooling
+- User Dashboard & Project Modals
 - dependencies
 - assignment/page.tsx
 - workspace.ts
 - Next.js Build & Brand Assets
 - Project Navigation & Sidebar Layout
-- dashboard/page.tsx
+- AuthContext.tsx
 - graphify Agent Rules & Workflows
 - Agent Development Guidelines
 - ESLint Configuration
@@ -42,12 +43,12 @@
 ## God Nodes (most connected - your core abstractions)
 1. `compilerOptions` - 16 edges
 2. `EnrichedValidation` - 10 edges
-3. `useAuth()` - 9 edges
-4. `getProjectEnrolledUsers()` - 9 edges
-5. `getProjectValidations()` - 8 edges
-6. `AuthService` - 7 edges
-7. `User` - 7 edges
-8. `include` - 7 edges
+3. `getProjectEnrolledUsers()` - 9 edges
+4. `getProjectValidations()` - 8 edges
+5. `useAuth()` - 7 edges
+6. `User` - 7 edges
+7. `include` - 7 edges
+8. `AuthService` - 6 edges
 9. `ProjectDashboardPage()` - 6 edges
 10. `EnrichedClaim` - 6 edges
 
@@ -66,7 +67,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (29 total, 6 thin omitted)
+## Communities (30 total, 6 thin omitted)
 
 ### Community 0 - "[job_id]/page.tsx"
 Cohesion: 0.09
@@ -88,6 +89,10 @@ Nodes (28): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModu
 Cohesion: 0.13
 Nodes (15): babel-plugin-react-compiler, eslint, eslint-config-next, devDependencies, babel-plugin-react-compiler, eslint, eslint-config-next, @types/node (+7 more)
 
+### Community 5 - "User Dashboard & Project Modals"
+Cohesion: 0.20
+Nodes (12): DashboardPage(), DashboardProject, formatToIndonesianDate(), initialProjects, parseIndonesianDate(), SortDirection, SortField, userEnrolledProjectIds (+4 more)
+
 ### Community 6 - "dependencies"
 Cohesion: 0.13
 Nodes (15): dependencies, body-parser, cookie-parser, cors, dotenv, express, helmet, @supabase/supabase-js (+7 more)
@@ -108,9 +113,9 @@ Nodes (7): nextConfig, Next.js Logo SVG, Vercel Logo SVG, Frontend Next.js App R
 Cohesion: 0.40
 Nodes (3): LeftNavigationBar(), MenuItem, SubMenuItem
 
-### Community 11 - "dashboard/page.tsx"
-Cohesion: 0.09
-Nodes (24): api, LoginPage(), geistMono, geistSans, metadata, DashboardPage(), DashboardProject, formatToIndonesianDate() (+16 more)
+### Community 11 - "AuthContext.tsx"
+Cohesion: 0.14
+Nodes (14): api, LoginPage(), geistMono, geistSans, metadata, AuthGuard(), MenuItem, SubMenuItem (+6 more)
 
 ### Community 13 - "graphify Agent Rules & Workflows"
 Cohesion: 0.67
@@ -129,16 +134,16 @@ Cohesion: 0.25
 Nodes (11): DailyWorkLogPage(), SortOrder, MyClaimsWorkspacePage(), SortOrder, ClaimDetailsModal(), ClaimDetailsModalProps, Claim, EnrichedClaim (+3 more)
 
 ### Community 24 - "route.ts"
-Cohesion: 0.12
-Nodes (12): supabaseClient, AuthenticatedRequest, authService, requireAuth(), app, authService, projectService, AuthService (+4 more)
+Cohesion: 0.20
+Nodes (5): supabaseClient, app, authService, AuthService, AuthUser
 
 ### Community 30 - "admin-panel/page.tsx"
 Cohesion: 0.13
 Nodes (20): AdminPanelPage(), AdminUser, AdminUserWithWorkload, SortDirection, SortField, TeamWorkloadPage(), AddUserFormData, AddUserModal() (+12 more)
 
 ## Knowledge Gaps
-- **134 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+129 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 158 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **132 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+127 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 153 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
@@ -147,9 +152,9 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `dependencies` connect `dependencies` to `backend/package.json`?**
   _High betweenness centrality (0.007) - this node is a cross-community bridge._
 - **Why does `devDependencies` connect `Frontend Build & Lint Tooling` to `dependencies`?**
-  _High betweenness centrality (0.006) - this node is a cross-community bridge._
+  _High betweenness centrality (0.007) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _134 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _132 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `[job_id]/page.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.08599290780141844 - nodes in this community are weakly interconnected._
 - **Should `backend/package.json` be split into smaller, more focused modules?**
