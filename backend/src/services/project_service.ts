@@ -24,8 +24,166 @@ export interface ProjectAccessResult {
   project?: {
     id: string;
     name: string;
+    start_date?: string;
+    end_date?: string;
     project_leader_uid: string;
   };
+}
+
+export interface ProjectDashboardHeader {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  project_leader_uid: string;
+  project_leader_name: string;
+  project_leader_email?: string;
+  isProjectLeader: boolean;
+  userRole?: string;
+}
+
+export interface ProjectDashboardKPI {
+  totalJobs: number;
+  totalDeliverables: number;
+  taskStats: {
+    total: number;
+    completed: number;
+    inProgress: number;
+    toReview: number;
+    toDo: number;
+    overallPercentage: number;
+  };
+}
+
+export interface ProjectDashboardJobOverview {
+  id: string;
+  job_code: string;
+  title: string;
+  pic_uid: string;
+  picName: string;
+  tasksCount: number;
+  progress: number;
+}
+
+export interface ProjectDashboardProgressDeliverable {
+  id: string;
+  code: string;
+  name: string;
+  letter: string;
+  percentComplete: number;
+  weight: number;
+  estWeightPercentage: number;
+  weightPercentage: number;
+  total: number;
+}
+
+export interface ProjectDashboardProgressJob {
+  id: string;
+  code: string;
+  title: string;
+  weight: number;
+  estWeightPercentage: number;
+  weightPercentage: number;
+  deliverables: ProjectDashboardProgressDeliverable[];
+}
+
+export interface ProjectDashboardProgressTable {
+  jobs: ProjectDashboardProgressJob[];
+  totalProjectWeight: number;
+  grandTotalPercentage: number;
+}
+
+export interface ProjectDashboardPendingValidation {
+  id: string;
+  job_code: string;
+  deliverable_code: string;
+  deliverable_name: string;
+  task_code: string;
+  task_name: string;
+  assignee_name: string;
+  submitted_at: string;
+  status: string;
+}
+
+export interface ProjectDashboardValidatorNotification {
+  canView: boolean;
+  allPendingCount: number;
+  pendingValidations: ProjectDashboardPendingValidation[];
+}
+
+export interface ProjectDashboardTeamMember {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+  isLeader: boolean;
+  dateJoined: string;
+  totalTasks: number;
+  completedTasks: number;
+  progressPercentage: number;
+  workloadLevel: "low" | "moderate" | "high";
+  workloadLabel: string;
+}
+
+export interface ProjectDashboardData {
+  project: ProjectDashboardHeader;
+  kpi: ProjectDashboardKPI;
+  jobsOverview: ProjectDashboardJobOverview[];
+  progressTable: ProjectDashboardProgressTable;
+  validatorNotification: ProjectDashboardValidatorNotification;
+  teamMembers: ProjectDashboardTeamMember[];
+}
+
+export interface ProjectEnrolledUser {
+  id: string;
+  full_name: string;
+  email: string;
+  skill_level: number;
+  role?: string;
+}
+
+export interface EnrichedProjectJob {
+  id: string;
+  project_id: string;
+  job_code: string;
+  title: string;
+  pic_uid: string;
+  type: "quantitative" | "qualitative";
+  minimal_job_level: number;
+  estimated_hours: number;
+  start_date: string;
+  end_date: string;
+  startDate: string;
+  endDate: string;
+  created_at?: string;
+  modified_at?: string;
+  pic: ProjectEnrolledUser;
+  progress: number;
+  remainingHours: number;
+  picMeetsMinLevel: boolean;
+  deliverablesCount: number;
+  tasksCount: number;
+}
+
+export interface ProjectJobsResponse {
+  project: {
+    id: string;
+    name: string;
+    isProjectLeader: boolean;
+  };
+  jobs: EnrichedProjectJob[];
+  enrolledMembers: ProjectEnrolledUser[];
+}
+
+export interface CreateJobInput {
+  job_code: string;
+  title: string;
+  pic_uid: string;
+  type: "quantitative" | "qualitative";
+  minimal_job_level: number;
+  estimated_hours: number;
+  start_date?: string;
+  end_date?: string;
 }
 
 export class ProjectService {
@@ -196,7 +354,7 @@ export class ProjectService {
     // 1. Query project
     const { data: project, error: projError } = await this.supabaseClient
       .from("projects")
-      .select("id, name, project_leader_uid")
+      .select("id, name, start_date, end_date, project_leader_uid")
       .eq("id", projectId)
       .maybeSingle();
 
@@ -294,6 +452,809 @@ export class ProjectService {
       isProjectLeader: access.isLeader,
       role: access.role,
     };
+  }
+
+  /**
+   * Fetch complete consolidated project dashboard data:
+   * - Project header & leader
+   * - KPI metrics (total jobs, deliverables, task breakdown & overall progress)
+   * - Jobs overview with individual progress
+   * - Hierarchical project progress table (% weight target, actual, contribution)
+   * - Validator notification (scoped by project leader or job PIC role)
+   * - Enrolled team members & workload
+   */
+  async getProjectDashboard(userId: string, projectId: string): Promise<ProjectDashboardData> {
+    const access = await this.checkProjectAccess(userId, projectId);
+
+    if (!access.projectExists) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (!access.hasAccess) {
+      const err: any = new Error("Access denied. You are not enrolled in this project.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // 1. Fetch Project Details & Leader
+    const { data: project, error: projError } = await this.supabaseClient
+      .from("projects")
+      .select(`
+        id,
+        name,
+        start_date,
+        end_date,
+        project_leader_uid,
+        leader:users!projects_project_leader_uid_fkey (
+          id,
+          full_name,
+          email
+        )
+      `)
+      .eq("id", projectId)
+      .single();
+
+    if (projError || !project) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const leaderData = Array.isArray(project.leader) ? project.leader[0] : project.leader;
+
+    const projectHeader: ProjectDashboardHeader = {
+      id: project.id,
+      name: project.name,
+      start_date: project.start_date,
+      end_date: project.end_date,
+      project_leader_uid: project.project_leader_uid,
+      project_leader_name: leaderData?.full_name || "Unassigned",
+      project_leader_email: leaderData?.email || "",
+      isProjectLeader: !!access.isLeader,
+      userRole: access.role,
+    };
+
+    // 2. Fetch Jobs
+    const { data: rawJobs, error: jobsError } = await this.supabaseClient
+      .from("jobs")
+      .select(`
+        id,
+        project_id,
+        job_code,
+        title,
+        pic_uid,
+        type,
+        minimal_job_level,
+        estimated_hours,
+        start_date,
+        end_date,
+        pic:users (
+          id,
+          full_name,
+          email
+        )
+      `)
+      .eq("project_id", projectId)
+      .order("job_code", { ascending: true });
+
+    if (jobsError) {
+      throw new Error(jobsError.message || "Failed to fetch project jobs.");
+    }
+    const jobs = rawJobs || [];
+
+    // 3. Fetch Deliverables
+    const jobIds = jobs.map((j) => j.id);
+    let deliverables: any[] = [];
+    if (jobIds.length > 0) {
+      const { data: rawDeliverables, error: delivError } = await this.supabaseClient
+        .from("deliverables")
+        .select(`
+          id,
+          job_id,
+          deliverable_code,
+          name,
+          workload_weight,
+          start_date,
+          end_date
+        `)
+        .in("job_id", jobIds)
+        .order("deliverable_code", { ascending: true });
+
+      if (delivError) {
+        throw new Error(delivError.message || "Failed to fetch deliverables.");
+      }
+      deliverables = rawDeliverables || [];
+    }
+
+    // 4. Fetch Tasks
+    const deliverableIds = deliverables.map((d) => d.id);
+    let tasks: any[] = [];
+    if (deliverableIds.length > 0) {
+      const { data: rawTasks, error: tasksError } = await this.supabaseClient
+        .from("tasks")
+        .select(`
+          id,
+          deliverable_id,
+          task_code,
+          name,
+          start_date,
+          end_date,
+          weight,
+          progress,
+          status,
+          assignee_uid,
+          assignee:users (
+            id,
+            full_name,
+            email
+          )
+        `)
+        .in("deliverable_id", deliverableIds)
+        .order("task_code", { ascending: true });
+
+      if (tasksError) {
+        throw new Error(tasksError.message || "Failed to fetch tasks.");
+      }
+      tasks = rawTasks || [];
+    }
+
+    // 5. Fetch Validations
+    const { data: rawValidations, error: valError } = await this.supabaseClient
+      .from("validations")
+      .select(`
+        id,
+        project_id,
+        task_id,
+        status,
+        validator_uid,
+        revised_progress,
+        reason,
+        submitted_at,
+        job_code,
+        deliverable_code,
+        deliverable_name,
+        task_code,
+        task_name,
+        validator_name,
+        assignee_name
+      `)
+      .eq("project_id", projectId)
+      .order("submitted_at", { ascending: false });
+
+    if (valError) {
+      console.warn("Validations query warning:", valError.message);
+    }
+    const validations = rawValidations || [];
+
+    // 6. Fetch Enrollments & Team Members
+    const { data: rawEnrollments, error: enrollError } = await this.supabaseClient
+      .from("project_enrollments")
+      .select(`
+        project_id,
+        user_id,
+        role,
+        date_joined,
+        user:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .eq("project_id", projectId);
+
+    if (enrollError) {
+      console.warn("Enrollments query warning:", enrollError.message);
+    }
+    const enrollments = rawEnrollments || [];
+
+    // --- Computations ---
+
+    // KPI Metrics
+    let completedCount = 0;
+    let inProgressCount = 0;
+    let toReviewCount = 0;
+    let toDoCount = 0;
+    let totalProgressSum = 0;
+
+    for (const t of tasks) {
+      const p = typeof t.progress === "number" ? t.progress : 0;
+      totalProgressSum += p;
+      if (t.status === "Completed" || p >= 100) {
+        completedCount++;
+      } else if (t.status === "Under Review" || t.status === "Pending Review") {
+        toReviewCount++;
+      } else if (t.status === "In Progress" || p > 0) {
+        inProgressCount++;
+      } else {
+        toDoCount++;
+      }
+    }
+
+    const overallPercentage = tasks.length > 0 ? Math.round(totalProgressSum / tasks.length) : 0;
+
+    const kpi: ProjectDashboardKPI = {
+      totalJobs: jobs.length,
+      totalDeliverables: deliverables.length,
+      taskStats: {
+        total: tasks.length,
+        completed: completedCount,
+        inProgress: inProgressCount,
+        toReview: toReviewCount,
+        toDo: toDoCount,
+        overallPercentage,
+      },
+    };
+
+    // Jobs Overview
+    const delivsByJob = new Map<string, string[]>();
+    for (const d of deliverables) {
+      if (!delivsByJob.has(d.job_id)) delivsByJob.set(d.job_id, []);
+      delivsByJob.get(d.job_id)!.push(d.id);
+    }
+
+    const jobsOverview: ProjectDashboardJobOverview[] = jobs.map((job) => {
+      const picUser = Array.isArray(job.pic) ? job.pic[0] : job.pic;
+      const delivIds = new Set(delivsByJob.get(job.id) || []);
+      const tasksInJob = tasks.filter((t) => delivIds.has(t.deliverable_id));
+
+      let progressSum = 0;
+      for (const t of tasksInJob) {
+        progressSum += typeof t.progress === "number" ? t.progress : 0;
+      }
+      const progress = tasksInJob.length > 0 ? Math.round(progressSum / tasksInJob.length) : 0;
+
+      return {
+        id: job.id,
+        job_code: job.job_code,
+        title: job.title,
+        pic_uid: job.pic_uid,
+        picName: picUser?.full_name || "Unassigned",
+        tasksCount: tasksInJob.length,
+        progress,
+      };
+    });
+
+    // Overall Project Progress Table (Two-Pass)
+    const deliverablesMap = new Map<string, any[]>();
+    for (const d of deliverables) {
+      if (!deliverablesMap.has(d.job_id)) deliverablesMap.set(d.job_id, []);
+      deliverablesMap.get(d.job_id)!.push(d);
+    }
+
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    const tempJobs = jobs.map((job) => {
+      const delivs = deliverablesMap.get(job.id) || [];
+      const processedDelivs = delivs.map((d, index) => {
+        const tasksInDeliv = tasks.filter((t) => t.deliverable_id === d.id);
+        const taskWeightsSum = tasksInDeliv.reduce(
+          (sum, t) => sum + (typeof t.weight === "number" ? t.weight : 0),
+          0
+        );
+        const delivWeight = taskWeightsSum > 0 ? taskWeightsSum : (d.workload_weight || 0);
+        const delivEstWeight = typeof d.workload_weight === "number" ? d.workload_weight : 0;
+
+        let pSum = 0;
+        for (const t of tasksInDeliv) {
+          pSum += typeof t.progress === "number" ? t.progress : 0;
+        }
+        const percentComplete = tasksInDeliv.length > 0 ? pSum / tasksInDeliv.length : 0;
+
+        return {
+          id: d.id,
+          code: d.deliverable_code || `OUT${index + 1}`,
+          name: d.name,
+          letter: alphabet[index % alphabet.length] || `D${index + 1}`,
+          percentComplete,
+          weight: delivWeight,
+          estWeightPercentage: delivEstWeight,
+          weightPercentage: 0,
+          total: 0,
+        };
+      });
+
+      const jobWeight = processedDelivs.reduce((sum, d) => sum + d.weight, 0);
+      const jobEstWeight = processedDelivs.reduce((sum, d) => sum + d.estWeightPercentage, 0);
+
+      return {
+        id: job.id,
+        code: job.job_code,
+        title: job.title,
+        weight: jobWeight,
+        estWeightPercentage: jobEstWeight,
+        weightPercentage: 0,
+        deliverables: processedDelivs,
+      };
+    });
+
+    const totalProjectWeight = tempJobs.reduce((sum, j) => sum + j.weight, 0);
+
+    let grandTotalPercentage = 0;
+    const processedJobs: ProjectDashboardProgressJob[] = tempJobs.map((job) => {
+      const jobWeightPercentage = totalProjectWeight > 0 ? (job.weight / totalProjectWeight) * 100 : 0;
+
+      const delivs: ProjectDashboardProgressDeliverable[] = job.deliverables.map((d) => {
+        const weightPercentage = totalProjectWeight > 0 ? (d.weight / totalProjectWeight) * 100 : 0;
+        const total = (d.percentComplete * weightPercentage) / 100;
+        grandTotalPercentage += total;
+
+        return {
+          ...d,
+          weightPercentage,
+          total,
+        };
+      });
+
+      return {
+        ...job,
+        weightPercentage: jobWeightPercentage,
+        deliverables: delivs,
+      };
+    });
+
+    const progressTable: ProjectDashboardProgressTable = {
+      jobs: processedJobs,
+      totalProjectWeight,
+      grandTotalPercentage,
+    };
+
+    // Validator Notification (Role Scoped)
+    const isLeader = !!access.isLeader;
+    const isJobPic = jobs.some((j) => j.pic_uid === userId);
+    const canView = isLeader || isJobPic;
+
+    let pendingList = validations.filter((v) => v.status === "pending");
+    if (!isLeader) {
+      pendingList = pendingList.filter((v) => v.validator_uid === userId);
+    }
+
+    const validatorNotification: ProjectDashboardValidatorNotification = {
+      canView,
+      allPendingCount: canView ? pendingList.length : 0,
+      pendingValidations: canView
+        ? pendingList.slice(0, 5).map((v) => ({
+            id: v.id,
+            job_code: v.job_code || "-",
+            deliverable_code: v.deliverable_code || "-",
+            deliverable_name: v.deliverable_name || "-",
+            task_code: v.task_code || "-",
+            task_name: v.task_name || "-",
+            assignee_name: v.assignee_name || "Unassigned",
+            submitted_at: v.submitted_at || "",
+            status: v.status || "pending",
+          }))
+        : [],
+    };
+
+    // Team Members & Workload
+    const teamMembers: ProjectDashboardTeamMember[] = enrollments.map((e) => {
+      const userData = Array.isArray(e.user) ? e.user[0] : e.user;
+      const memberId = e.user_id;
+      const isLeaderMember = project.project_leader_uid === memberId;
+      const memberRole = isLeaderMember ? "Project Lead" : (e.role === "leader" ? "Project Lead" : "Team Member");
+
+      const memberTasks = tasks.filter((t) => t.assignee_uid === memberId);
+      const totalMemberTasks = memberTasks.length;
+
+      let memberCompletedCount = 0;
+      let memberProgressSum = 0;
+      for (const t of memberTasks) {
+        const p = typeof t.progress === "number" ? t.progress : 0;
+        memberProgressSum += p;
+        if (t.status === "Completed" || p >= 100) {
+          memberCompletedCount++;
+        }
+      }
+
+      const progressPercentage = totalMemberTasks > 0 ? Math.round(memberProgressSum / totalMemberTasks) : 0;
+      const remainingTasks = totalMemberTasks - memberCompletedCount;
+
+      let workloadLevel: "low" | "moderate" | "high" = "low";
+      let workloadLabel = "Low Load";
+      if (remainingTasks >= 8) {
+        workloadLevel = "high";
+        workloadLabel = "High Load";
+      } else if (remainingTasks >= 4) {
+        workloadLevel = "moderate";
+        workloadLabel = "Moderate Load";
+      }
+
+      return {
+        id: memberId,
+        fullName: userData?.full_name || "Team Member",
+        email: userData?.email || "",
+        role: memberRole,
+        isLeader: isLeaderMember,
+        dateJoined: e.date_joined || "-",
+        totalTasks: totalMemberTasks,
+        completedTasks: memberCompletedCount,
+        progressPercentage,
+        workloadLevel,
+        workloadLabel,
+      };
+    });
+
+    return {
+      project: projectHeader,
+      kpi,
+      jobsOverview,
+      progressTable,
+      validatorNotification,
+      teamMembers,
+    };
+  }
+
+  /**
+   * Update project details (name, end_date) - Project Leader only.
+   */
+  async updateProject(
+    userId: string,
+    projectId: string,
+    input: { name?: string; end_date?: string }
+  ): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (!access.isLeader) {
+      const err: any = new Error("Only the project leader can edit this project.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const updates: Record<string, any> = {};
+
+    if (input.name !== undefined) {
+      if (!input.name || !input.name.trim()) {
+        const err: any = new Error("Project name cannot be empty.");
+        err.statusCode = 400;
+        throw err;
+      }
+      updates.name = input.name.trim();
+    }
+
+    if (input.end_date !== undefined) {
+      if (!input.end_date || !input.end_date.trim()) {
+        const err: any = new Error("End date cannot be empty.");
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const trimmedEndDate = input.end_date.trim();
+      const startDate = access.project?.start_date;
+      if (startDate && trimmedEndDate < startDate) {
+        const err: any = new Error("End date must be on or after project start date.");
+        err.statusCode = 400;
+        throw err;
+      }
+
+      updates.end_date = trimmedEndDate;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      const err: any = new Error("No fields provided to update.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const { data: updated, error } = await this.supabaseClient
+      .from("projects")
+      .update(updates)
+      .eq("id", projectId)
+      .select(`
+        id,
+        name,
+        start_date,
+        end_date,
+        project_leader_uid
+      `)
+      .single();
+
+    if (error || !updated) {
+      throw new Error(error?.message || "Failed to update project.");
+    }
+
+    return updated;
+  }
+
+  /**
+   * Fetch all jobs for a project with PIC profiles, progress, remaining hours,
+   * project leader status, and enrolled members for assignment.
+   */
+  async getProjectJobs(userId: string, projectId: string): Promise<ProjectJobsResponse> {
+    const access = await this.checkProjectAccess(userId, projectId);
+
+    if (!access.projectExists) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (!access.hasAccess) {
+      const err: any = new Error("Access denied. You are not enrolled in this project.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // 1. Fetch project info
+    const { data: project, error: projError } = await this.supabaseClient
+      .from("projects")
+      .select("id, name, start_date, end_date, project_leader_uid")
+      .eq("id", projectId)
+      .single();
+
+    if (projError || !project) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 2. Fetch jobs
+    const { data: rawJobs, error: jobsError } = await this.supabaseClient
+      .from("jobs")
+      .select(`
+        id,
+        project_id,
+        job_code,
+        title,
+        pic_uid,
+        type,
+        minimal_job_level,
+        estimated_hours,
+        start_date,
+        end_date,
+        created_at,
+        modified_at,
+        pic:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .eq("project_id", projectId)
+      .order("job_code", { ascending: true });
+
+    if (jobsError) {
+      throw new Error(jobsError.message || "Failed to fetch project jobs.");
+    }
+    const jobs = rawJobs || [];
+
+    // 3. Fetch deliverables
+    const jobIds = jobs.map((j) => j.id);
+    let deliverables: any[] = [];
+    if (jobIds.length > 0) {
+      const { data: rawDelivs } = await this.supabaseClient
+        .from("deliverables")
+        .select("id, job_id, deliverable_code, name, workload_weight, start_date, end_date")
+        .in("job_id", jobIds);
+      deliverables = rawDelivs || [];
+    }
+
+    // 4. Fetch tasks
+    const deliverableIds = deliverables.map((d) => d.id);
+    let tasks: any[] = [];
+    if (deliverableIds.length > 0) {
+      const { data: rawTasks } = await this.supabaseClient
+        .from("tasks")
+        .select("id, deliverable_id, task_code, name, weight, progress, status, start_date, end_date, assignee_uid")
+        .in("deliverable_id", deliverableIds);
+      tasks = rawTasks || [];
+    }
+
+    // 5. Fetch enrolled members
+    const { data: rawEnrollments } = await this.supabaseClient
+      .from("project_enrollments")
+      .select(`
+        user_id,
+        role,
+        user:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .eq("project_id", projectId);
+
+    const enrolledMembers: ProjectEnrolledUser[] = (rawEnrollments || []).map((e: any) => {
+      const u = Array.isArray(e.user) ? e.user[0] : e.user;
+      return {
+        id: e.user_id,
+        full_name: u?.full_name || "Team Member",
+        email: u?.email || "",
+        skill_level: u?.skill_level || 1,
+        role: e.role,
+      };
+    });
+
+    // Map deliverables by job
+    const delivsByJob = new Map<string, any[]>();
+    for (const d of deliverables) {
+      if (!delivsByJob.has(d.job_id)) delivsByJob.set(d.job_id, []);
+      delivsByJob.get(d.job_id)!.push(d);
+    }
+
+    // Reference date for hours calculation
+    const nowMs = Date.now();
+
+    const enrichedJobs: EnrichedProjectJob[] = jobs.map((job: any) => {
+      const picData = Array.isArray(job.pic) ? job.pic[0] : job.pic;
+      const pic: ProjectEnrolledUser = {
+        id: job.pic_uid,
+        full_name: picData?.full_name || "Unassigned",
+        email: picData?.email || "",
+        skill_level: picData?.skill_level || 0,
+      };
+
+      const jobDelivs = delivsByJob.get(job.id) || [];
+      const delivIds = new Set(jobDelivs.map((d) => d.id));
+      const jobTasks = tasks.filter((t) => delivIds.has(t.deliverable_id));
+
+      // Calculate progress
+      let progressSum = 0;
+      for (const t of jobTasks) {
+        progressSum += typeof t.progress === "number" ? t.progress : 0;
+      }
+      const progress = jobTasks.length > 0 ? Math.round(progressSum / jobTasks.length) : 0;
+
+      // Dates fallback
+      const startDate = job.start_date || (job.created_at ? job.created_at.split("T")[0] : project.start_date);
+      const endDate = job.end_date || project.end_date;
+
+      // Estimated & Remaining Hours
+      const startMs = new Date(startDate).getTime();
+      const endMs = new Date(endDate).getTime();
+      const totalDays = isNaN(startMs) || isNaN(endMs) || endMs <= startMs
+        ? 0
+        : Math.max(0, Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)));
+      const estimatedHours = job.estimated_hours || (totalDays * 8 > 0 ? totalDays * 8 : 40);
+
+      let remainingDays = 0;
+      if (nowMs <= startMs) {
+        remainingDays = totalDays;
+      } else if (nowMs >= endMs) {
+        remainingDays = 0;
+      } else {
+        remainingDays = Math.max(0, Math.round((endMs - nowMs) / (1000 * 60 * 60 * 24)));
+      }
+      const remainingHours = remainingDays * 8;
+
+      const picMeetsMinLevel = pic.skill_level >= (job.minimal_job_level || 0);
+
+      return {
+        id: job.id,
+        project_id: job.project_id,
+        job_code: job.job_code,
+        title: job.title,
+        pic_uid: job.pic_uid,
+        type: job.type || "quantitative",
+        minimal_job_level: job.minimal_job_level || 1,
+        estimated_hours: estimatedHours,
+        start_date: startDate,
+        end_date: endDate,
+        startDate,
+        endDate,
+        created_at: job.created_at,
+        modified_at: job.modified_at,
+        pic,
+        progress,
+        remainingHours,
+        picMeetsMinLevel,
+        deliverablesCount: jobDelivs.length,
+        tasksCount: jobTasks.length,
+      };
+    });
+
+    return {
+      project: {
+        id: project.id,
+        name: project.name,
+        isProjectLeader: !!access.isLeader,
+      },
+      jobs: enrichedJobs,
+      enrolledMembers,
+    };
+  }
+
+  /**
+   * Create a new job in a project - Project Leader only.
+   */
+  async createJob(
+    userId: string,
+    projectId: string,
+    input: CreateJobInput
+  ): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (!access.isLeader) {
+      const err: any = new Error("Only the project leader can create new jobs.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const job_code = input.job_code?.trim();
+    const title = input.title?.trim();
+    const pic_uid = input.pic_uid?.trim();
+    const type = input.type === "qualitative" ? "qualitative" : "quantitative";
+    const minimal_job_level = Number(input.minimal_job_level) || 1;
+    const estimated_hours = Number(input.estimated_hours) || 40;
+
+    if (!job_code) {
+      throw new Error("Job code is required.");
+    }
+    if (!title) {
+      throw new Error("Job title is required.");
+    }
+    if (!pic_uid) {
+      throw new Error("Person in Charge (PIC) is required.");
+    }
+    if (minimal_job_level < 1 || minimal_job_level > 20) {
+      throw new Error("Minimal job level must be between 1 and 20.");
+    }
+    if (estimated_hours <= 0) {
+      throw new Error("Estimated hours must be greater than 0.");
+    }
+
+    // Default dates from today to working days ahead
+    const startDate = input.start_date || new Date().toISOString().split("T")[0];
+    const durationDays = Math.ceil(estimated_hours / 8);
+    const calculatedEndDate = new Date(Date.now() + durationDays * 86400000).toISOString().split("T")[0];
+    const endDate = input.end_date || calculatedEndDate;
+
+    const { data: newJob, error: jobError } = await this.supabaseClient
+      .from("jobs")
+      .insert({
+        project_id: projectId,
+        job_code,
+        title,
+        pic_uid,
+        type,
+        minimal_job_level,
+        estimated_hours,
+        start_date: startDate,
+        end_date: endDate,
+        created_at: new Date().toISOString(),
+        modified_at: new Date().toISOString(),
+      })
+      .select(`
+        id,
+        project_id,
+        job_code,
+        title,
+        pic_uid,
+        type,
+        minimal_job_level,
+        estimated_hours,
+        start_date,
+        end_date,
+        created_at,
+        modified_at,
+        pic:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .single();
+
+    if (jobError || !newJob) {
+      throw new Error(jobError?.message || "Failed to create new job.");
+    }
+
+    return newJob;
   }
 }
 

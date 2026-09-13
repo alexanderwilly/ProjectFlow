@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, Calendar } from "lucide-react";
+import { X } from "lucide-react";
 import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
 import styles from "./EditProjectModal.module.css";
 
 export interface EditProjectFormData {
@@ -13,38 +14,46 @@ export interface EditProjectFormData {
 interface EditProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
+  projectId?: string;
   initialData: {
     name: string;
     start_date: string;
     end_date: string;
   };
-  onSubmit: (data: EditProjectFormData) => void;
+  onSuccess?: () => void | Promise<void>;
+  onSubmit?: (data: EditProjectFormData) => void | Promise<void>;
 }
 
 export default function EditProjectModal({
   isOpen,
   onClose,
+  projectId,
   initialData,
+  onSuccess,
   onSubmit,
 }: EditProjectModalProps) {
   const [name, setName] = useState(initialData?.name || "");
   const [startDate, setStartDate] = useState(initialData?.start_date || "");
   const [endDate, setEndDate] = useState(initialData?.end_date || "");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sync state whenever modal opens or initialData changes
   useEffect(() => {
     if (isOpen && initialData) {
-      setName(initialData.name);
-      setStartDate(initialData.start_date);
-      setEndDate(initialData.end_date);
+      setName(initialData.name || "");
+      setStartDate(initialData.start_date || "");
+      setEndDate(initialData.end_date || "");
+      setIsSubmitting(false);
     }
   }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 
-  // Handle form submission
-  const handleSubmit = (e: React.FormEvent) => {
+  // Handle form submission with backend connectivity
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (isSubmitting) return;
 
     if (!name.trim()) {
       toast.error("Please enter a Project Name.");
@@ -66,16 +75,41 @@ export default function EditProjectModal({
       end_date: endDate,
     };
 
-    onSubmit(updatedData);
-    toast.success("Project details updated successfully!");
-    onClose();
+    try {
+      setIsSubmitting(true);
+
+      if (projectId) {
+        // Direct backend call to Supabase API
+        await api.patch(`/projects/${projectId}`, updatedData);
+        toast.success("Project details updated successfully!");
+        if (onSuccess) {
+          await onSuccess();
+        }
+      } else if (onSubmit) {
+        // Custom onSubmit handler callback
+        await onSubmit(updatedData);
+        toast.success("Project details updated successfully!");
+        if (onSuccess) {
+          await onSuccess();
+        }
+      }
+
+      onClose();
+    } catch (err: any) {
+      console.error("Failed to update project details:", err);
+      toast.error(
+        err.response?.data?.message || "Failed to update project details."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div
       className={styles.modalBackdrop}
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (e.target === e.currentTarget && !isSubmitting) {
           onClose();
         }
       }}
@@ -93,6 +127,7 @@ export default function EditProjectModal({
             type="button"
             className={styles.closeBtn}
             onClick={onClose}
+            disabled={isSubmitting}
             aria-label="Close modal"
           >
             <X size={20} />
@@ -113,6 +148,7 @@ export default function EditProjectModal({
               placeholder="e.g. CyberSentinel AI Threat Detection"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              disabled={isSubmitting}
               required
             />
           </div>
@@ -146,6 +182,7 @@ export default function EditProjectModal({
                 value={endDate}
                 min={startDate || undefined}
                 onChange={(e) => setEndDate(e.target.value)}
+                disabled={isSubmitting}
                 required
               />
             </div>
@@ -157,14 +194,23 @@ export default function EditProjectModal({
               type="button"
               className={styles.cancelBtn}
               onClick={onClose}
+              disabled={isSubmitting}
             >
               Cancel
             </button>
             <button
               type="submit"
               className={styles.submitBtn}
+              disabled={isSubmitting}
             >
-              Save Changes
+              {isSubmitting ? (
+                <>
+                  <span className={styles.btnSpinner} />
+                  <span>Saving changes...</span>
+                </>
+              ) : (
+                "Save Changes"
+              )}
             </button>
           </div>
         </form>

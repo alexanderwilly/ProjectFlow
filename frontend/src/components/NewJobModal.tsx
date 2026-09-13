@@ -1,10 +1,17 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import { X, AlertCircle, Clock } from "lucide-react";
 import { toast } from "react-toastify";
-import { getProjectEnrolledUsers, User } from "@/lib/data/jobs";
 import styles from "./NewJobModal.module.css";
+
+export interface ProjectEnrolledUser {
+  id: string;
+  full_name: string;
+  email: string;
+  skill_level: number;
+  role?: string;
+}
 
 export interface NewJobFormData {
   job_code: string;
@@ -21,6 +28,7 @@ interface NewJobModalProps {
   projectId: string;
   projectName: string;
   defaultJobCode: string;
+  enrolledUsers?: ProjectEnrolledUser[];
   onSubmit: (data: NewJobFormData) => void;
 }
 
@@ -30,6 +38,7 @@ export default function NewJobModal({
   projectId,
   projectName,
   defaultJobCode,
+  enrolledUsers = [],
   onSubmit,
 }: NewJobModalProps) {
   // Form State
@@ -39,12 +48,6 @@ export default function NewJobModal({
   const [type, setType] = useState<"quantitative" | "qualitative">("quantitative");
   const [minimalJobLevel, setMinimalJobLevel] = useState<number>(10);
   const [estimatedHours, setEstimatedHours] = useState<number>(40);
-
-  // Load enrolled users for this project
-  const enrolledUsers: User[] = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectEnrolledUsers(projectId);
-  }, [projectId]);
 
   // Reset form or set defaults on open
   useEffect(() => {

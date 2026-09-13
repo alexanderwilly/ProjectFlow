@@ -18,7 +18,7 @@ app.use(
   cors({
     origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
     credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
@@ -293,6 +293,119 @@ app.get("/api/projects/:projectId", requireAuth, async (req: AuthenticatedReques
     const status = error.statusCode || 500;
     return res.status(status).json({
       message: error.message || "Failed to retrieve project details",
+    });
+  }
+});
+
+/**
+ * GET /api/projects/:projectId/dashboard
+ * Consolidated dashboard endpoint: returns project header, KPIs, jobs overview,
+ * hierarchical progress table, role-scoped validator notifications, and team members.
+ */
+app.get("/api/projects/:projectId/dashboard", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const dashboardData = await projectService.getProjectDashboard(userId, projectId);
+
+    return res.status(200).json({
+      message: "Project dashboard retrieved successfully",
+      data: dashboardData,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to retrieve project dashboard data",
+    });
+  }
+});
+
+/**
+ * PATCH /api/projects/:projectId
+ * Updates project details (name, end_date) - Project Leader only.
+ */
+app.patch("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const { name, end_date } = req.body;
+
+    console.log(req.body);
+
+    console.log(name);
+    console.log(end_date);
+
+    const updated = await projectService.updateProject(userId, projectId, {
+      name,
+      end_date,
+    });
+
+    return res.status(200).json({
+      message: "Project updated successfully",
+      data: updated,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to update project",
+    });
+  }
+});
+
+/**
+ * GET /api/projects/:projectId/jobs
+ * Retrieves all jobs in a project enriched with PIC, progress, remaining hours,
+ * project leader status, and enrolled members.
+ */
+app.get("/api/projects/:projectId/jobs", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const data = await projectService.getProjectJobs(userId, projectId);
+
+    return res.status(200).json({
+      message: "Project jobs retrieved successfully",
+      data,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to retrieve project jobs",
+    });
+  }
+});
+
+/**
+ * POST /api/projects/:projectId/jobs
+ * Creates a new job in a project - Project Leader only.
+ */
+app.post("/api/projects/:projectId/jobs", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const { job_code, title, pic_uid, type, minimal_job_level, estimated_hours, start_date, end_date } = req.body;
+
+    const newJob = await projectService.createJob(userId, projectId, {
+      job_code,
+      title,
+      pic_uid,
+      type,
+      minimal_job_level,
+      estimated_hours,
+      start_date,
+      end_date,
+    });
+
+    return res.status(201).json({
+      message: `Job "${newJob.job_code}: ${newJob.title}" created successfully`,
+      data: newJob,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to create job",
     });
   }
 });

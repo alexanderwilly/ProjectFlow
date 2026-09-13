@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -11,23 +11,46 @@ import {
   FileText,
   ShieldCheck,
   ArrowRight,
-  User as UserIcon,
-  Clock,
-  CheckCircle2,
   Calendar,
-  AlertCircle,
   Briefcase,
   Award,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import { getEnrichedJobsByProject, EnrichedJob, User } from "@/lib/data/jobs";
-import projectsData from "@/db/projects.json";
-import usersData from "@/db/users.json";
-import currentUser from "@/db/current_user.json";
-import NewJobModal, { NewJobFormData } from "@/components/NewJobModal";
+import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
+import NewJobModal, { NewJobFormData, ProjectEnrolledUser } from "@/components/NewJobModal";
 import styles from "./jobs.module.css";
+
+export interface EnrichedJob {
+  id: string;
+  project_id: string;
+  job_code: string;
+  title: string;
+  pic_uid: string;
+  type: "quantitative" | "qualitative";
+  minimal_job_level: number;
+  estimated_hours: number;
+  start_date?: string;
+  end_date?: string;
+  startDate: string;
+  endDate: string;
+  created_at?: string;
+  modified_at?: string;
+  pic: ProjectEnrolledUser;
+  progress: number;
+  remainingHours: number;
+  picMeetsMinLevel: boolean;
+  deliverablesCount?: number;
+  tasksCount?: number;
+}
+
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  isProjectLeader: boolean;
+}
 
 type ViewMode = "list" | "grid";
 type TypeFilter = "all" | "quantitative" | "qualitative";
@@ -37,71 +60,63 @@ type SortDirection = "asc" | "desc";
 export default function JobListPage() {
   const params = useParams();
   const router = useRouter();
-  const projectId = (params?.project_id as string);
-
-  // Get project information
-  const project = projectsData.find((p) => p.id === projectId);
-  const projectName = project ? project.name : `Project ${projectId}`;
-
-  // Check if current user is the project leader
-  const isProjectLeader = useMemo(() => {
-    if (!project || !currentUser) return false;
-    return project.project_leader_uid === currentUser.id;
-  }, [project]);
+  const projectId = (params?.project_id as string) || "";
 
   // State management
+  const [jobs, setJobs] = useState<EnrichedJob[]>([]);
+  const [projectInfo, setProjectInfo] = useState<ProjectInfo | null>(null);
+  const [enrolledMembers, setEnrolledMembers] = useState<ProjectEnrolledUser[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [sortField, setSortField] = useState<SortField>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [isNewJobModalOpen, setIsNewJobModalOpen] = useState(false);
-  const [customJobs, setCustomJobs] = useState<EnrichedJob[]>([]);
 
-  // Load enriched jobs for this project
-  const rawJobs = useMemo(() => {
-    return getEnrichedJobsByProject(projectId);
+  // Fetch project jobs from backend database
+  const fetchJobs = useCallback(async () => {
+    if (!projectId) return;
+
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get(`/projects/${projectId}/jobs`);
+      const data = res.data?.data;
+      setJobs(data?.jobs || []);
+      setProjectInfo(data?.project || null);
+      setEnrolledMembers(data?.enrolledMembers || []);
+    } catch (err: any) {
+      console.error("Failed to fetch project jobs:", err);
+      setError(
+        err.response?.data?.message ||
+          "Failed to load project jobs from database. Please try again."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }, [projectId]);
 
-  // Combine raw dataset and user-created jobs
-  const allJobs = useMemo(() => {
-    return [...rawJobs, ...customJobs];
-  }, [rawJobs, customJobs]);
+  useEffect(() => {
+    fetchJobs();
+  }, [fetchJobs]);
 
-  // Handle Create Job
-  const handleCreateJob = (formData: NewJobFormData) => {
-    const picUser = (usersData as User[]).find((u) => u.id === formData.pic_uid) || {
-      id: formData.pic_uid,
-      full_name: "Assigned PIC",
-      email: "",
-      skill_level: formData.minimal_job_level,
-    };
+  const isProjectLeader = !!projectInfo?.isProjectLeader;
+  const projectName = projectInfo ? projectInfo.name : `Project ${projectId}`;
 
-    const newJob: EnrichedJob = {
-      id: `j_new_${Date.now()}`,
-      project_id: projectId,
-      job_code: formData.job_code,
-      title: formData.title,
-      pic_uid: formData.pic_uid,
-      type: formData.type,
-      minimal_job_level: formData.minimal_job_level,
-      estimated_hours: formData.estimated_hours,
-      created_at: new Date().toISOString(),
-      modified_at: new Date().toISOString(),
-      projectName,
-      pic: picUser,
-      deliverables: [],
-      tasks: [],
-      startDate: new Date().toISOString().split("T")[0],
-      endDate: new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0],
-      progress: 0,
-      claimedProgress: 0,
-      validatedProgress: 0,
-      remainingHours: formData.estimated_hours,
-      picMeetsMinLevel: picUser.skill_level >= formData.minimal_job_level,
-    };
-
-    setCustomJobs((prev) => [...prev, newJob]);
+  // Handle Create Job via backend API
+  const handleCreateJob = async (formData: NewJobFormData) => {
+    try {
+      const res = await api.post(`/projects/${projectId}/jobs`, formData);
+      toast.success(res.data?.message || "Job created successfully!");
+      setIsNewJobModalOpen(false);
+      await fetchJobs();
+    } catch (err: any) {
+      console.error("Failed to create job:", err);
+      toast.error(err.response?.data?.message || "Failed to create job.");
+    }
   };
 
   // Handle Sort Toggle
@@ -128,7 +143,7 @@ export default function JobListPage() {
 
   // Filtered & Sorted Jobs
   const filteredAndSortedJobs = useMemo(() => {
-    let result = allJobs.filter((job) => {
+    let result = jobs.filter((job) => {
       const matchesSearch =
         job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         job.job_code.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -178,12 +193,39 @@ export default function JobListPage() {
     }
 
     return result;
-  }, [allJobs, searchQuery, typeFilter, sortField, sortDirection]);
+  }, [jobs, searchQuery, typeFilter, sortField, sortDirection]);
 
   // Navigate to job detail page
   const handleJobClick = (jobId: string) => {
     router.push(`/user/dashboard/project/${projectId}/list/jobs/${jobId}`);
   };
+
+  // Loading State
+  if (isLoading) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading project jobs...</p>
+          <p className={styles.loadingSubtext}>Fetching job details from database</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Error State
+  if (error) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.errorContainer}>
+          <p className={styles.errorText}>{error}</p>
+          <button type="button" className={styles.retryBtn} onClick={fetchJobs}>
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.container}>
@@ -192,7 +234,7 @@ export default function JobListPage() {
         <div className={styles.titleArea}>
           <h1 className={styles.pageTitle}>
             Project Jobs
-            <span className={styles.countBadge}>{allJobs.length} Jobs</span>
+            <span className={styles.countBadge}>{jobs.length} Jobs</span>
           </h1>
           <p className={styles.pageSubtitle}>
             Overview and progress breakdown for <strong>{projectName}</strong>
@@ -386,10 +428,11 @@ export default function JobListPage() {
                     {/* Type Badge */}
                     <td className={styles.td}>
                       <span
-                        className={`${styles.typeBadge} ${job.type === "quantitative"
-                          ? styles.typeQuantitative
-                          : styles.typeQualitative
-                          }`}
+                        className={`${styles.typeBadge} ${
+                          job.type === "quantitative"
+                            ? styles.typeQuantitative
+                            : styles.typeQualitative
+                        }`}
                       >
                         {job.type}
                       </span>
@@ -400,10 +443,13 @@ export default function JobListPage() {
                       <div className={styles.picCell}>
                         <div className={styles.picAvatar}>
                           {job.pic.full_name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .slice(0, 2)
-                            .join("")}
+                            ? job.pic.full_name
+                                .split(" ")
+                                .map((n) => n[0])
+                                .slice(0, 2)
+                                .join("")
+                                .toUpperCase()
+                            : "U"}
                         </div>
                         <div className={styles.picInfo}>
                           <span className={styles.picName}>{job.pic.full_name}</span>
@@ -522,10 +568,11 @@ export default function JobListPage() {
                     <h3 className={styles.cardTitle}>{job.title}</h3>
                   </div>
                   <span
-                    className={`${styles.typeBadge} ${job.type === "quantitative"
-                      ? styles.typeQuantitative
-                      : styles.typeQualitative
-                      }`}
+                    className={`${styles.typeBadge} ${
+                      job.type === "quantitative"
+                        ? styles.typeQuantitative
+                        : styles.typeQualitative
+                    }`}
                   >
                     {job.type}
                   </span>
@@ -536,10 +583,13 @@ export default function JobListPage() {
                   <div className={styles.cardPicSection}>
                     <div className={styles.picAvatar}>
                       {job.pic.full_name
-                        .split(" ")
-                        .map((n) => n[0])
-                        .slice(0, 2)
-                        .join("")}
+                        ? job.pic.full_name
+                            .split(" ")
+                            .map((n) => n[0])
+                            .slice(0, 2)
+                            .join("")
+                            .toUpperCase()
+                        : "U"}
                     </div>
                     <div className={styles.picInfo}>
                       <span className={styles.cardFieldLabel}>PIC</span>
@@ -625,7 +675,8 @@ export default function JobListPage() {
         onClose={() => setIsNewJobModalOpen(false)}
         projectId={projectId}
         projectName={projectName}
-        defaultJobCode={`JOB${allJobs.length + 1}`}
+        defaultJobCode={`JOB${jobs.length + 1}`}
+        enrolledUsers={enrolledMembers}
         onSubmit={handleCreateJob}
       />
     </div>
