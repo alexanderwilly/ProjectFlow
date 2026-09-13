@@ -1,11 +1,11 @@
 # Graph Report - ProjectFlow  (2026-09-13)
 
 ## Corpus Check
-- 67 files · ~81,388 words
+- 67 files · ~81,562 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 405 nodes · 545 edges · 32 communities (20 shown, 6 thin omitted)
+- 405 nodes · 546 edges · 32 communities (20 shown, 6 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 7 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
@@ -26,12 +26,12 @@
 - jobs/page.tsx
 - Next.js Build & Brand Assets
 - dashboard/page.tsx
-- admin-panel/page.tsx
+- [project_id]/page.tsx
 - LeftNavigationBar.tsx
 - graphify Agent Rules & Workflows
 - Agent Development Guidelines
 - ESLint Configuration
-- [project_id]/page.tsx
+- admin-panel/page.tsx
 - gantt.ts
 - list/validations/page.tsx
 - claims.ts
@@ -45,8 +45,8 @@
 ## God Nodes (most connected - your core abstractions)
 1. `compilerOptions` - 16 edges
 2. `ProjectService` - 11 edges
-3. `EnrichedValidation` - 9 edges
-4. `api` - 8 edges
+3. `api` - 9 edges
+4. `EnrichedValidation` - 9 edges
 5. `AuthService` - 7 edges
 6. `useAuth()` - 7 edges
 7. `getProjectEnrolledUsers()` - 7 edges
@@ -115,9 +115,9 @@ Nodes (7): nextConfig, Next.js Logo SVG, Vercel Logo SVG, Frontend Next.js App R
 Cohesion: 0.23
 Nodes (10): DashboardPage(), DashboardProject, formatToIndonesianDate(), parseIndonesianDate(), SortDirection, SortField, ViewMode, NewProjectFormData (+2 more)
 
-### Community 11 - "admin-panel/page.tsx"
-Cohesion: 0.09
-Nodes (22): api, LoginPage(), geistMono, geistSans, metadata, AdminUserWithWorkload, SortDirection, SortField (+14 more)
+### Community 11 - "[project_id]/page.tsx"
+Cohesion: 0.07
+Nodes (30): api, LoginPage(), geistMono, geistSans, metadata, formatDateTime(), formatToIndonesianDate(), ProjectDashboardData (+22 more)
 
 ### Community 12 - "LeftNavigationBar.tsx"
 Cohesion: 0.40
@@ -127,9 +127,9 @@ Nodes (3): LeftNavigationBar(), MenuItem, SubMenuItem
 Cohesion: 0.67
 Nodes (3): graphify Rules, Knowledge Graph Integration, graphify Workflow
 
-### Community 16 - "[project_id]/page.tsx"
-Cohesion: 0.14
-Nodes (16): formatDateTime(), formatToIndonesianDate(), ProjectDashboardData, ProjectDashboardHeader, ProjectDashboardJobOverview, ProjectDashboardKPI, ProjectDashboardPage(), ProjectDashboardPendingValidation (+8 more)
+### Community 16 - "admin-panel/page.tsx"
+Cohesion: 0.22
+Nodes (8): AdminUserWithWorkload, SortDirection, SortField, UserOverallWorkload, WorkloadLevel, AddUserFormData, AddUserModal(), AddUserModalProps
 
 ### Community 20 - "gantt.ts"
 Cohesion: 0.21
@@ -152,21 +152,21 @@ Cohesion: 0.21
 Nodes (12): TeamWorkloadPage(), InviteMemberFormData, InviteMemberModal(), InviteMemberModalProps, User, getAllUsersOverallWorkload(), getProjectTeamWorkload(), getTaskCalendarDays() (+4 more)
 
 ## Knowledge Gaps
-- **170 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+165 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 200 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **171 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+166 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 201 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `api` connect `admin-panel/page.tsx` to `jobs/page.tsx`, `[project_id]/page.tsx`, `dashboard/page.tsx`?**
+- **Why does `api` connect `[project_id]/page.tsx` to `admin-panel/page.tsx`, `jobs/page.tsx`, `dashboard/page.tsx`?**
   _High betweenness centrality (0.014) - this node is a cross-community bridge._
 - **Why does `ProjectService` connect `project_service.ts` to `route.ts`?**
   _High betweenness centrality (0.006) - this node is a cross-community bridge._
 - **Why does `dependencies` connect `dependencies` to `backend/package.json`?**
   _High betweenness centrality (0.005) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _170 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _171 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `[job_id]/page.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.08408163265306122 - nodes in this community are weakly interconnected._
 - **Should `backend/package.json` be split into smaller, more focused modules?**

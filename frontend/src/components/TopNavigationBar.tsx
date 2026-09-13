@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import {
@@ -37,7 +37,9 @@ interface MenuItem {
 
 export default function TopNavigationBar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [projectName, setProjectName] = useState<string>('');
+  const userMenuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const params = useParams();
   const router = useRouter();
@@ -45,6 +47,30 @@ export default function TopNavigationBar() {
   const projectId = (params?.project_id as string) || '';
 
   const displayName = user?.full_name || user?.email || 'User';
+
+  // Close user profile dropdown on outside click or Escape key
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setIsUserMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsUserMenuOpen(false);
+      }
+    };
+
+    if (isUserMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('keydown', handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isUserMenuOpen]);
 
   const handleLogout = async () => {
     await logout();
@@ -206,11 +232,40 @@ export default function TopNavigationBar() {
 
         {/* Profile & Logout */}
         <div className={styles.actionsContainer}>
-          <div className={styles.userBadge} title={displayName}>
-            <div className={styles.userAvatar}>
-              {displayName.charAt(0).toUpperCase()}
-            </div>
-            <span className={styles.userName}>{displayName}</span>
+          <div className={styles.userMenuWrapper} ref={userMenuRef}>
+            <button
+              type="button"
+              className={`${styles.userIconButton} ${isUserMenuOpen ? styles.userIconButtonActive : ''}`}
+              onClick={() => setIsUserMenuOpen((prev) => !prev)}
+              aria-label="User Profile"
+              aria-expanded={isUserMenuOpen}
+              aria-haspopup="true"
+              title={displayName}
+            >
+              <User size={19} />
+            </button>
+
+            {isUserMenuOpen && (
+              <div className={styles.userDropdown} role="menu">
+                <div className={styles.userDropdownHeader}>
+                  <div className={styles.userDropdownAvatar}>
+                    <User size={20} />
+                  </div>
+                  <div className={styles.userDropdownInfo}>
+                    <span className={styles.userDropdownLabel}>Logged in as</span>
+                    <strong className={styles.userDropdownName}>{displayName}</strong>
+                    {user?.email && user.full_name && (
+                      <span className={styles.userDropdownEmail}>{user.email}</span>
+                    )}
+                    {user?.skill_level !== undefined && (
+                      <span className={styles.userDropdownSkill}>
+                        Skill Level: <strong>{user.skill_level}</strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <button

@@ -92,7 +92,7 @@ export default function JobListPage() {
       console.error("Failed to fetch project jobs:", err);
       setError(
         err.response?.data?.message ||
-          "Failed to load project jobs from database. Please try again."
+        "Failed to load project jobs from database. Please try again."
       );
     } finally {
       setIsLoading(false);
@@ -399,9 +399,11 @@ export default function JobListPage() {
             <tbody className={styles.tableBody}>
               {filteredAndSortedJobs.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className={styles.emptyState}>
-                    <Briefcase size={36} className={styles.emptyIcon} />
-                    <p>No jobs found matching your filter criteria.</p>
+                  <td colSpan={8} className={styles.emptyTd}>
+                    <div className={styles.emptyState}>
+                      <Briefcase size={38} className={styles.emptyIcon} />
+                      <p className={styles.emptyText}>No jobs found matching your filter criteria.</p>
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -428,11 +430,10 @@ export default function JobListPage() {
                     {/* Type Badge */}
                     <td className={styles.td}>
                       <span
-                        className={`${styles.typeBadge} ${
-                          job.type === "quantitative"
+                        className={`${styles.typeBadge} ${job.type === "quantitative"
                             ? styles.typeQuantitative
                             : styles.typeQualitative
-                        }`}
+                          }`}
                       >
                         {job.type}
                       </span>
@@ -444,11 +445,11 @@ export default function JobListPage() {
                         <div className={styles.picAvatar}>
                           {job.pic.full_name
                             ? job.pic.full_name
-                                .split(" ")
-                                .map((n) => n[0])
-                                .slice(0, 2)
-                                .join("")
-                                .toUpperCase()
+                              .split(" ")
+                              .map((n) => n[0])
+                              .slice(0, 2)
+                              .join("")
+                              .toUpperCase()
                             : "U"}
                         </div>
                         <div className={styles.picInfo}>
@@ -549,9 +550,9 @@ export default function JobListPage() {
         /* Grid View */
         <div className={styles.gridView}>
           {filteredAndSortedJobs.length === 0 ? (
-            <div className={styles.emptyState} style={{ gridColumn: "1 / -1" }}>
-              <Briefcase size={40} className={styles.emptyIcon} />
-              <p>No jobs found matching your filter criteria.</p>
+            <div className={styles.emptyState} style={{ gridColumn: "1 / -1", padding: "4rem 1.5rem" }}>
+              <Briefcase size={42} className={styles.emptyIcon} />
+              <p className={styles.emptyText}>No jobs found matching your filter criteria.</p>
             </div>
           ) : (
             filteredAndSortedJobs.map((job) => (
@@ -568,11 +569,10 @@ export default function JobListPage() {
                     <h3 className={styles.cardTitle}>{job.title}</h3>
                   </div>
                   <span
-                    className={`${styles.typeBadge} ${
-                      job.type === "quantitative"
+                    className={`${styles.typeBadge} ${job.type === "quantitative"
                         ? styles.typeQuantitative
                         : styles.typeQualitative
-                    }`}
+                      }`}
                   >
                     {job.type}
                   </span>
@@ -584,11 +584,11 @@ export default function JobListPage() {
                     <div className={styles.picAvatar}>
                       {job.pic.full_name
                         ? job.pic.full_name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .slice(0, 2)
-                            .join("")
-                            .toUpperCase()
+                          .split(" ")
+                          .map((n) => n[0])
+                          .slice(0, 2)
+                          .join("")
+                          .toUpperCase()
                         : "U"}
                     </div>
                     <div className={styles.picInfo}>
