@@ -405,6 +405,32 @@ app.post("/api/projects/:projectId/jobs", requireAuth, async (req: Authenticated
   }
 });
 
+/**
+ * GET /api/projects/:projectId/jobs/:jobId
+ * Retrieves detailed job information including deliverables, tasks, PIC profile,
+ * progress, remaining hours, and enrolled members.
+ * Returns 403 if unauthorized or if project/job not found.
+ */
+app.get("/api/projects/:projectId/jobs/:jobId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const jobId = req.params.jobId as string;
+
+    const jobDetail = await projectService.getJobDetail(userId, projectId, jobId);
+
+    return res.status(200).json({
+      message: "Job details fetched successfully",
+      data: jobDetail,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to fetch job details",
+    });
+  }
+});
+
 // Run Server
 app.listen(PORT, () => {
   console.log(`ProjectFlow Backend running on port ${PORT}`);
