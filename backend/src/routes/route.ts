@@ -331,11 +331,6 @@ app.patch("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequ
     const projectId = req.params.projectId as string;
     const { name, end_date } = req.body;
 
-    console.log(req.body);
-
-    console.log(name);
-    console.log(end_date);
-
     const updated = await projectService.updateProject(userId, projectId, {
       name,
       end_date,
