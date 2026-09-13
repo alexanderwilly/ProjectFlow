@@ -485,6 +485,53 @@ app.patch("/api/projects/:projectId/jobs/:jobId", requireAuth, async (req: Authe
   }
 });
 
+/**
+ * GET /api/projects/:projectId/team
+ * Retrieves complete team workload details and metrics for a project.
+ */
+app.get("/api/projects/:projectId/team", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const teamData = await projectService.getProjectTeam(userId, projectId);
+
+    return res.status(200).json({
+      message: "Project team retrieved successfully",
+      data: teamData,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to retrieve project team",
+    });
+  }
+});
+
+/**
+ * POST /api/projects/:projectId/members
+ * Invites and enrolls a new member into a project - Project Leader only.
+ */
+app.post("/api/projects/:projectId/members", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const { user_id, role } = req.body;
+
+    const newEnrollment = await projectService.inviteProjectMember(userId, projectId, user_id, role);
+
+    return res.status(201).json({
+      message: "Team member enrolled successfully",
+      data: newEnrollment,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to enroll team member",
+    });
+  }
+});
+
 // Run Server
 app.listen(PORT, () => {
   console.log(`ProjectFlow Backend running on port ${PORT}`);

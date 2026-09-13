@@ -179,10 +179,15 @@
   box-sizing: border-box;
 }
 
-.btnCancel:hover {
+.btnCancel:hover:not(:disabled) {
   background-color: #f1f5f9;
   border-color: #94a3b8;
   color: #0f172a;
+}
+
+.btnCancel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .btnSubmit {
@@ -212,6 +217,26 @@
 .btnSubmit:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.btnSpinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  display: inline-block;
+  margin-right: 0.5rem;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 640px) {

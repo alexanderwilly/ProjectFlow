@@ -142,6 +142,35 @@ export interface ProjectEnrolledUser {
   role?: string;
 }
 
+export interface TeamMemberWorkload {
+  id: string;
+  fullName: string;
+  email: string;
+  skillLevel: number;
+  role: string;
+  isLeader: boolean;
+  dateJoined: string;
+  totalTasks: number;
+  completedTasks: number;
+  openedTasks: number;
+  overduedTasks: number;
+  totalEstimatedHours: number;
+  completedHours: number;
+  remainingHours: number;
+  progressPercentage: number;
+  workloadLevel: "low" | "moderate" | "high";
+  workloadLabel: string;
+}
+
+export interface ProjectTeamResponse {
+  project: {
+    id: string;
+    name: string;
+    isProjectLeader: boolean;
+  };
+  teamMembers: TeamMemberWorkload[];
+}
+
 export interface EnrichedProjectJob {
   id: string;
   project_id: string;
@@ -1818,6 +1847,284 @@ export class ProjectService {
     }
 
     return updatedJob;
+  }
+
+  /**
+   * Calculate total calendar days (inclusive) between two ISO date strings (e.g. YYYY-MM-DD)
+   */
+  private getTaskCalendarDays(startDateStr?: string, endDateStr?: string): number {
+    if (!startDateStr || !endDateStr) return 1;
+    const start = new Date(startDateStr).getTime();
+    const end = new Date(endDateStr).getTime();
+    if (isNaN(start) || isNaN(end) || end < start) return 1;
+    const diffDays = Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
+    return Math.max(1, diffDays);
+  }
+
+  /**
+   * Fetch complete team members and calculated workload metrics for a project.
+   * Access: Project members and Project Leader.
+   */
+  async getProjectTeam(userId: string, projectId: string): Promise<ProjectTeamResponse> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Access denied or resource not found.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // 1. Fetch Project Details
+    const { data: project, error: projError } = await this.supabaseClient
+      .from("projects")
+      .select("id, name, project_leader_uid")
+      .eq("id", projectId)
+      .maybeSingle();
+
+    if (projError || !project) {
+      const err: any = new Error("Access denied or resource not found.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // 2. Fetch Enrollments with User details
+    const { data: rawEnrollments, error: enrollError } = await this.supabaseClient
+      .from("project_enrollments")
+      .select(`
+        user_id,
+        role,
+        date_joined,
+        user:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .eq("project_id", projectId);
+
+    if (enrollError) {
+      throw new Error(enrollError.message || "Failed to fetch project enrollments.");
+    }
+
+    const enrollments = rawEnrollments || [];
+
+    // 3. Fetch all tasks under this project
+    const { data: rawJobs } = await this.supabaseClient
+      .from("jobs")
+      .select("id")
+      .eq("project_id", projectId);
+
+    const jobIds = (rawJobs || []).map((j: any) => j.id);
+    let deliverableIds: string[] = [];
+    if (jobIds.length > 0) {
+      const { data: rawDelivs } = await this.supabaseClient
+        .from("deliverables")
+        .select("id")
+        .in("job_id", jobIds);
+      deliverableIds = (rawDelivs || []).map((d: any) => d.id);
+    }
+
+    let tasks: any[] = [];
+    if (deliverableIds.length > 0) {
+      const { data: rawTasks, error: tasksError } = await this.supabaseClient
+        .from("tasks")
+        .select("id, deliverable_id, task_code, name, start_date, end_date, weight, progress, status, assignee_uid")
+        .in("deliverable_id", deliverableIds);
+
+      if (tasksError) {
+        throw new Error(tasksError.message || "Failed to fetch project tasks.");
+      }
+      tasks = rawTasks || [];
+    }
+
+    const now = new Date().getTime();
+
+    // 4. Aggregate metrics for each enrolled member
+    const teamMembers: TeamMemberWorkload[] = enrollments.map((e: any) => {
+      const userData = Array.isArray(e.user) ? e.user[0] : e.user;
+      const memberId = e.user_id;
+      const isLeader = project.project_leader_uid === memberId;
+      const role = isLeader ? "Project Lead" : (e.role === "leader" ? "Project Lead" : "Team Member");
+
+      const memberTasks = tasks.filter((t: any) => t.assignee_uid === memberId);
+
+      let totalEstimatedHours = 0;
+      let completedHours = 0;
+      let completedTasks = 0;
+      let openedTasks = 0;
+      let overduedTasks = 0;
+
+      for (const t of memberTasks) {
+        const days = this.getTaskCalendarDays(t.start_date, t.end_date);
+        const taskEstimatedHours = days * 8; // 8 working hours per calendar day
+        const taskProgress = typeof t.progress === "number" ? t.progress : 0;
+        const taskCompletedHours = taskEstimatedHours * (taskProgress / 100);
+
+        totalEstimatedHours += taskEstimatedHours;
+        completedHours += taskCompletedHours;
+
+        if (t.status === "Completed" || taskProgress >= 100) {
+          completedTasks += 1;
+        } else {
+          openedTasks += 1;
+          if (t.end_date) {
+            const taskEndTime = new Date(t.end_date).getTime();
+            if (!isNaN(taskEndTime) && taskEndTime < now) {
+              overduedTasks += 1;
+            }
+          }
+        }
+      }
+
+      const remainingHours = Math.max(0, totalEstimatedHours - completedHours);
+      const progressPercentage =
+        totalEstimatedHours > 0
+          ? Math.min(100, Math.round((completedHours / totalEstimatedHours) * 100))
+          : 0;
+
+      let workloadLevel: "low" | "moderate" | "high" = "low";
+      let workloadLabel = "Low Load";
+
+      if (remainingHours > 24) {
+        workloadLevel = "high";
+        workloadLabel = "High Load";
+      } else if (remainingHours >= 8) {
+        workloadLevel = "moderate";
+        workloadLabel = "Moderate Load";
+      } else {
+        workloadLevel = "low";
+        workloadLabel = "Low Load";
+      }
+
+      // Format dateJoined
+      let dateJoinedStr = "-";
+      if (e.date_joined) {
+        try {
+          const d = new Date(e.date_joined);
+          dateJoinedStr = d.toLocaleDateString("en-GB", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          });
+        } catch {
+          dateJoinedStr = e.date_joined;
+        }
+      }
+
+      return {
+        id: memberId,
+        fullName: userData?.full_name || "Team Member",
+        email: userData?.email || "",
+        skillLevel: userData?.skill_level || 1,
+        role,
+        isLeader,
+        dateJoined: dateJoinedStr,
+        totalTasks: memberTasks.length,
+        completedTasks,
+        openedTasks,
+        overduedTasks,
+        totalEstimatedHours: Math.round(totalEstimatedHours),
+        completedHours: Math.round(completedHours),
+        remainingHours: Math.round(remainingHours),
+        progressPercentage,
+        workloadLevel,
+        workloadLabel,
+      };
+    });
+
+    // Sort: Project Lead first, then alphabetical by full name
+    teamMembers.sort((a, b) => {
+      if (a.isLeader && !b.isLeader) return -1;
+      if (!a.isLeader && b.isLeader) return 1;
+      return a.fullName.localeCompare(b.fullName);
+    });
+
+    return {
+      project: {
+        id: project.id,
+        name: project.name,
+        isProjectLeader: !!access.isLeader,
+      },
+      teamMembers,
+    };
+  }
+
+  /**
+   * Invite a new member to a project - Project Leader only.
+   */
+  async inviteProjectMember(
+    userId: string,
+    projectId: string,
+    memberUserId: string,
+    role: string = "member"
+  ): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess || !access.isLeader) {
+      const err: any = new Error("Access denied or resource not found.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    if (!memberUserId) {
+      const err: any = new Error("User ID is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Verify user exists in users table
+    const { data: user, error: userError } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, email")
+      .eq("id", memberUserId)
+      .maybeSingle();
+
+    if (userError || !user) {
+      const err: any = new Error("User not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // Verify user is not already enrolled
+    const { data: existingEnrollment } = await this.supabaseClient
+      .from("project_enrollments")
+      .select("user_id")
+      .eq("project_id", projectId)
+      .eq("user_id", memberUserId)
+      .maybeSingle();
+
+    if (existingEnrollment) {
+      const err: any = new Error("User is already a member of this project.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const { data: newEnrollment, error: insertError } = await this.supabaseClient
+      .from("project_enrollments")
+      .insert({
+        project_id: projectId,
+        user_id: memberUserId,
+        role: role === "leader" ? "leader" : "member",
+        date_joined: new Date().toISOString(),
+      })
+      .select(`
+        user_id,
+        project_id,
+        role,
+        date_joined,
+        user:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .single();
+
+    if (insertError || !newEnrollment) {
+      throw new Error(insertError?.message || "Failed to enroll member in project.");
+    }
+
+    return newEnrollment;
   }
 }
 

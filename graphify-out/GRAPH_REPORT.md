@@ -1,16 +1,16 @@
 # Graph Report - ProjectFlow  (2026-09-13)
 
 ## Corpus Check
-- 67 files · ~83,974 words
+- 67 files · ~85,337 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 417 nodes · 560 edges · 33 communities (20 shown, 7 thin omitted)
+- 423 nodes · 571 edges · 33 communities (20 shown, 7 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 7 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `adf6d65d`
+- Built from commit: `23d1296c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -44,9 +44,9 @@
 - Window Icon Asset
 
 ## God Nodes (most connected - your core abstractions)
-1. `compilerOptions` - 16 edges
-2. `ProjectService` - 14 edges
-3. `api` - 11 edges
+1. `ProjectService` - 17 edges
+2. `compilerOptions` - 16 edges
+3. `api` - 13 edges
 4. `ProjectEnrolledUser` - 9 edges
 5. `EnrichedValidation` - 9 edges
 6. `AuthService` - 7 edges
@@ -93,8 +93,8 @@ Cohesion: 0.13
 Nodes (15): babel-plugin-react-compiler, eslint, eslint-config-next, devDependencies, babel-plugin-react-compiler, eslint, eslint-config-next, @types/node (+7 more)
 
 ### Community 5 - "project_service.ts"
-Cohesion: 0.09
-Nodes (22): CreateJobInput, CreateProjectInput, EnrichedDeliverableTask, EnrichedJobDeliverable, EnrichedProjectJob, JobDetailData, JobDetailResponse, ProjectAccessResult (+14 more)
+Cohesion: 0.08
+Nodes (24): CreateJobInput, CreateProjectInput, EnrichedDeliverableTask, EnrichedJobDeliverable, EnrichedProjectJob, JobDetailData, JobDetailResponse, ProjectAccessResult (+16 more)
 
 ### Community 6 - "dependencies"
 Cohesion: 0.13
@@ -113,8 +113,8 @@ Cohesion: 0.23
 Nodes (10): DashboardPage(), DashboardProject, formatToIndonesianDate(), parseIndonesianDate(), SortDirection, SortField, ViewMode, NewProjectFormData (+2 more)
 
 ### Community 11 - "[project_id]/page.tsx"
-Cohesion: 0.07
-Nodes (30): api, LoginPage(), geistMono, geistSans, metadata, formatDateTime(), formatToIndonesianDate(), ProjectDashboardData (+22 more)
+Cohesion: 0.06
+Nodes (36): api, LoginPage(), geistMono, geistSans, metadata, formatDateTime(), formatToIndonesianDate(), ProjectDashboardData (+28 more)
 
 ### Community 12 - "LeftNavigationBar.tsx"
 Cohesion: 0.40
@@ -149,25 +149,25 @@ Cohesion: 0.08
 Nodes (31): EnrichedDeliverableTask, EnrichedJobDeliverable, JobDetailData, JobDetailResponse, EnrichedJob, ProjectInfo, SortDirection, SortField (+23 more)
 
 ### Community 30 - "team.ts"
-Cohesion: 0.21
-Nodes (12): TeamWorkloadPage(), InviteMemberFormData, InviteMemberModal(), InviteMemberModalProps, User, getAllUsersOverallWorkload(), getProjectTeamWorkload(), getTaskCalendarDays() (+4 more)
+Cohesion: 0.43
+Nodes (6): getAllUsersOverallWorkload(), getProjectTeamWorkload(), getTaskCalendarDays(), getUserOverallWorkload(), UserOverallWorkload, WorkloadLevel
 
 ## Knowledge Gaps
-- **176 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+171 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 207 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **179 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+174 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 211 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `api` connect `[project_id]/page.tsx` to `admin-panel/page.tsx`, `[job_id]/page.tsx`, `dashboard/page.tsx`?**
-  _High betweenness centrality (0.033) - this node is a cross-community bridge._
+  _High betweenness centrality (0.044) - this node is a cross-community bridge._
 - **Why does `ProjectService` connect `ProjectService` to `route.ts`, `project_service.ts`?**
-  _High betweenness centrality (0.008) - this node is a cross-community bridge._
+  _High betweenness centrality (0.010) - this node is a cross-community bridge._
 - **Why does `dependencies` connect `dependencies` to `backend/package.json`?**
   _High betweenness centrality (0.005) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _176 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _179 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `backend/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
 - **Should `dependencies` be split into smaller, more focused modules?**

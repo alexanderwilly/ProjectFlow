@@ -1,21 +1,21 @@
 # Graph Report - ProjectFlow  (2026-09-13)
 
 ## Corpus Check
-- 67 files · ~83,025 words
+- 67 files · ~83,974 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 414 nodes · 554 edges · 34 communities (21 shown, 7 thin omitted)
+- 417 nodes · 560 edges · 33 communities (20 shown, 7 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 7 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7eea054d`
+- Built from commit: `adf6d65d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- workspace.ts
+- jobs.ts
 - backend/package.json
 - dependencies
 - compilerOptions
@@ -23,7 +23,6 @@
 - project_service.ts
 - dependencies
 - assignment/page.tsx
-- jobs/page.tsx
 - Next.js Build & Brand Assets
 - dashboard/page.tsx
 - [project_id]/page.tsx
@@ -46,36 +45,36 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `compilerOptions` - 16 edges
-2. `ProjectService` - 12 edges
-3. `api` - 10 edges
-4. `EnrichedValidation` - 9 edges
-5. `AuthService` - 7 edges
-6. `ProjectEnrolledUser` - 7 edges
+2. `ProjectService` - 14 edges
+3. `api` - 11 edges
+4. `ProjectEnrolledUser` - 9 edges
+5. `EnrichedValidation` - 9 edges
+6. `AuthService` - 7 edges
 7. `useAuth()` - 7 edges
-8. `getProjectEnrolledUsers()` - 7 edges
-9. `include` - 7 edges
-10. `EnrichedClaim` - 6 edges
+8. `include` - 7 edges
+9. `EnrichedClaim` - 6 edges
+10. `getProjectValidations()` - 6 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Vercel Platform Deployment` --references--> `Vercel Logo SVG`  [INFERRED]
   frontend/README.md → frontend/public/vercel.svg
 - `ProjectFlow Overview` --conceptually_related_to--> `Frontend Next.js App Readme`  [INFERRED]
   README.md → frontend/README.md
-- `EnrichedJob` --references--> `ProjectEnrolledUser`  [EXTRACTED]
-  frontend/src/app/user/dashboard/project/[project_id]/list/jobs/page.tsx → frontend/src/components/NewJobModal.tsx
 - `LoginPage()` --calls--> `useAuth()`  [EXTRACTED]
   frontend/src/app/(auth)/sign-in/page.tsx → frontend/src/contexts/AuthContext.tsx
 - `EnrichedDeliverableTask` --references--> `ProjectEnrolledUser`  [EXTRACTED]
+  frontend/src/app/user/dashboard/project/[project_id]/list/jobs/[job_id]/page.tsx → frontend/src/components/NewJobModal.tsx
+- `JobDetailData` --references--> `ProjectEnrolledUser`  [EXTRACTED]
   frontend/src/app/user/dashboard/project/[project_id]/list/jobs/[job_id]/page.tsx → frontend/src/components/NewJobModal.tsx
 
 ## Import Cycles
 - None detected.
 
-## Communities (34 total, 7 thin omitted)
+## Communities (33 total, 7 thin omitted)
 
-### Community 0 - "workspace.ts"
-Cohesion: 0.32
-Nodes (9): MyTasksWorkspacePage(), SubmitClaimModal(), SubmitClaimModalProps, getUserWorkspaceHierarchy(), UserWorkspaceData, WorkspaceDeliverable, WorkspaceJob, WorkspaceSubtask (+1 more)
+### Community 0 - "jobs.ts"
+Cohesion: 0.15
+Nodes (22): MyTasksWorkspacePage(), SubmitClaimModal(), SubmitClaimModalProps, calculateClaimedProgress(), calculateJobProgress(), calculateValidatedProgress(), Deliverable, EnrichedDeliverable (+14 more)
 
 ### Community 1 - "backend/package.json"
 Cohesion: 0.08
@@ -95,7 +94,7 @@ Nodes (15): babel-plugin-react-compiler, eslint, eslint-config-next, devDependen
 
 ### Community 5 - "project_service.ts"
 Cohesion: 0.09
-Nodes (21): CreateJobInput, CreateProjectInput, EnrichedDeliverableTask, EnrichedJobDeliverable, EnrichedProjectJob, JobDetailData, JobDetailResponse, ProjectAccessResult (+13 more)
+Nodes (22): CreateJobInput, CreateProjectInput, EnrichedDeliverableTask, EnrichedJobDeliverable, EnrichedProjectJob, JobDetailData, JobDetailResponse, ProjectAccessResult (+14 more)
 
 ### Community 6 - "dependencies"
 Cohesion: 0.13
@@ -104,10 +103,6 @@ Nodes (15): dependencies, body-parser, cookie-parser, cors, dotenv, express, hel
 ### Community 7 - "assignment/page.tsx"
 Cohesion: 0.39
 Nodes (6): AssignmentLogPage(), formatDateTime(), TabType, AssignmentHistoryRecord, EnrichedAssignmentHistory, getProjectAssignmentHistory()
-
-### Community 8 - "jobs/page.tsx"
-Cohesion: 0.20
-Nodes (9): EnrichedJob, ProjectInfo, SortDirection, SortField, TypeFilter, ViewMode, NewJobFormData, NewJobModal() (+1 more)
 
 ### Community 9 - "Next.js Build & Brand Assets"
 Cohesion: 0.25
@@ -151,7 +146,7 @@ Nodes (16): supabaseClient, AuthenticatedRequest, authService, requireAuth(), ap
 
 ### Community 25 - "[job_id]/page.tsx"
 Cohesion: 0.08
-Nodes (35): EnrichedDeliverableTask, EnrichedJobDeliverable, JobDetailData, JobDetailResponse, EditDeliverableFormData, EditDeliverableModal(), EditDeliverableModalProps, EditJobFormData (+27 more)
+Nodes (31): EnrichedDeliverableTask, EnrichedJobDeliverable, JobDetailData, JobDetailResponse, EnrichedJob, ProjectInfo, SortDirection, SortField (+23 more)
 
 ### Community 30 - "team.ts"
 Cohesion: 0.21
@@ -165,10 +160,10 @@ Nodes (12): TeamWorkloadPage(), InviteMemberFormData, InviteMemberModal(), Invit
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `api` connect `[project_id]/page.tsx` to `admin-panel/page.tsx`, `[job_id]/page.tsx`, `dashboard/page.tsx`, `jobs/page.tsx`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+- **Why does `api` connect `[project_id]/page.tsx` to `admin-panel/page.tsx`, `[job_id]/page.tsx`, `dashboard/page.tsx`?**
+  _High betweenness centrality (0.033) - this node is a cross-community bridge._
 - **Why does `ProjectService` connect `ProjectService` to `route.ts`, `project_service.ts`?**
-  _High betweenness centrality (0.006) - this node is a cross-community bridge._
+  _High betweenness centrality (0.008) - this node is a cross-community bridge._
 - **Why does `dependencies` connect `dependencies` to `backend/package.json`?**
   _High betweenness centrality (0.005) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**

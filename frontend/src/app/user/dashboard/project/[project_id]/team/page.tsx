@@ -1,83 +1,78 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { useParams } from "next/navigation";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useParams, useRouter } from "next/navigation";
 import {
   Users,
   Search,
   AlertCircle,
 } from "lucide-react";
-import projectsData from "@/db/projects.json";
-import usersData from "@/db/users.json";
-import currentUser from "@/db/current_user.json";
-import { getProjectTeamWorkload, TeamMemberWorkload } from "@/lib/data/team";
-import InviteMemberModal, { InviteMemberFormData } from "@/components/InviteMemberModal";
+import { api } from "@/app/api/axios";
+import { TeamMemberWorkload } from "@/lib/data/team";
+import InviteMemberModal from "@/components/InviteMemberModal";
 import styles from "./team.module.css";
+
+interface ProjectTeamData {
+  project: {
+    id: string;
+    name: string;
+    isProjectLeader: boolean;
+  };
+  teamMembers: TeamMemberWorkload[];
+}
 
 export default function TeamWorkloadPage() {
   const params = useParams();
+  const router = useRouter();
   const projectId = (params?.project_id as string) || "";
 
-  // Get project info
-  const project = projectsData.find((p) => p.id === projectId);
-  const projectName = project ? project.name : `Project ${projectId}`;
-
-  // Check if current user is Project Leader
-  const isProjectLeader = useMemo(() => {
-    if (!project || !currentUser) return false;
-    return project.project_leader_uid === currentUser.id;
-  }, [project]);
+  // Data states
+  const [data, setData] = useState<ProjectTeamData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
 
   // Modal state
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [customInvitedMembers, setCustomInvitedMembers] = useState<TeamMemberWorkload[]>([]);
 
-  // Load baseline team workload data
-  const baseMembers = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectTeamWorkload(projectId);
-  }, [projectId]);
+  // Fetch project team from database
+  const fetchTeamData = useCallback(async () => {
+    if (!projectId) return;
 
-  // Combine baseline and invited members
-  const teamMembers = useMemo(() => {
-    return [...baseMembers, ...customInvitedMembers];
-  }, [baseMembers, customInvitedMembers]);
+    try {
+      setIsLoading(true);
+      setError(null);
+
+      const res = await api.get(`/projects/${projectId}/team`);
+      setData(res.data?.data || null);
+    } catch (err: any) {
+      console.error("Failed to load project team data:", err);
+      if (err.response?.status === 403 || err.response?.status === 404) {
+        router.replace("/user/forbidden");
+        return;
+      }
+      setError(err.response?.data?.message || "Failed to load team data.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [projectId, router]);
+
+  useEffect(() => {
+    fetchTeamData();
+  }, [fetchTeamData]);
+
+  // Derived values
+  const project = data?.project;
+  const projectName = project ? project.name : `Project ${projectId}`;
+  const isProjectLeader = !!project?.isProjectLeader;
+  const teamMembers = useMemo(() => data?.teamMembers || [], [data]);
 
   // Enrolled user IDs to filter out from invite modal
   const enrolledUserIds = useMemo(() => {
     return teamMembers.map((m) => m.id);
   }, [teamMembers]);
-
-  // Handle member invitation
-  const handleInviteMember = (data: InviteMemberFormData) => {
-    const user = usersData.find((u) => u.id === data.user_id);
-    if (!user) return;
-
-    const newMember: TeamMemberWorkload = {
-      id: user.id,
-      fullName: user.full_name,
-      email: user.email,
-      skillLevel: user.skill_level || 0,
-      role: data.role,
-      isLeader: data.role === "Project Lead",
-      dateJoined: "Today",
-      totalTasks: 0,
-      completedTasks: 0,
-      openedTasks: 0,
-      overduedTasks: 0,
-      totalEstimatedHours: 0,
-      completedHours: 0,
-      remainingHours: 0,
-      progressPercentage: 0,
-      workloadLevel: "low",
-      workloadLabel: "Low Load",
-    };
-
-    setCustomInvitedMembers((prev) => [...prev, newMember]);
-  };
 
   // Filter team members based on search
   const filteredMembers = useMemo(() => {
@@ -118,6 +113,33 @@ export default function TeamWorkloadPage() {
         return styles.workloadPillLow;
     }
   };
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading team & workload data...</p>
+          <p className={styles.loadingSubtext}>Fetching project members and task progress from database</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Error state
+  if (error || !data) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.errorContainer}>
+          <p className={styles.errorText}>{error || "Team data could not be loaded."}</p>
+          <button type="button" className={styles.retryBtn} onClick={fetchTeamData}>
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.container}>
@@ -260,9 +282,10 @@ export default function TeamWorkloadPage() {
         <InviteMemberModal
           isOpen={isInviteModalOpen}
           onClose={() => setIsInviteModalOpen(false)}
+          projectId={projectId}
           projectName={projectName}
           enrolledUserIds={enrolledUserIds}
-          onSubmit={handleInviteMember}
+          onSuccess={fetchTeamData}
         />
       )}
     </div>
