@@ -325,6 +325,7 @@ export default function JobDetailPage() {
   // Handle Edit Job Submit
   const handleEditJobSubmit = (formData: EditJobFormData) => {
     setJobOverrides(formData);
+    fetchJobDetail();
   };
 
   // Handle Edit Deliverable Submit
@@ -784,6 +785,7 @@ export default function JobDetailPage() {
           isOpen={isEditJobModalOpen}
           onClose={() => setIsEditJobModalOpen(false)}
           projectId={projectId}
+          jobId={jobDetail.id}
           projectName={jobDetail.projectName || project?.name || `Project ${projectId}`}
           initialData={{
             job_code: jobDetail.job_code,
@@ -792,6 +794,11 @@ export default function JobDetailPage() {
             type: jobDetail.type,
             minimal_job_level: jobDetail.minimal_job_level,
             estimated_hours: jobDetail.estimated_hours,
+          }}
+          enrolledUsers={enrolledMembers}
+          onSuccess={() => {
+            setJobOverrides(null);
+            fetchJobDetail();
           }}
           onSubmit={handleEditJobSubmit}
         />

@@ -431,6 +431,60 @@ app.get("/api/projects/:projectId/jobs/:jobId", requireAuth, async (req: Authent
   }
 });
 
+/**
+ * GET /api/projects/:projectId/members
+ * Retrieves all enrolled members for a project.
+ */
+app.get("/api/projects/:projectId/members", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const members = await projectService.getProjectMembers(userId, projectId);
+
+    return res.status(200).json({
+      message: "Project members retrieved successfully",
+      data: members,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to retrieve project members",
+    });
+  }
+});
+
+/**
+ * PATCH /api/projects/:projectId/jobs/:jobId
+ * Updates job details (title, pic_uid, type, minimal_job_level, estimated_hours) - Project Leader only.
+ */
+app.patch("/api/projects/:projectId/jobs/:jobId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const jobId = req.params.jobId as string;
+    const { title, pic_uid, type, minimal_job_level, estimated_hours } = req.body;
+
+    const updatedJob = await projectService.updateJob(userId, projectId, jobId, {
+      title,
+      pic_uid,
+      type,
+      minimal_job_level: Number(minimal_job_level),
+      estimated_hours: Number(estimated_hours),
+    });
+
+    return res.status(200).json({
+      message: `Job "${updatedJob.job_code}" updated successfully`,
+      data: updatedJob,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to update job",
+    });
+  }
+});
+
 // Run Server
 app.listen(PORT, () => {
   console.log(`ProjectFlow Backend running on port ${PORT}`);

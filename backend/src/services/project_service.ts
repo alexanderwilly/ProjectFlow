@@ -186,6 +186,14 @@ export interface CreateJobInput {
   end_date?: string;
 }
 
+export interface UpdateJobInput {
+  title: string;
+  pic_uid: string;
+  type: "quantitative" | "qualitative";
+  minimal_job_level: number;
+  estimated_hours: number;
+}
+
 export interface EnrichedDeliverableTask {
   id: string;
   deliverable_id: string;
@@ -1647,6 +1655,169 @@ export class ProjectService {
       job: jobDetailData,
       enrolledMembers,
     };
+  }
+
+  /**
+   * Fetch all enrolled members for a project.
+   * Access: Project members and leaders.
+   */
+  async getProjectMembers(
+    userId: string,
+    projectId: string
+  ): Promise<ProjectEnrolledUser[]> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Access denied or resource not found.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const { data: rawEnrollments, error: enrollError } = await this.supabaseClient
+      .from("project_enrollments")
+      .select(`
+        user_id,
+        role,
+        user:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .eq("project_id", projectId);
+
+    if (enrollError) {
+      throw new Error(enrollError.message || "Failed to fetch enrolled members.");
+    }
+
+    return (rawEnrollments || []).map((e: any) => {
+      const u = Array.isArray(e.user) ? e.user[0] : e.user;
+      return {
+        id: e.user_id,
+        full_name: u?.full_name || "Team Member",
+        email: u?.email || "",
+        skill_level: u?.skill_level || 1,
+        role: e.role,
+      };
+    });
+  }
+
+  /**
+   * Update an existing job in a project.
+   * Access: Project Leader only.
+   */
+  async updateJob(
+    userId: string,
+    projectId: string,
+    jobId: string,
+    data: UpdateJobInput
+  ): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess || !access.isLeader) {
+      const err: any = new Error("Access denied or resource not found.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // Verify job exists in this project
+    const { data: existingJob, error: findError } = await this.supabaseClient
+      .from("jobs")
+      .select("id, job_code")
+      .eq("id", jobId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    if (findError || !existingJob) {
+      const err: any = new Error("Access denied or resource not found.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // Validation
+    if (!data.title || !data.title.trim()) {
+      const err: any = new Error("Job Title is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!data.pic_uid) {
+      const err: any = new Error("Person in Charge (PIC) is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!data.type || (data.type !== "quantitative" && data.type !== "qualitative")) {
+      const err: any = new Error("Job Type must be 'quantitative' or 'qualitative'.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (data.minimal_job_level < 1 || data.minimal_job_level > 20) {
+      const err: any = new Error("Minimal Job Level must be between 1 and 20.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!data.estimated_hours || data.estimated_hours <= 0) {
+      const err: any = new Error("Estimated Hours must be greater than 0.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Verify selected PIC is enrolled in the project
+    const { data: enrollment, error: enrollError } = await this.supabaseClient
+      .from("project_enrollments")
+      .select("user_id")
+      .eq("project_id", projectId)
+      .eq("user_id", data.pic_uid)
+      .maybeSingle();
+
+    if (enrollError || !enrollment) {
+      const err: any = new Error("Selected PIC is not enrolled in this project.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Update job in database
+    const { data: updatedJob, error: updateError } = await this.supabaseClient
+      .from("jobs")
+      .update({
+        title: data.title.trim(),
+        pic_uid: data.pic_uid,
+        type: data.type,
+        minimal_job_level: data.minimal_job_level,
+        estimated_hours: data.estimated_hours,
+        modified_at: new Date().toISOString(),
+      })
+      .eq("id", jobId)
+      .eq("project_id", projectId)
+      .select(`
+        id,
+        project_id,
+        job_code,
+        title,
+        pic_uid,
+        type,
+        minimal_job_level,
+        estimated_hours,
+        start_date,
+        end_date,
+        created_at,
+        modified_at,
+        pic:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .single();
+
+    if (updateError || !updatedJob) {
+      throw new Error(updateError?.message || "Failed to update job.");
+    }
+
+    return updatedJob;
   }
 }
 

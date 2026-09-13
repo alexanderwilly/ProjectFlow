@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import { X, AlertCircle, Clock } from "lucide-react";
 import { toast } from "react-toastify";
-import { getProjectEnrolledUsers, User } from "@/lib/data/jobs";
+import { api } from "@/app/api/axios";
+import { ProjectEnrolledUser } from "@/components/NewJobModal";
 import styles from "./EditJobModal.module.css";
 
 export interface EditJobFormData {
@@ -19,17 +20,23 @@ interface EditJobModalProps {
   isOpen: boolean;
   onClose: () => void;
   projectId: string;
+  jobId?: string;
   projectName: string;
   initialData: EditJobFormData;
-  onSubmit: (data: EditJobFormData) => void;
+  enrolledUsers?: ProjectEnrolledUser[];
+  onSuccess?: () => void | Promise<void>;
+  onSubmit?: (data: EditJobFormData) => void | Promise<void>;
 }
 
 export default function EditJobModal({
   isOpen,
   onClose,
   projectId,
+  jobId,
   projectName,
   initialData,
+  enrolledUsers,
+  onSuccess,
   onSubmit,
 }: EditJobModalProps) {
   // Form State initialized from initialData
@@ -46,28 +53,54 @@ export default function EditJobModal({
     initialData?.estimated_hours ?? 40
   );
 
-  // Load enrolled users for this project
-  const enrolledUsers: User[] = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectEnrolledUsers(projectId);
-  }, [projectId]);
+  // Dynamic project members state
+  const [members, setMembers] = useState<ProjectEnrolledUser[]>(enrolledUsers || []);
+  const [isLoadingMembers, setIsLoadingMembers] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Fetch enrolled users if not supplied via props
+  useEffect(() => {
+    if (isOpen && (!enrolledUsers || enrolledUsers.length === 0) && projectId) {
+      let isMounted = true;
+      setIsLoadingMembers(true);
+      api
+        .get(`/projects/${projectId}/members`)
+        .then((res) => {
+          if (isMounted && res.data?.data) {
+            setMembers(res.data.data);
+          }
+        })
+        .catch((err) => {
+          console.error("Failed to load project members:", err);
+        })
+        .finally(() => {
+          if (isMounted) setIsLoadingMembers(false);
+        });
+      return () => {
+        isMounted = false;
+      };
+    } else if (enrolledUsers && enrolledUsers.length > 0) {
+      setMembers(enrolledUsers);
+    }
+  }, [isOpen, projectId, enrolledUsers]);
 
   // Sync state whenever modal opens or initialData changes
   useEffect(() => {
     if (isOpen && initialData) {
-      setJobCode(initialData.job_code);
-      setTitle(initialData.title);
-      setPicUid(initialData.pic_uid);
-      setType(initialData.type);
-      setMinimalJobLevel(initialData.minimal_job_level);
-      setEstimatedHours(initialData.estimated_hours);
+      setJobCode(initialData.job_code || "");
+      setTitle(initialData.title || "");
+      setPicUid(initialData.pic_uid || "");
+      setType(initialData.type || "quantitative");
+      setMinimalJobLevel(initialData.minimal_job_level ?? 10);
+      setEstimatedHours(initialData.estimated_hours ?? 40);
+      setIsSubmitting(false);
     }
   }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 
   // Selected PIC info for warning check
-  const selectedPic = enrolledUsers.find((u) => u.id === picUid);
+  const selectedPic = members.find((u) => u.id === picUid);
   const isPicBelowMinLevel = selectedPic
     ? selectedPic.skill_level < minimalJobLevel
     : false;
@@ -76,8 +109,10 @@ export default function EditJobModal({
   const workingDays = (estimatedHours / 8).toFixed(1);
 
   // Form Submit Handler
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (isSubmitting) return;
 
     if (!title.trim()) {
       toast.error("Please enter a Job Title.");
@@ -105,19 +140,43 @@ export default function EditJobModal({
       estimated_hours: Number(estimatedHours),
     };
 
-    // Trigger Toastify notification
-    toast.success(`Job "${jobCode}" updated successfully!`);
+    try {
+      setIsSubmitting(true);
 
-    // Submit and close
-    onSubmit(updatedJob);
-    onClose();
+      // Backend API call if jobId & projectId exist
+      if (jobId && projectId) {
+        await api.patch(`/projects/${projectId}/jobs/${jobId}`, {
+          title: updatedJob.title,
+          pic_uid: updatedJob.pic_uid,
+          type: updatedJob.type,
+          minimal_job_level: updatedJob.minimal_job_level,
+          estimated_hours: updatedJob.estimated_hours,
+        });
+      }
+
+      toast.success(`Job "${jobCode}" updated successfully!`);
+
+      if (onSubmit) {
+        await onSubmit(updatedJob);
+      }
+      if (onSuccess) {
+        await onSuccess();
+      }
+
+      onClose();
+    } catch (err: any) {
+      console.error("Failed to update job:", err);
+      toast.error(err.response?.data?.message || "Failed to update job.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div
       className={styles.modalBackdrop}
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (e.target === e.currentTarget && !isSubmitting) {
           onClose();
         }
       }}
@@ -137,6 +196,7 @@ export default function EditJobModal({
             type="button"
             className={styles.closeBtn}
             onClick={onClose}
+            disabled={isSubmitting}
             aria-label="Close modal"
           >
             <X size={18} />
@@ -172,6 +232,7 @@ export default function EditJobModal({
                 onChange={(e) =>
                   setType(e.target.value as "quantitative" | "qualitative")
                 }
+                disabled={isSubmitting}
                 required
               >
                 <option value="quantitative">Quantitative</option>
@@ -190,6 +251,7 @@ export default function EditJobModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Core Game Engine Architecture"
+                disabled={isSubmitting}
                 required
                 autoFocus
               />
@@ -204,14 +266,19 @@ export default function EditJobModal({
                 className={styles.select}
                 value={picUid}
                 onChange={(e) => setPicUid(e.target.value)}
+                disabled={isSubmitting || isLoadingMembers}
                 required
               >
-                {enrolledUsers.length === 0 ? (
+                {isLoadingMembers ? (
+                  <option value="" disabled>
+                    Loading project members...
+                  </option>
+                ) : members.length === 0 ? (
                   <option value="" disabled>
                     No assigned users found in this project
                   </option>
                 ) : (
-                  enrolledUsers.map((user) => (
+                  members.map((user) => (
                     <option key={user.id} value={user.id}>
                       {user.full_name} - (Level {user.skill_level})
                     </option>
@@ -244,6 +311,7 @@ export default function EditJobModal({
                     Math.max(1, Math.min(20, parseInt(e.target.value) || 1))
                   )
                 }
+                disabled={isSubmitting}
                 required
               />
             </div>
@@ -264,6 +332,7 @@ export default function EditJobModal({
                     Math.max(1, parseFloat(e.target.value) || 1)
                   )
                 }
+                disabled={isSubmitting}
                 required
               />
               <div className={styles.helperRow}>
@@ -282,11 +351,23 @@ export default function EditJobModal({
               type="button"
               className={styles.btnCancel}
               onClick={onClose}
+              disabled={isSubmitting}
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
-              Save Changes
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className={styles.btnSpinner} />
+                  <span>Saving changes...</span>
+                </>
+              ) : (
+                "Save Changes"
+              )}
             </button>
           </div>
         </form>
