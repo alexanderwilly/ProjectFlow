@@ -1884,6 +1884,93 @@ export class ProjectService {
   }
 
   /**
+   * Delete a job from a project.
+   * Cascade deletes child deliverables, tasks, and validations.
+   * Access: Project Leader only.
+   */
+  async deleteJob(
+    userId: string,
+    projectId: string,
+    jobId: string
+  ): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess || !access.isLeader) {
+      const err: any = new Error("Access denied. Only the Project Leader can delete jobs.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // Verify job exists in this project
+    const { data: existingJob, error: findError } = await this.supabaseClient
+      .from("jobs")
+      .select("id, job_code, title")
+      .eq("id", jobId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    if (findError || !existingJob) {
+      const err: any = new Error("Job not found in this project.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 1. Find all deliverables under this job
+    const { data: deliverables } = await this.supabaseClient
+      .from("deliverables")
+      .select("id")
+      .eq("job_id", jobId);
+
+    const deliverableIds = (deliverables || []).map((d: any) => d.id);
+
+    // 2. If deliverables exist, find child tasks
+    if (deliverableIds.length > 0) {
+      const { data: childTasks } = await this.supabaseClient
+        .from("tasks")
+        .select("id")
+        .in("deliverable_id", deliverableIds);
+
+      const taskIds = (childTasks || []).map((t: any) => t.id);
+
+      // 3. Delete validations linked to these tasks
+      if (taskIds.length > 0) {
+        await this.supabaseClient
+          .from("validations")
+          .delete()
+          .in("task_id", taskIds);
+
+        // 4. Delete tasks
+        await this.supabaseClient
+          .from("tasks")
+          .delete()
+          .in("id", taskIds);
+      }
+
+      // 5. Delete deliverables
+      await this.supabaseClient
+        .from("deliverables")
+        .delete()
+        .eq("job_id", jobId);
+    }
+
+    // 6. Delete the job
+    const { error: deleteError } = await this.supabaseClient
+      .from("jobs")
+      .delete()
+      .eq("id", jobId)
+      .eq("project_id", projectId);
+
+    if (deleteError) {
+      throw new Error(deleteError.message || "Failed to delete job.");
+    }
+
+    return {
+      id: jobId,
+      job_code: existingJob.job_code,
+      title: existingJob.title,
+    };
+  }
+
+  /**
    * Calculate total calendar days (inclusive) between two ISO date strings (e.g. YYYY-MM-DD)
    */
   private getTaskCalendarDays(startDateStr?: string, endDateStr?: string): number {

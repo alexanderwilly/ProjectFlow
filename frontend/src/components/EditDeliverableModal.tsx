@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
+import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
 import styles from "./EditDeliverableModal.module.css";
 
 export interface EditDeliverableFormData {
@@ -50,6 +51,7 @@ export default function EditDeliverableModal({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
 
   // Sync state when modal opens or initialData changes
   useEffect(() => {
@@ -59,6 +61,7 @@ export default function EditDeliverableModal({
       setWorkloadWeight(initialData.workload_weight ?? 0);
       setIsSubmitting(false);
       setIsDeleting(false);
+      setIsConfirmDeleteOpen(false);
     }
   }, [isOpen, initialData]);
 
@@ -113,13 +116,8 @@ export default function EditDeliverableModal({
     }
   };
 
-  // Handle deliverable deletion
-  const handleDelete = async () => {
-    const confirmDelete = window.confirm(
-      `Are you sure you want to delete deliverable "${deliverableCode}"?\n\nAll tasks associated with this deliverable will also be permanently deleted. This action cannot be undone.`
-    );
-    if (!confirmDelete) return;
-
+  // Handle deliverable deletion confirmed via ConfirmDeleteModal
+  const handleConfirmDelete = async () => {
     if (projectId && jobId) {
       setIsDeleting(true);
       try {
@@ -127,6 +125,7 @@ export default function EditDeliverableModal({
           `/projects/${projectId}/jobs/${jobId}/deliverables/${initialData.id}`
         );
         toast.success(`Deliverable "${deliverableCode}" deleted successfully!`);
+        setIsConfirmDeleteOpen(false);
         if (onSuccess) await onSuccess();
         onClose();
       } catch (err: any) {
@@ -137,6 +136,7 @@ export default function EditDeliverableModal({
       }
     } else {
       toast.info("Delete action simulated.");
+      setIsConfirmDeleteOpen(false);
       onClose();
     }
   };
@@ -234,21 +234,12 @@ export default function EditDeliverableModal({
               <button
                 type="button"
                 className={styles.btnDelete}
-                onClick={handleDelete}
+                onClick={() => setIsConfirmDeleteOpen(true)}
                 disabled={isSubmitting || isDeleting}
                 title="Delete Deliverable"
               >
-                {isDeleting ? (
-                  <>
-                    <span className={styles.btnSpinner} />
-                    <span>Deleting...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 size={15} />
-                    <span>Delete Deliverable</span>
-                  </>
-                )}
+                <Trash2 size={15} />
+                <span>Delete Deliverable</span>
               </button>
             )}
 
@@ -277,6 +268,22 @@ export default function EditDeliverableModal({
           </div>
         </form>
       </div>
+
+      {/* Confirmation Modal to Cancel or Delete */}
+      <ConfirmDeleteModal
+        isOpen={isConfirmDeleteOpen}
+        onClose={() => {
+          if (!isDeleting) setIsConfirmDeleteOpen(false);
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Delete Deliverable"
+        itemType="deliverable"
+        itemCode={deliverableCode}
+        itemName={name}
+        warningMessage="All tasks associated with this deliverable will also be permanently deleted. This action cannot be undone."
+        confirmBtnText="Delete Deliverable"
+        isDeleting={isDeleting}
+      />
     </div>
   );
 }

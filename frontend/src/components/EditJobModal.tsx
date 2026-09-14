@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, AlertCircle, Clock } from "lucide-react";
+import { X, AlertCircle, Clock, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
+import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
 import styles from "./EditJobModal.module.css";
 
 export interface EditJobFormData {
@@ -25,6 +26,7 @@ interface EditJobModalProps {
   initialData: EditJobFormData;
   enrolledUsers?: ProjectEnrolledUser[];
   onSuccess?: () => void | Promise<void>;
+  onDeleteSuccess?: () => void | Promise<void>;
   onSubmit?: (data: EditJobFormData) => void | Promise<void>;
 }
 
@@ -37,6 +39,7 @@ export default function EditJobModal({
   initialData,
   enrolledUsers,
   onSuccess,
+  onDeleteSuccess,
   onSubmit,
 }: EditJobModalProps) {
   // Form State initialized from initialData
@@ -57,6 +60,8 @@ export default function EditJobModal({
   const [members, setMembers] = useState<ProjectEnrolledUser[]>(enrolledUsers || []);
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Fetch enrolled users if not supplied via props
   useEffect(() => {
@@ -94,6 +99,8 @@ export default function EditJobModal({
       setMinimalJobLevel(initialData.minimal_job_level ?? 10);
       setEstimatedHours(initialData.estimated_hours ?? 40);
       setIsSubmitting(false);
+      setIsConfirmDeleteOpen(false);
+      setIsDeleting(false);
     }
   }, [isOpen, initialData]);
 
@@ -172,11 +179,35 @@ export default function EditJobModal({
     }
   };
 
+  // Confirm delete handler called from ConfirmDeleteModal
+  const handleConfirmDelete = async () => {
+    if (!projectId || !jobId) return;
+
+    setIsDeleting(true);
+    try {
+      await api.delete(`/projects/${projectId}/jobs/${jobId}`);
+      toast.success(`Job "${jobCode}" deleted successfully!`);
+      setIsConfirmDeleteOpen(false);
+      onClose();
+
+      if (onDeleteSuccess) {
+        await onDeleteSuccess();
+      } else if (onSuccess) {
+        await onSuccess();
+      }
+    } catch (err: any) {
+      console.error("Failed to delete job:", err);
+      toast.error(err.response?.data?.message || "Failed to delete job.");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div
       className={styles.modalBackdrop}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isSubmitting) {
+        if (e.target === e.currentTarget && !isSubmitting && !isDeleting) {
           onClose();
         }
       }}
@@ -347,18 +378,31 @@ export default function EditJobModal({
 
           {/* Footer Actions */}
           <div className={styles.modalFooter}>
+            {jobId && projectId && (
+              <button
+                type="button"
+                className={styles.btnDelete}
+                onClick={() => setIsConfirmDeleteOpen(true)}
+                disabled={isSubmitting || isDeleting}
+                title="Delete Job"
+              >
+                <Trash2 size={15} />
+                <span>Delete Job</span>
+              </button>
+            )}
+
             <button
               type="button"
               className={styles.btnCancel}
               onClick={onClose}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isDeleting}
             >
               Cancel
             </button>
             <button
               type="submit"
               className={styles.btnSubmit}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isDeleting}
             >
               {isSubmitting ? (
                 <>
@@ -372,6 +416,22 @@ export default function EditJobModal({
           </div>
         </form>
       </div>
+
+      {/* Confirmation Modal to Cancel or Delete */}
+      <ConfirmDeleteModal
+        isOpen={isConfirmDeleteOpen}
+        onClose={() => {
+          if (!isDeleting) setIsConfirmDeleteOpen(false);
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Delete Job"
+        itemType="job"
+        itemCode={jobCode}
+        itemName={title}
+        warningMessage="This will permanently delete this job along with all associated deliverables, tasks, and validation records. This action cannot be undone."
+        confirmBtnText="Delete Job"
+        isDeleting={isDeleting}
+      />
     </div>
   );
 }

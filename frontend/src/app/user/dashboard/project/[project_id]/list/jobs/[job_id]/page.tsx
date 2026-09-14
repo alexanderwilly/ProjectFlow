@@ -639,6 +639,9 @@ export default function JobDetailPage() {
           }}
           enrolledUsers={enrolledMembers}
           onSuccess={fetchJobDetail}
+          onDeleteSuccess={() => {
+            router.replace(`/user/dashboard/project/${projectId}/list/jobs`);
+          }}
         />
       )}
 

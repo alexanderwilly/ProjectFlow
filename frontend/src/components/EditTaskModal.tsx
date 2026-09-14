@@ -5,6 +5,7 @@ import { X, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
+import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
 import styles from "./EditTaskModal.module.css";
 
 export interface EditTaskFormData {
@@ -63,6 +64,7 @@ export default function EditTaskModal({
   const [assigneeUid, setAssigneeUid] = useState(initialData?.assignee_uid || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
 
   // Sync state when modal opens or initialData changes
   useEffect(() => {
@@ -75,6 +77,7 @@ export default function EditTaskModal({
       setAssigneeUid(initialData.assignee_uid);
       setIsSubmitting(false);
       setIsDeleting(false);
+      setIsConfirmDeleteOpen(false);
     }
   }, [isOpen, initialData]);
 
@@ -161,13 +164,8 @@ export default function EditTaskModal({
     }
   };
 
-  // Delete Task Handler
-  const handleDelete = async () => {
-    const confirmDelete = window.confirm(
-      `Are you sure you want to delete task "${taskCode}"?\n\nThis will permanently remove the task and all associated validator/work logs. This action cannot be undone.`
-    );
-    if (!confirmDelete) return;
-
+  // Delete Task Handler confirmed via ConfirmDeleteModal
+  const handleConfirmDelete = async () => {
     if (projectId && jobId && deliverableId) {
       setIsDeleting(true);
       try {
@@ -175,6 +173,7 @@ export default function EditTaskModal({
           `/projects/${projectId}/jobs/${jobId}/deliverables/${deliverableId}/tasks/${initialData.id}`
         );
         toast.success(`Task "${taskCode}" deleted successfully!`);
+        setIsConfirmDeleteOpen(false);
         if (onSuccess) await onSuccess();
         onClose();
       } catch (err: any) {
@@ -185,6 +184,7 @@ export default function EditTaskModal({
       }
     } else {
       toast.info("Task deletion simulated.");
+      setIsConfirmDeleteOpen(false);
       onClose();
     }
   };
@@ -351,21 +351,12 @@ export default function EditTaskModal({
               <button
                 type="button"
                 className={styles.btnDelete}
-                onClick={handleDelete}
+                onClick={() => setIsConfirmDeleteOpen(true)}
                 disabled={isSubmitting || isDeleting}
                 title="Delete Task"
               >
-                {isDeleting ? (
-                  <>
-                    <span className={styles.btnSpinner} />
-                    <span>Deleting...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 size={15} />
-                    <span>Delete Task</span>
-                  </>
-                )}
+                <Trash2 size={15} />
+                <span>Delete Task</span>
               </button>
             )}
 
@@ -394,6 +385,22 @@ export default function EditTaskModal({
           </div>
         </form>
       </div>
+
+      {/* Confirmation Modal to Cancel or Delete */}
+      <ConfirmDeleteModal
+        isOpen={isConfirmDeleteOpen}
+        onClose={() => {
+          if (!isDeleting) setIsConfirmDeleteOpen(false);
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Delete Task"
+        itemType="task"
+        itemCode={taskCode}
+        itemName={name}
+        warningMessage="This will permanently remove this task and all associated validator logs. This action cannot be undone."
+        confirmBtnText="Delete Task"
+        isDeleting={isDeleting}
+      />
     </div>
   );
 }

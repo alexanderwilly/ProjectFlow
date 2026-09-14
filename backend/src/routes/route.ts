@@ -486,6 +486,30 @@ app.patch("/api/projects/:projectId/jobs/:jobId", requireAuth, async (req: Authe
 });
 
 /**
+ * DELETE /api/projects/:projectId/jobs/:jobId
+ * Deletes a job from a project - Project Leader only.
+ */
+app.delete("/api/projects/:projectId/jobs/:jobId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const jobId = req.params.jobId as string;
+
+    const result = await projectService.deleteJob(userId, projectId, jobId);
+
+    return res.status(200).json({
+      message: `Job "${result.job_code}" deleted successfully`,
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to delete job",
+    });
+  }
+});
+
+/**
  * GET /api/projects/:projectId/team
  * Retrieves complete team workload details and metrics for a project.
  */
