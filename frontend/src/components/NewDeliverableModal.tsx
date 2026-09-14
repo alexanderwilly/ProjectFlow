@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
 import styles from "./NewDeliverableModal.module.css";
 
 export interface NewDeliverableFormData {
@@ -17,7 +18,10 @@ interface NewDeliverableModalProps {
   jobCode: string;
   jobTitle: string;
   defaultDeliverableCode: string;
-  onSubmit: (data: NewDeliverableFormData) => void;
+  projectId?: string;
+  jobId?: string;
+  onSuccess?: () => void | Promise<void>;
+  onSubmit?: (data: NewDeliverableFormData) => void;
 }
 
 export default function NewDeliverableModal({
@@ -26,25 +30,30 @@ export default function NewDeliverableModal({
   jobCode,
   jobTitle,
   defaultDeliverableCode,
+  projectId,
+  jobId,
+  onSuccess,
   onSubmit,
 }: NewDeliverableModalProps) {
   const [deliverableCode, setDeliverableCode] = useState(defaultDeliverableCode);
   const [name, setName] = useState("");
   const [workloadWeight, setWorkloadWeight] = useState<number | string>(20);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset form when modal opens
   useEffect(() => {
     if (isOpen) {
       setDeliverableCode(defaultDeliverableCode);
       setName("");
-      setWorkloadWeight(0);
+      setWorkloadWeight(20);
+      setIsSubmitting(false);
     }
   }, [isOpen, defaultDeliverableCode]);
 
   if (!isOpen) return null;
 
   // Handle form submission
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!deliverableCode.trim()) {
@@ -63,18 +72,30 @@ export default function NewDeliverableModal({
       return;
     }
 
-    const newDeliverable: NewDeliverableFormData = {
+    const payload: NewDeliverableFormData = {
       deliverable_code: deliverableCode.trim(),
       name: name.trim(),
       workload_weight: weightNum,
     };
 
-    // Trigger confirmation toast
-    toast.success(`Deliverable "${deliverableCode.trim()}" created successfully!`);
-
-    // Submit and close modal
-    onSubmit(newDeliverable);
-    onClose();
+    if (projectId && jobId) {
+      setIsSubmitting(true);
+      try {
+        await api.post(`/projects/${projectId}/jobs/${jobId}/deliverables`, payload);
+        toast.success(`Deliverable "${deliverableCode.trim()}" created successfully!`);
+        if (onSuccess) await onSuccess();
+        onClose();
+      } catch (err: any) {
+        console.error("Failed to create deliverable:", err);
+        toast.error(err.response?.data?.message || "Failed to create deliverable.");
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else {
+      toast.success(`Deliverable "${deliverableCode.trim()}" created successfully!`);
+      if (onSubmit) onSubmit(payload);
+      onClose();
+    }
   };
 
   return (
@@ -167,11 +188,23 @@ export default function NewDeliverableModal({
               type="button"
               className={styles.btnCancel}
               onClick={onClose}
+              disabled={isSubmitting}
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
-              Create Deliverable
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className={styles.btnSpinner} />
+                  <span>Creating...</span>
+                </>
+              ) : (
+                "Create Deliverable"
+              )}
             </button>
           </div>
         </form>

@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X } from "lucide-react";
+import { X, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
 import styles from "./EditDeliverableModal.module.css";
 
 export interface EditDeliverableFormData {
@@ -23,7 +24,10 @@ interface EditDeliverableModalProps {
     name: string;
     workload_weight?: number;
   };
-  onSubmit: (data: EditDeliverableFormData) => void;
+  projectId?: string;
+  jobId?: string;
+  onSuccess?: () => void | Promise<void>;
+  onSubmit?: (data: EditDeliverableFormData) => void;
 }
 
 export default function EditDeliverableModal({
@@ -32,6 +36,9 @@ export default function EditDeliverableModal({
   jobCode,
   jobTitle,
   initialData,
+  projectId,
+  jobId,
+  onSuccess,
   onSubmit,
 }: EditDeliverableModalProps) {
   const [deliverableCode, setDeliverableCode] = useState(
@@ -41,6 +48,8 @@ export default function EditDeliverableModal({
   const [workloadWeight, setWorkloadWeight] = useState<number | string>(
     initialData?.workload_weight ?? 0
   );
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Sync state when modal opens or initialData changes
   useEffect(() => {
@@ -48,13 +57,15 @@ export default function EditDeliverableModal({
       setDeliverableCode(initialData.deliverable_code);
       setName(initialData.name);
       setWorkloadWeight(initialData.workload_weight ?? 0);
+      setIsSubmitting(false);
+      setIsDeleting(false);
     }
   }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 
   // Handle form submission
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!name.trim()) {
@@ -68,26 +79,73 @@ export default function EditDeliverableModal({
       return;
     }
 
-    const updatedDeliverable: EditDeliverableFormData = {
-      id: initialData.id,
-      deliverable_code: deliverableCode,
+    const payload = {
       name: name.trim(),
       workload_weight: weightNum,
     };
 
-    // Trigger confirmation toast
-    toast.success(`Deliverable "${deliverableCode}" updated successfully!`);
+    if (projectId && jobId) {
+      setIsSubmitting(true);
+      try {
+        await api.patch(
+          `/projects/${projectId}/jobs/${jobId}/deliverables/${initialData.id}`,
+          payload
+        );
+        toast.success(`Deliverable "${deliverableCode}" updated successfully!`);
+        if (onSuccess) await onSuccess();
+        onClose();
+      } catch (err: any) {
+        console.error("Failed to update deliverable:", err);
+        toast.error(err.response?.data?.message || "Failed to update deliverable.");
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else {
+      const updatedDeliverable: EditDeliverableFormData = {
+        id: initialData.id,
+        deliverable_code: deliverableCode,
+        name: name.trim(),
+        workload_weight: weightNum,
+      };
+      toast.success(`Deliverable "${deliverableCode}" updated successfully!`);
+      if (onSubmit) onSubmit(updatedDeliverable);
+      onClose();
+    }
+  };
 
-    // Submit and close modal
-    onSubmit(updatedDeliverable);
-    onClose();
+  // Handle deliverable deletion
+  const handleDelete = async () => {
+    const confirmDelete = window.confirm(
+      `Are you sure you want to delete deliverable "${deliverableCode}"?\n\nAll tasks associated with this deliverable will also be permanently deleted. This action cannot be undone.`
+    );
+    if (!confirmDelete) return;
+
+    if (projectId && jobId) {
+      setIsDeleting(true);
+      try {
+        await api.delete(
+          `/projects/${projectId}/jobs/${jobId}/deliverables/${initialData.id}`
+        );
+        toast.success(`Deliverable "${deliverableCode}" deleted successfully!`);
+        if (onSuccess) await onSuccess();
+        onClose();
+      } catch (err: any) {
+        console.error("Failed to delete deliverable:", err);
+        toast.error(err.response?.data?.message || "Failed to delete deliverable.");
+      } finally {
+        setIsDeleting(false);
+      }
+    } else {
+      toast.info("Delete action simulated.");
+      onClose();
+    }
   };
 
   return (
     <div
       className={styles.modalBackdrop}
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (e.target === e.currentTarget && !isSubmitting && !isDeleting) {
           onClose();
         }
       }}
@@ -108,6 +166,7 @@ export default function EditDeliverableModal({
             className={styles.closeBtn}
             onClick={onClose}
             aria-label="Close modal"
+            disabled={isSubmitting || isDeleting}
           >
             <X size={18} />
           </button>
@@ -143,6 +202,7 @@ export default function EditDeliverableModal({
               placeholder="e.g. State Machine & Scene Transition Manager"
               required
               autoFocus
+              disabled={isSubmitting || isDeleting}
             />
           </div>
 
@@ -162,6 +222,7 @@ export default function EditDeliverableModal({
                 onChange={(e) => setWorkloadWeight(e.target.value)}
                 placeholder="e.g. 20"
                 required
+                disabled={isSubmitting || isDeleting}
               />
               <span className={styles.suffix}>%</span>
             </div>
@@ -169,15 +230,49 @@ export default function EditDeliverableModal({
 
           {/* Footer Actions */}
           <div className={styles.modalFooter}>
+            {projectId && jobId && (
+              <button
+                type="button"
+                className={styles.btnDelete}
+                onClick={handleDelete}
+                disabled={isSubmitting || isDeleting}
+                title="Delete Deliverable"
+              >
+                {isDeleting ? (
+                  <>
+                    <span className={styles.btnSpinner} />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={15} />
+                    <span>Delete Deliverable</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               className={styles.btnCancel}
               onClick={onClose}
+              disabled={isSubmitting || isDeleting}
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
-              Save Changes
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isSubmitting || isDeleting}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className={styles.btnSpinner} />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                "Save Changes"
+              )}
             </button>
           </div>
         </form>

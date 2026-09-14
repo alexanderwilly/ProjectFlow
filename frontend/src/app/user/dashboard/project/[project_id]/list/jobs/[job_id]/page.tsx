@@ -19,11 +19,11 @@ import {
 } from "lucide-react";
 import { api } from "@/app/api/axios";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
-import NewDeliverableModal, { NewDeliverableFormData } from "@/components/NewDeliverableModal";
-import NewTaskModal, { NewTaskFormData } from "@/components/NewTaskModal";
-import EditJobModal, { EditJobFormData } from "@/components/EditJobModal";
-import EditDeliverableModal, { EditDeliverableFormData } from "@/components/EditDeliverableModal";
-import EditTaskModal, { EditTaskFormData } from "@/components/EditTaskModal";
+import NewDeliverableModal from "@/components/NewDeliverableModal";
+import NewTaskModal from "@/components/NewTaskModal";
+import EditJobModal from "@/components/EditJobModal";
+import EditDeliverableModal from "@/components/EditDeliverableModal";
+import EditTaskModal from "@/components/EditTaskModal";
 import styles from "./job-detail.module.css";
 
 export interface EnrichedDeliverableTask {
@@ -122,13 +122,6 @@ export default function JobDetailPage() {
     task: EnrichedDeliverableTask;
   } | null>(null);
 
-  // Local overrides for UI interactivity
-  const [jobOverrides, setJobOverrides] = useState<Partial<EditJobFormData> | null>(null);
-  const [customDeliverables, setCustomDeliverables] = useState<EnrichedJobDeliverable[]>([]);
-  const [customTasks, setCustomTasks] = useState<Record<string, EnrichedDeliverableTask[]>>({});
-  const [deliverableOverrides, setDeliverableOverrides] = useState<Record<string, Partial<EditDeliverableFormData>>>({});
-  const [taskOverrides, setTaskOverrides] = useState<Record<string, Partial<EditTaskFormData>>>({});
-
   // Fetch job detail from backend
   const fetchJobDetail = useCallback(async () => {
     if (!projectId || !jobId) return;
@@ -166,183 +159,27 @@ export default function JobDetailPage() {
   };
 
   const project = data?.project;
-  const rawJobDetail = data?.job;
+  const jobDetail = data?.job || null;
   const enrolledMembers = useMemo(() => data?.enrolledMembers || [], [data]);
 
-  // Derived job detail with applied user overrides
-  const jobDetail = useMemo(() => {
-    if (!rawJobDetail) return null;
-    if (!jobOverrides) return rawJobDetail;
-
-    const pic = jobOverrides.pic_uid
-      ? enrolledMembers.find((u) => u.id === jobOverrides.pic_uid) || rawJobDetail.pic
-      : rawJobDetail.pic;
-
-    const estimatedHours = jobOverrides.estimated_hours ?? rawJobDetail.estimated_hours;
-    const minimalJobLevel = jobOverrides.minimal_job_level ?? rawJobDetail.minimal_job_level;
-    const picMeetsMinLevel = pic.skill_level >= minimalJobLevel;
-
-    return {
-      ...rawJobDetail,
-      title: jobOverrides.title ?? rawJobDetail.title,
-      type: jobOverrides.type ?? rawJobDetail.type,
-      pic_uid: jobOverrides.pic_uid ?? rawJobDetail.pic_uid,
-      pic,
-      minimal_job_level: minimalJobLevel,
-      estimated_hours: estimatedHours,
-      picMeetsMinLevel,
-    };
-  }, [rawJobDetail, jobOverrides, enrolledMembers]);
-
   // Role permissions
-  const isProjectLeader = !!rawJobDetail?.isProjectLeader;
-  const isJobPic = !!rawJobDetail?.isJobPic;
-  const canManageDeliverablesAndTasks = !!rawJobDetail?.canManageDeliverablesAndTasks;
+  const isProjectLeader = !!jobDetail?.isProjectLeader;
+  const isJobPic = !!jobDetail?.isJobPic;
+  const canManageDeliverablesAndTasks = !!jobDetail?.canManageDeliverablesAndTasks;
 
   // Project end date constraint
   const projectEndDate = project?.end_date;
 
-  // Combine raw deliverables, user-created deliverables, newly added tasks, and applied edits
   const allDeliverables: EnrichedJobDeliverable[] = useMemo(() => {
-    const base = [...(jobDetail?.deliverables || []), ...customDeliverables];
-    return base.map((d) => {
-      const delivOverride = deliverableOverrides[d.id];
-      const extraTasks = customTasks[d.id] || [];
-      const initialTasks = [...d.tasks, ...extraTasks];
-
-      const updatedTasks = initialTasks.map((t) => {
-        const tOverride = taskOverrides[t.id];
-        if (!tOverride) return t;
-
-        const assignee = tOverride.assignee_uid
-          ? enrolledMembers.find((u) => u.id === tOverride.assignee_uid) || t.assignee
-          : t.assignee;
-
-        return {
-          ...t,
-          name: tOverride.name ?? t.name,
-          start_date: tOverride.start_date ?? t.start_date,
-          end_date: tOverride.end_date ?? t.end_date,
-          weight: tOverride.weight ?? t.weight,
-          assignee_uid: tOverride.assignee_uid ?? t.assignee_uid,
-          assignee,
-        };
-      });
-
-      const totalWeight = updatedTasks.reduce((sum, t) => sum + (t.weight || 0), 0);
-      let totalProgress = 0;
-      if (updatedTasks.length > 0) {
-        if (totalWeight > 0) {
-          totalProgress = Math.round(
-            updatedTasks.reduce((sum, t) => sum + (t.progress * t.weight) / totalWeight, 0)
-          );
-        } else {
-          totalProgress = Math.round(
-            updatedTasks.reduce((sum, t) => sum + t.progress, 0) / updatedTasks.length
-          );
-        }
-      }
-
-      return {
-        ...d,
-        name: delivOverride?.name ?? d.name,
-        workload_weight: delivOverride?.workload_weight ?? d.workload_weight,
-        tasks: updatedTasks,
-        totalWeight,
-        totalProgress,
-      };
-    });
-  }, [jobDetail, customDeliverables, customTasks, deliverableOverrides, taskOverrides, enrolledMembers]);
+    return jobDetail?.deliverables || [];
+  }, [jobDetail]);
 
   // Total tasks across all deliverables in this job
   const totalTasksInJob = useMemo(() => {
     return allDeliverables.reduce((sum, d) => sum + d.tasks.length, 0);
   }, [allDeliverables]);
 
-  const allTasksInJob = useMemo(() => {
-    return allDeliverables.flatMap((d) => d.tasks);
-  }, [allDeliverables]);
-
-  const jobProgress = useMemo(() => {
-    if (allTasksInJob.length === 0) return 0;
-    const sum = allTasksInJob.reduce((acc, t) => acc + (t.progress || 0), 0);
-    return Math.round(sum / allTasksInJob.length);
-  }, [allTasksInJob]);
-
-  // Handle Create Deliverable
-  const handleCreateDeliverable = (formData: NewDeliverableFormData) => {
-    const newDeliverable: EnrichedJobDeliverable = {
-      id: `d_new_${Date.now()}`,
-      job_id: jobId,
-      deliverable_code: formData.deliverable_code,
-      name: formData.name,
-      workload_weight: formData.workload_weight,
-      created_at: new Date().toISOString(),
-      modified_at: new Date().toISOString(),
-      tasks: [],
-      totalWeight: 0,
-      totalProgress: 0,
-    };
-
-    setCustomDeliverables((prev) => [...prev, newDeliverable]);
-  };
-
-  // Handle Create Task
-  const handleCreateTask = (formData: NewTaskFormData) => {
-    if (!activeDeliverableForTask) return;
-    const assignee = enrolledMembers.find((u) => u.id === formData.assignee_uid) || {
-      id: formData.assignee_uid,
-      full_name: "Assigned User",
-      email: "",
-      skill_level: 0,
-    };
-
-    const newTask: EnrichedDeliverableTask = {
-      id: `t_new_${Date.now()}`,
-      deliverable_id: activeDeliverableForTask.id,
-      task_code: formData.task_code,
-      name: formData.name,
-      start_date: formData.start_date,
-      end_date: formData.end_date,
-      weight: formData.weight,
-      progress: 0,
-      status: "Pending Start",
-      assignee_uid: formData.assignee_uid,
-      created_at: new Date().toISOString(),
-      modified_at: new Date().toISOString(),
-      assignee,
-    };
-
-    setCustomTasks((prev) => ({
-      ...prev,
-      [activeDeliverableForTask.id]: [
-        ...(prev[activeDeliverableForTask.id] || []),
-        newTask,
-      ],
-    }));
-  };
-
-  // Handle Edit Job Submit
-  const handleEditJobSubmit = (formData: EditJobFormData) => {
-    setJobOverrides(formData);
-    fetchJobDetail();
-  };
-
-  // Handle Edit Deliverable Submit
-  const handleEditDeliverableSubmit = (formData: EditDeliverableFormData) => {
-    setDeliverableOverrides((prev) => ({
-      ...prev,
-      [formData.id]: formData,
-    }));
-  };
-
-  // Handle Edit Task Submit
-  const handleEditTaskSubmit = (formData: EditTaskFormData) => {
-    setTaskOverrides((prev) => ({
-      ...prev,
-      [formData.id]: formData,
-    }));
-  };
+  const jobProgress = jobDetail?.jobProgress ?? 0;
 
   // Format date helper
   const formatDate = (dateStr?: string) => {
@@ -545,11 +382,11 @@ export default function JobDetailPage() {
                 <div className={styles.picAvatar}>
                   {jobDetail.pic.full_name
                     ? jobDetail.pic.full_name
-                        .split(" ")
-                        .map((n) => n[0])
-                        .slice(0, 2)
-                        .join("")
-                        .toUpperCase()
+                      .split(" ")
+                      .map((n) => n[0])
+                      .slice(0, 2)
+                      .join("")
+                      .toUpperCase()
                     : "U"}
                 </div>
                 <span className={styles.picName}>{jobDetail.pic.full_name}</span>
@@ -759,10 +596,12 @@ export default function JobDetailPage() {
       <NewDeliverableModal
         isOpen={isNewDeliverableModalOpen}
         onClose={() => setIsNewDeliverableModalOpen(false)}
+        projectId={projectId}
+        jobId={jobId}
         jobCode={jobDetail.job_code}
         jobTitle={jobDetail.title}
         defaultDeliverableCode={`OUT${allDeliverables.length + 1}`}
-        onSubmit={handleCreateDeliverable}
+        onSuccess={fetchJobDetail}
       />
 
       {/* Create New Task Modal */}
@@ -771,11 +610,14 @@ export default function JobDetailPage() {
           isOpen={!!activeDeliverableForTask}
           onClose={() => setActiveDeliverableForTask(null)}
           projectId={projectId}
+          jobId={jobId}
+          deliverableId={activeDeliverableForTask.id}
           deliverableCode={activeDeliverableForTask.deliverable_code}
           deliverableName={activeDeliverableForTask.name}
           defaultTaskCode={`TASK${totalTasksInJob + 1}`}
           projectEndDate={projectEndDate}
-          onSubmit={handleCreateTask}
+          enrolledUsers={enrolledMembers}
+          onSuccess={fetchJobDetail}
         />
       )}
 
@@ -796,11 +638,7 @@ export default function JobDetailPage() {
             estimated_hours: jobDetail.estimated_hours,
           }}
           enrolledUsers={enrolledMembers}
-          onSuccess={() => {
-            setJobOverrides(null);
-            fetchJobDetail();
-          }}
-          onSubmit={handleEditJobSubmit}
+          onSuccess={fetchJobDetail}
         />
       )}
 
@@ -809,6 +647,8 @@ export default function JobDetailPage() {
         <EditDeliverableModal
           isOpen={!!editingDeliverable}
           onClose={() => setEditingDeliverable(null)}
+          projectId={projectId}
+          jobId={jobId}
           jobCode={jobDetail.job_code}
           jobTitle={jobDetail.title}
           initialData={{
@@ -817,7 +657,7 @@ export default function JobDetailPage() {
             name: editingDeliverable.name,
             workload_weight: editingDeliverable.workload_weight,
           }}
-          onSubmit={handleEditDeliverableSubmit}
+          onSuccess={fetchJobDetail}
         />
       )}
 
@@ -827,6 +667,8 @@ export default function JobDetailPage() {
           isOpen={!!editingTask}
           onClose={() => setEditingTask(null)}
           projectId={projectId}
+          jobId={jobId}
+          deliverableId={editingTask.deliverable.id}
           deliverableCode={editingTask.deliverable.deliverable_code}
           deliverableName={editingTask.deliverable.name}
           projectEndDate={projectEndDate}
@@ -839,7 +681,8 @@ export default function JobDetailPage() {
             weight: editingTask.task.weight,
             assignee_uid: editingTask.task.assignee_uid,
           }}
-          onSubmit={handleEditTaskSubmit}
+          enrolledUsers={enrolledMembers}
+          onSuccess={fetchJobDetail}
         />
       )}
     </div>

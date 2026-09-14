@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { X } from "lucide-react";
 import { toast } from "react-toastify";
-import { getProjectEnrolledUsers, User } from "@/lib/data/jobs";
+import { api } from "@/app/api/axios";
+import { ProjectEnrolledUser } from "@/components/NewJobModal";
 import styles from "./NewTaskModal.module.css";
 
 export interface NewTaskFormData {
@@ -19,21 +20,29 @@ interface NewTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   projectId: string;
+  jobId?: string;
+  deliverableId?: string;
   deliverableCode: string;
   deliverableName: string;
   defaultTaskCode: string;
   projectEndDate?: string;
-  onSubmit: (data: NewTaskFormData) => void;
+  enrolledUsers?: ProjectEnrolledUser[];
+  onSuccess?: () => void | Promise<void>;
+  onSubmit?: (data: NewTaskFormData) => void;
 }
 
 export default function NewTaskModal({
   isOpen,
   onClose,
   projectId,
+  jobId,
+  deliverableId,
   deliverableCode,
   deliverableName,
   defaultTaskCode,
   projectEndDate,
+  enrolledUsers = [],
+  onSuccess,
   onSubmit,
 }: NewTaskModalProps) {
   // Get today's ISO date string
@@ -57,12 +66,7 @@ export default function NewTaskModal({
   const [endDate, setEndDate] = useState(defaultEndDateStr);
   const [weight, setWeight] = useState<number>(5);
   const [assigneeUid, setAssigneeUid] = useState("");
-
-  // Load enrolled users for this project
-  const enrolledUsers: User[] = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectEnrolledUsers(projectId);
-  }, [projectId]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset form when modal opens
   useEffect(() => {
@@ -72,6 +76,7 @@ export default function NewTaskModal({
       setStartDate(todayStr);
       setEndDate(defaultEndDateStr);
       setWeight(5);
+      setIsSubmitting(false);
       if (enrolledUsers.length > 0) {
         setAssigneeUid(enrolledUsers[0].id);
       } else {
@@ -83,7 +88,7 @@ export default function NewTaskModal({
   if (!isOpen) return null;
 
   // Form Submit Handler
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!taskCode.trim()) {
@@ -131,7 +136,7 @@ export default function NewTaskModal({
       return;
     }
 
-    const newTask: NewTaskFormData = {
+    const payload: NewTaskFormData = {
       task_code: taskCode.trim(),
       name: name.trim(),
       start_date: startDate,
@@ -140,12 +145,27 @@ export default function NewTaskModal({
       assignee_uid: assigneeUid,
     };
 
-    // Trigger Toastify notification
-    toast.success(`Task "${taskCode.trim()}" created successfully!`);
-
-    // Submit and close
-    onSubmit(newTask);
-    onClose();
+    if (projectId && jobId && deliverableId) {
+      setIsSubmitting(true);
+      try {
+        await api.post(
+          `/projects/${projectId}/jobs/${jobId}/deliverables/${deliverableId}/tasks`,
+          payload
+        );
+        toast.success(`Task "${taskCode.trim()}" created successfully!`);
+        if (onSuccess) await onSuccess();
+        onClose();
+      } catch (err: any) {
+        console.error("Failed to create task:", err);
+        toast.error(err.response?.data?.message || "Failed to create task.");
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else {
+      toast.success(`Task "${taskCode.trim()}" created successfully!`);
+      if (onSubmit) onSubmit(payload);
+      onClose();
+    }
   };
 
   return (
@@ -300,11 +320,23 @@ export default function NewTaskModal({
               type="button"
               className={styles.btnCancel}
               onClick={onClose}
+              disabled={isSubmitting}
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
-              Create Task
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className={styles.btnSpinner} />
+                  <span>Creating...</span>
+                </>
+              ) : (
+                "Create Task"
+              )}
             </button>
           </div>
         </form>

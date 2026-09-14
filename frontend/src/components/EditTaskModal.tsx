@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
-import { X } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { X, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
-import { getProjectEnrolledUsers, User } from "@/lib/data/jobs";
+import { api } from "@/app/api/axios";
+import { ProjectEnrolledUser } from "@/components/NewJobModal";
 import styles from "./EditTaskModal.module.css";
 
 export interface EditTaskFormData {
@@ -20,6 +21,8 @@ interface EditTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   projectId: string;
+  jobId?: string;
+  deliverableId?: string;
   deliverableCode: string;
   deliverableName: string;
   initialData: {
@@ -32,17 +35,23 @@ interface EditTaskModalProps {
     assignee_uid: string;
   };
   projectEndDate?: string;
-  onSubmit: (data: EditTaskFormData) => void;
+  enrolledUsers?: ProjectEnrolledUser[];
+  onSuccess?: () => void | Promise<void>;
+  onSubmit?: (data: EditTaskFormData) => void;
 }
 
 export default function EditTaskModal({
   isOpen,
   onClose,
   projectId,
+  jobId,
+  deliverableId,
   deliverableCode,
   deliverableName,
   initialData,
   projectEndDate,
+  enrolledUsers = [],
+  onSuccess,
   onSubmit,
 }: EditTaskModalProps) {
   // Form State initialized from initialData
@@ -52,12 +61,8 @@ export default function EditTaskModal({
   const [endDate, setEndDate] = useState(initialData?.end_date || "");
   const [weight, setWeight] = useState<number>(initialData?.weight ?? 5);
   const [assigneeUid, setAssigneeUid] = useState(initialData?.assignee_uid || "");
-
-  // Load enrolled users for this project
-  const enrolledUsers: User[] = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectEnrolledUsers(projectId);
-  }, [projectId]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Sync state when modal opens or initialData changes
   useEffect(() => {
@@ -68,13 +73,15 @@ export default function EditTaskModal({
       setEndDate(initialData.end_date);
       setWeight(initialData.weight ?? 5);
       setAssigneeUid(initialData.assignee_uid);
+      setIsSubmitting(false);
+      setIsDeleting(false);
     }
   }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 
   // Form Submit Handler
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!name.trim()) {
@@ -114,9 +121,7 @@ export default function EditTaskModal({
       return;
     }
 
-    const updatedTask: EditTaskFormData = {
-      id: initialData.id,
-      task_code: taskCode,
+    const payload = {
       name: name.trim(),
       start_date: startDate,
       end_date: endDate,
@@ -124,19 +129,71 @@ export default function EditTaskModal({
       assignee_uid: assigneeUid,
     };
 
-    // Trigger Toastify notification
-    toast.success(`Task "${taskCode}" updated successfully!`);
+    if (projectId && jobId && deliverableId) {
+      setIsSubmitting(true);
+      try {
+        await api.patch(
+          `/projects/${projectId}/jobs/${jobId}/deliverables/${deliverableId}/tasks/${initialData.id}`,
+          payload
+        );
+        toast.success(`Task "${taskCode}" updated successfully!`);
+        if (onSuccess) await onSuccess();
+        onClose();
+      } catch (err: any) {
+        console.error("Failed to update task:", err);
+        toast.error(err.response?.data?.message || "Failed to update task.");
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else {
+      const updatedTask: EditTaskFormData = {
+        id: initialData.id,
+        task_code: taskCode,
+        name: name.trim(),
+        start_date: startDate,
+        end_date: endDate,
+        weight: Math.round(weight),
+        assignee_uid: assigneeUid,
+      };
+      toast.success(`Task "${taskCode}" updated successfully!`);
+      if (onSubmit) onSubmit(updatedTask);
+      onClose();
+    }
+  };
 
-    // Submit and close
-    onSubmit(updatedTask);
-    onClose();
+  // Delete Task Handler
+  const handleDelete = async () => {
+    const confirmDelete = window.confirm(
+      `Are you sure you want to delete task "${taskCode}"?\n\nThis will permanently remove the task and all associated validator/work logs. This action cannot be undone.`
+    );
+    if (!confirmDelete) return;
+
+    if (projectId && jobId && deliverableId) {
+      setIsDeleting(true);
+      try {
+        await api.delete(
+          `/projects/${projectId}/jobs/${jobId}/deliverables/${deliverableId}/tasks/${initialData.id}`
+        );
+        toast.success(`Task "${taskCode}" deleted successfully!`);
+        if (onSuccess) await onSuccess();
+        onClose();
+      } catch (err: any) {
+        console.error("Failed to delete task:", err);
+        toast.error(err.response?.data?.message || "Failed to delete task.");
+      } finally {
+        setIsDeleting(false);
+      }
+    } else {
+      toast.info("Task deletion simulated.");
+      onClose();
+    }
   };
 
   return (
     <div
       className={styles.modalBackdrop}
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (e.target === e.currentTarget && !isSubmitting && !isDeleting) {
           onClose();
         }
       }}
@@ -160,6 +217,7 @@ export default function EditTaskModal({
             className={styles.closeBtn}
             onClick={onClose}
             aria-label="Close modal"
+            disabled={isSubmitting || isDeleting}
           >
             <X size={18} />
           </button>
@@ -201,6 +259,7 @@ export default function EditTaskModal({
                   )
                 }
                 required
+                disabled={isSubmitting || isDeleting}
               />
             </div>
 
@@ -217,6 +276,7 @@ export default function EditTaskModal({
                 placeholder="e.g. Implement Finite State Machine Router"
                 required
                 autoFocus
+                disabled={isSubmitting || isDeleting}
               />
             </div>
 
@@ -237,6 +297,7 @@ export default function EditTaskModal({
                   }
                 }}
                 required
+                disabled={isSubmitting || isDeleting}
               />
             </div>
 
@@ -253,6 +314,7 @@ export default function EditTaskModal({
                 max={projectEndDate || undefined}
                 onChange={(e) => setEndDate(e.target.value)}
                 required
+                disabled={isSubmitting || isDeleting}
               />
             </div>
 
@@ -266,6 +328,7 @@ export default function EditTaskModal({
                 value={assigneeUid}
                 onChange={(e) => setAssigneeUid(e.target.value)}
                 required
+                disabled={isSubmitting || isDeleting}
               >
                 {enrolledUsers.length === 0 ? (
                   <option value="" disabled>
@@ -284,15 +347,49 @@ export default function EditTaskModal({
 
           {/* Footer Actions */}
           <div className={styles.modalFooter}>
+            {projectId && jobId && deliverableId && (
+              <button
+                type="button"
+                className={styles.btnDelete}
+                onClick={handleDelete}
+                disabled={isSubmitting || isDeleting}
+                title="Delete Task"
+              >
+                {isDeleting ? (
+                  <>
+                    <span className={styles.btnSpinner} />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={15} />
+                    <span>Delete Task</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               className={styles.btnCancel}
               onClick={onClose}
+              disabled={isSubmitting || isDeleting}
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
-              Save Changes
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isSubmitting || isDeleting}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className={styles.btnSpinner} />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                "Save Changes"
+              )}
             </button>
           </div>
         </form>

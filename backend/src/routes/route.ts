@@ -532,6 +532,189 @@ app.post("/api/projects/:projectId/members", requireAuth, async (req: Authentica
   }
 });
 
+// ==============================================================================
+// Deliverable & Task Management Routes (Project Leader or Job PIC)
+// ==============================================================================
+
+/**
+ * POST /api/projects/:projectId/jobs/:jobId/deliverables
+ * Creates a new deliverable under a job.
+ */
+app.post("/api/projects/:projectId/jobs/:jobId/deliverables", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const jobId = req.params.jobId as string;
+    const { deliverable_code, name, workload_weight, start_date, end_date } = req.body;
+
+    const deliverable = await projectService.createDeliverable(userId, projectId, jobId, {
+      deliverable_code,
+      name,
+      workload_weight,
+      start_date,
+      end_date,
+    });
+
+    return res.status(201).json({
+      message: `Deliverable "${deliverable.deliverable_code}" created successfully`,
+      data: deliverable,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to create deliverable",
+    });
+  }
+});
+
+/**
+ * PATCH /api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId
+ * Updates an existing deliverable.
+ */
+app.patch("/api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const jobId = req.params.jobId as string;
+    const deliverableId = req.params.deliverableId as string;
+    const { name, workload_weight, start_date, end_date } = req.body;
+
+    const updated = await projectService.updateDeliverable(userId, projectId, jobId, deliverableId, {
+      name,
+      workload_weight,
+      start_date,
+      end_date,
+    });
+
+    return res.status(200).json({
+      message: `Deliverable "${updated.deliverable_code}" updated successfully`,
+      data: updated,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to update deliverable",
+    });
+  }
+});
+
+/**
+ * DELETE /api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId
+ * Deletes a deliverable and cascade deletes child tasks & validations.
+ */
+app.delete("/api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const jobId = req.params.jobId as string;
+    const deliverableId = req.params.deliverableId as string;
+
+    const result = await projectService.deleteDeliverable(userId, projectId, jobId, deliverableId);
+
+    return res.status(200).json({
+      message: result.message || "Deliverable deleted successfully",
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to delete deliverable",
+    });
+  }
+});
+
+/**
+ * POST /api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId/tasks
+ * Creates a new task under a deliverable.
+ */
+app.post("/api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId/tasks", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const jobId = req.params.jobId as string;
+    const deliverableId = req.params.deliverableId as string;
+    const { task_code, name, start_date, end_date, weight, assignee_uid } = req.body;
+
+    const task = await projectService.createTask(userId, projectId, jobId, deliverableId, {
+      task_code,
+      name,
+      start_date,
+      end_date,
+      weight,
+      assignee_uid,
+    });
+
+    return res.status(201).json({
+      message: `Task "${task.task_code}" created successfully`,
+      data: task,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to create task",
+    });
+  }
+});
+
+/**
+ * PATCH /api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId/tasks/:taskId
+ * Updates an existing task.
+ */
+app.patch("/api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId/tasks/:taskId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const jobId = req.params.jobId as string;
+    const deliverableId = req.params.deliverableId as string;
+    const taskId = req.params.taskId as string;
+    const { name, start_date, end_date, weight, assignee_uid, progress, status: taskStatus } = req.body;
+
+    const updatedTask = await projectService.updateTask(userId, projectId, jobId, deliverableId, taskId, {
+      name,
+      start_date,
+      end_date,
+      weight,
+      assignee_uid,
+      progress,
+      status: taskStatus,
+    });
+
+    return res.status(200).json({
+      message: `Task "${updatedTask.task_code}" updated successfully`,
+      data: updatedTask,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to update task",
+    });
+  }
+});
+
+/**
+ * DELETE /api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId/tasks/:taskId
+ * Deletes a task and its validations.
+ */
+app.delete("/api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId/tasks/:taskId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const jobId = req.params.jobId as string;
+    const deliverableId = req.params.deliverableId as string;
+    const taskId = req.params.taskId as string;
+
+    const result = await projectService.deleteTask(userId, projectId, jobId, deliverableId, taskId);
+
+    return res.status(200).json({
+      message: result.message || "Task deleted successfully",
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to delete task",
+    });
+  }
+});
+
 // Run Server
 app.listen(PORT, () => {
   console.log(`ProjectFlow Backend running on port ${PORT}`);

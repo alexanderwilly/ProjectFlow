@@ -235,6 +235,32 @@
   color: #0f172a;
 }
 
+.btnDelete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #dc2626;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  min-height: 2.625rem;
+  box-sizing: border-box;
+  margin-right: auto;
+}
+
+.btnDelete:hover:not(:disabled) {
+  background-color: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
 .btnSubmit {
   display: inline-flex;
   align-items: center;
@@ -254,9 +280,41 @@
   box-sizing: border-box;
 }
 
-.btnSubmit:hover {
+.btnSubmit:hover:not(:disabled) {
   background-color: var(--primary-hover, #0b5ed7);
   border-color: var(--primary-hover, #0b5ed7);
+}
+
+.btnCancel:disabled,
+.btnSubmit:disabled,
+.btnDelete:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btnSpinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  display: inline-block;
+  margin-right: 0.5rem;
+}
+
+.btnDelete .btnSpinner {
+  border: 2px solid rgba(220, 38, 38, 0.35);
+  border-top-color: #dc2626;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 640px) {

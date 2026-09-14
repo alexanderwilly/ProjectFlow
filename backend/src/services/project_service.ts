@@ -223,6 +223,40 @@ export interface UpdateJobInput {
   estimated_hours: number;
 }
 
+export interface CreateDeliverableInput {
+  deliverable_code: string;
+  name: string;
+  workload_weight: number;
+  start_date?: string;
+  end_date?: string;
+}
+
+export interface UpdateDeliverableInput {
+  name: string;
+  workload_weight: number;
+  start_date?: string;
+  end_date?: string;
+}
+
+export interface CreateTaskInput {
+  task_code: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  weight: number;
+  assignee_uid: string;
+}
+
+export interface UpdateTaskInput {
+  name: string;
+  start_date: string;
+  end_date: string;
+  weight: number;
+  assignee_uid: string;
+  progress?: number;
+  status?: string;
+}
+
 export interface EnrichedDeliverableTask {
   id: string;
   deliverable_id: string;
@@ -2125,6 +2159,533 @@ export class ProjectService {
     }
 
     return newEnrollment;
+  }
+
+  /**
+   * Helper: verify user is either Project Leader or Job PIC.
+   * Throws 403 if unauthorized or project/job not found.
+   */
+  async verifyJobManagerAccess(
+    userId: string,
+    projectId: string,
+    jobId: string
+  ): Promise<{ isLeader: boolean; isPic: boolean }> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Access denied or resource not found.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const { data: job, error: jobError } = await this.supabaseClient
+      .from("jobs")
+      .select("id, project_id, pic_uid")
+      .eq("id", jobId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    if (jobError || !job) {
+      const err: any = new Error("Access denied or resource not found.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const isLeader = !!access.isLeader;
+    const isPic = job.pic_uid === userId;
+
+    if (!isLeader && !isPic) {
+      const err: any = new Error("Access denied or resource not found.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    return { isLeader, isPic };
+  }
+
+  /**
+   * Create a new deliverable under a job.
+   * Access: Project Leader or Job PIC.
+   */
+  async createDeliverable(
+    userId: string,
+    projectId: string,
+    jobId: string,
+    input: CreateDeliverableInput
+  ): Promise<any> {
+    await this.verifyJobManagerAccess(userId, projectId, jobId);
+
+    const deliverable_code = input.deliverable_code?.trim();
+    const name = input.name?.trim();
+    const workload_weight = Number(input.workload_weight);
+
+    if (!deliverable_code) {
+      const err: any = new Error("Deliverable code is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!name) {
+      const err: any = new Error("Deliverable name is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (isNaN(workload_weight) || workload_weight < 1 || workload_weight > 100) {
+      const err: any = new Error("Workload weight must be a percentage between 1 and 100.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const now = new Date().toISOString();
+    const { data: newDeliv, error: insertError } = await this.supabaseClient
+      .from("deliverables")
+      .insert({
+        job_id: jobId,
+        deliverable_code,
+        name,
+        workload_weight,
+        start_date: input.start_date || null,
+        end_date: input.end_date || null,
+        created_at: now,
+        modified_at: now,
+      })
+      .select("*")
+      .single();
+
+    if (insertError || !newDeliv) {
+      throw new Error(insertError?.message || "Failed to create deliverable.");
+    }
+
+    return newDeliv;
+  }
+
+  /**
+   * Update an existing deliverable.
+   * Access: Project Leader or Job PIC.
+   */
+  async updateDeliverable(
+    userId: string,
+    projectId: string,
+    jobId: string,
+    deliverableId: string,
+    input: UpdateDeliverableInput
+  ): Promise<any> {
+    await this.verifyJobManagerAccess(userId, projectId, jobId);
+
+    // Verify deliverable exists under this job
+    const { data: existing, error: findError } = await this.supabaseClient
+      .from("deliverables")
+      .select("id")
+      .eq("id", deliverableId)
+      .eq("job_id", jobId)
+      .maybeSingle();
+
+    if (findError || !existing) {
+      const err: any = new Error("Deliverable not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const name = input.name?.trim();
+    const workload_weight = Number(input.workload_weight);
+
+    if (!name) {
+      const err: any = new Error("Deliverable name is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (isNaN(workload_weight) || workload_weight < 1 || workload_weight > 100) {
+      const err: any = new Error("Workload weight must be a percentage between 1 and 100.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const { data: updated, error: updateError } = await this.supabaseClient
+      .from("deliverables")
+      .update({
+        name,
+        workload_weight,
+        start_date: input.start_date || null,
+        end_date: input.end_date || null,
+        modified_at: new Date().toISOString(),
+      })
+      .eq("id", deliverableId)
+      .eq("job_id", jobId)
+      .select("*")
+      .single();
+
+    if (updateError || !updated) {
+      throw new Error(updateError?.message || "Failed to update deliverable.");
+    }
+
+    return updated;
+  }
+
+  /**
+   * Delete a deliverable and cascade-delete its tasks and validations.
+   * Access: Project Leader or Job PIC.
+   */
+  async deleteDeliverable(
+    userId: string,
+    projectId: string,
+    jobId: string,
+    deliverableId: string
+  ): Promise<any> {
+    await this.verifyJobManagerAccess(userId, projectId, jobId);
+
+    // Verify deliverable exists under this job
+    const { data: existing, error: findError } = await this.supabaseClient
+      .from("deliverables")
+      .select("id")
+      .eq("id", deliverableId)
+      .eq("job_id", jobId)
+      .maybeSingle();
+
+    if (findError || !existing) {
+      const err: any = new Error("Deliverable not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 1. Find all child tasks for this deliverable
+    const { data: childTasks } = await this.supabaseClient
+      .from("tasks")
+      .select("id")
+      .eq("deliverable_id", deliverableId);
+
+    const taskIds = (childTasks || []).map((t: any) => t.id);
+
+    // 2. Delete validations linked to these tasks
+    if (taskIds.length > 0) {
+      await this.supabaseClient
+        .from("validations")
+        .delete()
+        .in("task_id", taskIds);
+
+      // 3. Delete tasks
+      await this.supabaseClient
+        .from("tasks")
+        .delete()
+        .in("id", taskIds);
+    }
+
+    // 4. Delete the deliverable
+    const { error: deleteError } = await this.supabaseClient
+      .from("deliverables")
+      .delete()
+      .eq("id", deliverableId)
+      .eq("job_id", jobId);
+
+    if (deleteError) {
+      throw new Error(deleteError.message || "Failed to delete deliverable.");
+    }
+
+    return { message: "Deliverable deleted successfully" };
+  }
+
+  /**
+   * Create a new task under a deliverable.
+   * Access: Project Leader or Job PIC.
+   */
+  async createTask(
+    userId: string,
+    projectId: string,
+    jobId: string,
+    deliverableId: string,
+    input: CreateTaskInput
+  ): Promise<any> {
+    await this.verifyJobManagerAccess(userId, projectId, jobId);
+
+    // Verify deliverable exists under this job
+    const { data: deliverable, error: delivError } = await this.supabaseClient
+      .from("deliverables")
+      .select("id")
+      .eq("id", deliverableId)
+      .eq("job_id", jobId)
+      .maybeSingle();
+
+    if (delivError || !deliverable) {
+      const err: any = new Error("Deliverable not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const task_code = input.task_code?.trim();
+    const name = input.name?.trim();
+    const start_date = input.start_date?.trim();
+    const end_date = input.end_date?.trim();
+    const weight = Math.round(Number(input.weight));
+    const assignee_uid = input.assignee_uid?.trim();
+
+    if (!task_code) {
+      const err: any = new Error("Task code is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!name) {
+      const err: any = new Error("Task name is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!start_date || !end_date) {
+      const err: any = new Error("Start date and end date are required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (end_date < start_date) {
+      const err: any = new Error("End date must be on or after start date.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (isNaN(weight) || weight < 1 || weight > 10) {
+      const err: any = new Error("Task weight must be an integer between 1 and 10.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!assignee_uid) {
+      const err: any = new Error("Assignee is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Verify assignee is enrolled in the project
+    const { data: enrollment, error: enrollError } = await this.supabaseClient
+      .from("project_enrollments")
+      .select("user_id")
+      .eq("project_id", projectId)
+      .eq("user_id", assignee_uid)
+      .maybeSingle();
+
+    if (enrollError || !enrollment) {
+      const err: any = new Error("Selected assignee is not enrolled in this project.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const now = new Date().toISOString();
+    const { data: newTask, error: insertError } = await this.supabaseClient
+      .from("tasks")
+      .insert({
+        deliverable_id: deliverableId,
+        task_code,
+        name,
+        start_date,
+        end_date,
+        weight,
+        progress: 0,
+        status: "Pending Start",
+        assignee_uid,
+        created_at: now,
+        modified_at: now,
+      })
+      .select(`
+        id,
+        deliverable_id,
+        task_code,
+        name,
+        start_date,
+        end_date,
+        weight,
+        progress,
+        status,
+        assignee_uid,
+        created_at,
+        modified_at,
+        assignee:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .single();
+
+    if (insertError || !newTask) {
+      throw new Error(insertError?.message || "Failed to create task.");
+    }
+
+    return newTask;
+  }
+
+  /**
+   * Update an existing task.
+   * Access: Project Leader or Job PIC.
+   */
+  async updateTask(
+    userId: string,
+    projectId: string,
+    jobId: string,
+    deliverableId: string,
+    taskId: string,
+    input: UpdateTaskInput
+  ): Promise<any> {
+    await this.verifyJobManagerAccess(userId, projectId, jobId);
+
+    // Verify task exists under this deliverable
+    const { data: existingTask, error: findError } = await this.supabaseClient
+      .from("tasks")
+      .select("id, deliverable_id")
+      .eq("id", taskId)
+      .eq("deliverable_id", deliverableId)
+      .maybeSingle();
+
+    if (findError || !existingTask) {
+      const err: any = new Error("Task not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const name = input.name?.trim();
+    const start_date = input.start_date?.trim();
+    const end_date = input.end_date?.trim();
+    const weight = Math.round(Number(input.weight));
+    const assignee_uid = input.assignee_uid?.trim();
+
+    if (!name) {
+      const err: any = new Error("Task name is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!start_date || !end_date) {
+      const err: any = new Error("Start date and end date are required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (end_date < start_date) {
+      const err: any = new Error("End date must be on or after start date.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (isNaN(weight) || weight < 1 || weight > 10) {
+      const err: any = new Error("Task weight must be an integer between 1 and 10.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!assignee_uid) {
+      const err: any = new Error("Assignee is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Verify assignee is enrolled in project
+    const { data: enrollment, error: enrollError } = await this.supabaseClient
+      .from("project_enrollments")
+      .select("user_id")
+      .eq("project_id", projectId)
+      .eq("user_id", assignee_uid)
+      .maybeSingle();
+
+    if (enrollError || !enrollment) {
+      const err: any = new Error("Selected assignee is not enrolled in this project.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const updatePayload: any = {
+      name,
+      start_date,
+      end_date,
+      weight,
+      assignee_uid,
+      modified_at: new Date().toISOString(),
+    };
+
+    if (typeof input.progress === "number") {
+      updatePayload.progress = Math.max(0, Math.min(100, input.progress));
+    }
+    if (input.status) {
+      updatePayload.status = input.status;
+    }
+
+    const { data: updated, error: updateError } = await this.supabaseClient
+      .from("tasks")
+      .update(updatePayload)
+      .eq("id", taskId)
+      .eq("deliverable_id", deliverableId)
+      .select(`
+        id,
+        deliverable_id,
+        task_code,
+        name,
+        start_date,
+        end_date,
+        weight,
+        progress,
+        status,
+        assignee_uid,
+        created_at,
+        modified_at,
+        assignee:users (
+          id,
+          full_name,
+          email,
+          skill_level
+        )
+      `)
+      .single();
+
+    if (updateError || !updated) {
+      throw new Error(updateError?.message || "Failed to update task.");
+    }
+
+    return updated;
+  }
+
+  /**
+   * Delete a task and its validations.
+   * Access: Project Leader or Job PIC.
+   */
+  async deleteTask(
+    userId: string,
+    projectId: string,
+    jobId: string,
+    deliverableId: string,
+    taskId: string
+  ): Promise<any> {
+    await this.verifyJobManagerAccess(userId, projectId, jobId);
+
+    // Verify task exists under this deliverable
+    const { data: existingTask, error: findError } = await this.supabaseClient
+      .from("tasks")
+      .select("id")
+      .eq("id", taskId)
+      .eq("deliverable_id", deliverableId)
+      .maybeSingle();
+
+    if (findError || !existingTask) {
+      const err: any = new Error("Task not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 1. Delete linked validations
+    await this.supabaseClient
+      .from("validations")
+      .delete()
+      .eq("task_id", taskId);
+
+    // 2. Delete the task
+    const { error: deleteError } = await this.supabaseClient
+      .from("tasks")
+      .delete()
+      .eq("id", taskId)
+      .eq("deliverable_id", deliverableId);
+
+    if (deleteError) {
+      throw new Error(deleteError.message || "Failed to delete task.");
+    }
+
+    return { message: "Task deleted successfully" };
   }
 }
 
