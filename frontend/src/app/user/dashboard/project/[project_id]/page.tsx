@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -175,6 +175,7 @@ const formatDateTime = (isoDateStr?: string | null): string => {
 };
 
 export default function ProjectDashboardPage() {
+  const router = useRouter();
   const params = useParams();
   const projectId = (params?.project_id as string) || "";
 
@@ -743,6 +744,9 @@ export default function ProjectDashboardPage() {
             end_date: project.end_date,
           }}
           onSuccess={fetchDashboard}
+          onDeleteSuccess={() => {
+            router.replace("/user/dashboard");
+          }}
         />
       )}
     </div>

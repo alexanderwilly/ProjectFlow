@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
+import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
 import styles from "./EditProjectModal.module.css";
 
 export interface EditProjectFormData {
@@ -21,6 +22,7 @@ interface EditProjectModalProps {
     end_date: string;
   };
   onSuccess?: () => void | Promise<void>;
+  onDeleteSuccess?: () => void | Promise<void>;
   onSubmit?: (data: EditProjectFormData) => void | Promise<void>;
 }
 
@@ -30,12 +32,15 @@ export default function EditProjectModal({
   projectId,
   initialData,
   onSuccess,
+  onDeleteSuccess,
   onSubmit,
 }: EditProjectModalProps) {
   const [name, setName] = useState(initialData?.name || "");
   const [startDate, setStartDate] = useState(initialData?.start_date || "");
   const [endDate, setEndDate] = useState(initialData?.end_date || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Sync state whenever modal opens or initialData changes
   useEffect(() => {
@@ -44,6 +49,8 @@ export default function EditProjectModal({
       setStartDate(initialData.start_date || "");
       setEndDate(initialData.end_date || "");
       setIsSubmitting(false);
+      setIsConfirmDeleteOpen(false);
+      setIsDeleting(false);
     }
   }, [isOpen, initialData]);
 
@@ -105,11 +112,35 @@ export default function EditProjectModal({
     }
   };
 
+  // Confirm delete handler called from ConfirmDeleteModal
+  const handleConfirmDelete = async () => {
+    if (!projectId) return;
+
+    setIsDeleting(true);
+    try {
+      await api.delete(`/projects/${projectId}`);
+      toast.success(`Project "${name}" deleted successfully!`);
+      setIsConfirmDeleteOpen(false);
+      onClose();
+
+      if (onDeleteSuccess) {
+        await onDeleteSuccess();
+      } else if (onSuccess) {
+        await onSuccess();
+      }
+    } catch (err: any) {
+      console.error("Failed to delete project:", err);
+      toast.error(err.response?.data?.message || "Failed to delete project.");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div
       className={styles.modalBackdrop}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isSubmitting) {
+        if (e.target === e.currentTarget && !isSubmitting && !isDeleting) {
           onClose();
         }
       }}
@@ -127,7 +158,7 @@ export default function EditProjectModal({
             type="button"
             className={styles.closeBtn}
             onClick={onClose}
-            disabled={isSubmitting}
+            disabled={isSubmitting || isDeleting}
             aria-label="Close modal"
           >
             <X size={20} />
@@ -148,7 +179,7 @@ export default function EditProjectModal({
               placeholder="e.g. CyberSentinel AI Threat Detection"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isDeleting}
               required
             />
           </div>
@@ -182,7 +213,7 @@ export default function EditProjectModal({
                 value={endDate}
                 min={startDate || undefined}
                 onChange={(e) => setEndDate(e.target.value)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isDeleting}
                 required
               />
             </div>
@@ -190,18 +221,31 @@ export default function EditProjectModal({
 
           {/* Footer Actions */}
           <div className={styles.modalFooter}>
+            {projectId && (
+              <button
+                type="button"
+                className={styles.btnDelete}
+                onClick={() => setIsConfirmDeleteOpen(true)}
+                disabled={isSubmitting || isDeleting}
+                title="Delete Project"
+              >
+                <Trash2 size={15} />
+                <span>Delete Project</span>
+              </button>
+            )}
+
             <button
               type="button"
               className={styles.cancelBtn}
               onClick={onClose}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isDeleting}
             >
               Cancel
             </button>
             <button
               type="submit"
               className={styles.submitBtn}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isDeleting}
             >
               {isSubmitting ? (
                 <>
@@ -215,6 +259,21 @@ export default function EditProjectModal({
           </div>
         </form>
       </div>
+
+      {/* Confirmation Modal to Cancel or Delete */}
+      <ConfirmDeleteModal
+        isOpen={isConfirmDeleteOpen}
+        onClose={() => {
+          if (!isDeleting) setIsConfirmDeleteOpen(false);
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Delete Project"
+        itemType="project"
+        itemName={name}
+        warningMessage="This will permanently delete this project along with all associated jobs, deliverables, tasks, and team enrollments. This action cannot be undone."
+        confirmBtnText="Delete Project"
+        isDeleting={isDeleting}
+      />
     </div>
   );
 }

@@ -1107,6 +1107,112 @@ export class ProjectService {
   }
 
   /**
+   * Delete a project and all associated cascading resources (jobs, deliverables,
+   * tasks, validations, project enrollments) - Project Leader only.
+   */
+  async deleteProject(userId: string, projectId: string): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (!access.isLeader) {
+      const err: any = new Error("Access denied. Only the Project Leader can delete this project.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const { data: existingProject, error: findError } = await this.supabaseClient
+      .from("projects")
+      .select("id, name")
+      .eq("id", projectId)
+      .maybeSingle();
+
+    if (findError || !existingProject) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 1. Find all jobs in this project
+    const { data: projectJobs } = await this.supabaseClient
+      .from("jobs")
+      .select("id")
+      .eq("project_id", projectId);
+
+    const jobIds = (projectJobs || []).map((j: any) => j.id);
+
+    // 2. Find deliverables under these jobs
+    if (jobIds.length > 0) {
+      const { data: deliverables } = await this.supabaseClient
+        .from("deliverables")
+        .select("id")
+        .in("job_id", jobIds);
+
+      const deliverableIds = (deliverables || []).map((d: any) => d.id);
+
+      // 3. Find tasks under these deliverables
+      if (deliverableIds.length > 0) {
+        const { data: childTasks } = await this.supabaseClient
+          .from("tasks")
+          .select("id")
+          .in("deliverable_id", deliverableIds);
+
+        const taskIds = (childTasks || []).map((t: any) => t.id);
+
+        // 4. Delete validations
+        if (taskIds.length > 0) {
+          await this.supabaseClient
+            .from("validations")
+            .delete()
+            .in("task_id", taskIds);
+
+          // 5. Delete tasks
+          await this.supabaseClient
+            .from("tasks")
+            .delete()
+            .in("id", taskIds);
+        }
+
+        // 6. Delete deliverables
+        await this.supabaseClient
+          .from("deliverables")
+          .delete()
+          .in("id", deliverableIds);
+      }
+
+      // 7. Delete jobs
+      await this.supabaseClient
+        .from("jobs")
+        .delete()
+        .eq("project_id", projectId);
+    }
+
+    // 8. Delete project enrollments
+    await this.supabaseClient
+      .from("project_enrollments")
+      .delete()
+      .eq("project_id", projectId);
+
+    // 9. Delete the project itself
+    const { error: deleteError } = await this.supabaseClient
+      .from("projects")
+      .delete()
+      .eq("id", projectId);
+
+    if (deleteError) {
+      throw new Error(deleteError.message || "Failed to delete project.");
+    }
+
+    return {
+      id: projectId,
+      name: existingProject.name,
+    };
+  }
+
+  /**
    * Fetch all jobs for a project with PIC profiles, progress, remaining hours,
    * project leader status, and enrolled members for assignment.
    */

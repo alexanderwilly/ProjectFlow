@@ -349,6 +349,29 @@ app.patch("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequ
 });
 
 /**
+ * DELETE /api/projects/:projectId
+ * Deletes a project and all associated cascading resources - Project Leader only.
+ */
+app.delete("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const result = await projectService.deleteProject(userId, projectId);
+
+    return res.status(200).json({
+      message: "Project deleted successfully",
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to delete project",
+    });
+  }
+});
+
+/**
  * GET /api/projects/:projectId/jobs
  * Retrieves all jobs in a project enriched with PIC, progress, remaining hours,
  * project leader status, and enrolled members.

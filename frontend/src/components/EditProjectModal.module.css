@@ -190,6 +190,35 @@
   cursor: not-allowed;
 }
 
+.btnDelete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.6rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #dc2626;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  margin-right: auto;
+}
+
+.btnDelete:hover:not(:disabled) {
+  background-color: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.btnDelete:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .submitBtn {
   display: inline-flex;
   align-items: center;
@@ -240,5 +269,18 @@
 @media (max-width: 640px) {
   .datesRow {
     grid-template-columns: 1fr;
+  }
+
+  .modalFooter {
+    flex-direction: column-reverse;
+    gap: 0.75rem;
+  }
+
+  .cancelBtn,
+  .submitBtn,
+  .btnDelete {
+    width: 100%;
+    margin-right: 0;
+    text-align: center;
   }
 }
