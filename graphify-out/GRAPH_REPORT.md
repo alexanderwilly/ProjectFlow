@@ -1,16 +1,16 @@
 # Graph Report - ProjectFlow  (2026-09-16)
 
 ## Corpus Check
-- 68 files · ~93,930 words
+- 68 files · ~96,536 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 461 nodes · 625 edges · 34 communities (21 shown, 7 thin omitted)
+- 468 nodes · 639 edges · 34 communities (21 shown, 7 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 7 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `08f00c25`
+- Built from commit: `09809002`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -45,8 +45,8 @@
 - Window Icon Asset
 
 ## God Nodes (most connected - your core abstractions)
-1. `ProjectService` - 33 edges
-2. `api` - 20 edges
+1. `ProjectService` - 37 edges
+2. `api` - 23 edges
 3. `compilerOptions` - 16 edges
 4. `ProjectEnrolledUser` - 13 edges
 5. `EnrichedValidation` - 9 edges
@@ -54,7 +54,7 @@
 7. `useAuth()` - 7 edges
 8. `include` - 7 edges
 9. `EnrichedClaim` - 6 edges
-10. `getProjectValidations()` - 6 edges
+10. `UserService` - 5 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Vercel Platform Deployment` --references--> `Vercel Logo SVG`  [INFERRED]
@@ -102,8 +102,8 @@ Cohesion: 0.13
 Nodes (15): dependencies, body-parser, cookie-parser, cors, dotenv, express, helmet, @supabase/supabase-js (+7 more)
 
 ### Community 7 - "assignment/page.tsx"
-Cohesion: 0.39
-Nodes (6): AssignmentLogPage(), formatDateTime(), TabType, AssignmentHistoryRecord, EnrichedAssignmentHistory, getProjectAssignmentHistory()
+Cohesion: 0.28
+Nodes (5): AssignmentLogPage(), formatDateTime(), TabType, AssignmentHistoryRecord, EnrichedAssignmentHistory
 
 ### Community 8 - "team/page.tsx"
 Cohesion: 0.17
@@ -138,11 +138,11 @@ Cohesion: 0.21
 Nodes (12): GanttChartPage(), PopoverState, DAY_NAMES_ID, formatISODate(), GanttDeliverableItem, GanttJobItem, GanttTaskItem, getProjectGanttData() (+4 more)
 
 ### Community 21 - "list/validations/page.tsx"
-Cohesion: 0.17
+Cohesion: 0.16
 Nodes (17): SortOrder, StatusTabType, ValidationListPage(), SortOrder, StatusTabType, ValidatorLogPage(), SortOrder, ValidateTaskModal() (+9 more)
 
 ### Community 23 - "claims.ts"
-Cohesion: 0.23
+Cohesion: 0.20
 Nodes (10): DailyWorkLogPage(), SortOrder, SortOrder, ClaimDetailsModal(), ClaimDetailsModalProps, Claim, EnrichedClaim, getEnrichedClaims() (+2 more)
 
 ### Community 24 - "route.ts"
@@ -159,16 +159,16 @@ Nodes (13): LoginPage(), geistMono, geistSans, metadata, AuthGuard(), MenuItem, 
 
 ## Knowledge Gaps
 - **208 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+203 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 245 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 249 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `api` connect `axios.ts` to `[project_id]/page.tsx`, `team/page.tsx`, `dashboard/page.tsx`, `tasks/page.tsx`, `admin-panel/page.tsx`, `list/validations/page.tsx`, `claims.ts`, `AuthContext.tsx`?**
-  _High betweenness centrality (0.060) - this node is a cross-community bridge._
+- **Why does `api` connect `axios.ts` to `[project_id]/page.tsx`, `assignment/page.tsx`, `team/page.tsx`, `dashboard/page.tsx`, `tasks/page.tsx`, `admin-panel/page.tsx`, `list/validations/page.tsx`, `claims.ts`, `AuthContext.tsx`?**
+  _High betweenness centrality (0.067) - this node is a cross-community bridge._
 - **Why does `ProjectService` connect `ProjectService` to `route.ts`, `project_service.ts`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+  _High betweenness centrality (0.026) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
   _208 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `jobs.ts` be split into smaller, more focused modules?**

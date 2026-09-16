@@ -931,6 +931,67 @@ app.get("/api/projects/:projectId/workspace/validations", requireAuth, async (re
   }
 });
 
+// ==============================================================================
+// Project Logs Routes (Daily Work, Validator, Assignment History)
+// ==============================================================================
+
+/**
+ * GET /api/projects/:projectId/logs/daily-work
+ * Returns project-wide stream of all daily work claims.
+ */
+app.get("/api/projects/:projectId/logs/daily-work", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const data = await projectService.getDailyWorkLogs(userId, projectId);
+    return res.status(200).json({ data });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to fetch daily work logs",
+    });
+  }
+});
+
+/**
+ * GET /api/projects/:projectId/logs/validator
+ * Returns project-wide stream of all validation logs.
+ */
+app.get("/api/projects/:projectId/logs/validator", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const data = await projectService.getValidatorLogs(userId, projectId);
+    return res.status(200).json({ data });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to fetch validator logs",
+    });
+  }
+});
+
+/**
+ * GET /api/projects/:projectId/logs/assignment
+ * Returns audit history of PIC and task assignments for the project.
+ */
+app.get("/api/projects/:projectId/logs/assignment", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const data = await projectService.getAssignmentLogs(userId, projectId);
+    return res.status(200).json({ data });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to fetch assignment logs",
+    });
+  }
+});
+
 // Run Server
 app.listen(PORT, () => {
   console.log(`ProjectFlow Backend running on port ${PORT}`);

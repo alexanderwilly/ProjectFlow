@@ -1473,6 +1473,66 @@ export class ProjectService {
   }
 
   /**
+   * Helper to record an assignment change in assignment_history table.
+   */
+  async recordAssignmentHistory(params: {
+    type: "pic" | "task";
+    projectId: string;
+    newUid: string;
+    jobId: string;
+    jobCode: string;
+    jobName: string;
+    jobLevel: number;
+    deliverableCode?: string | null;
+    taskId?: string | null;
+    taskCode?: string | null;
+    taskName?: string | null;
+  }): Promise<void> {
+    try {
+      // Get user name and skill level
+      const { data: userData } = await this.supabaseClient
+        .from("users")
+        .select("full_name, skill_level")
+        .eq("id", params.newUid)
+        .maybeSingle();
+
+      const userName = userData?.full_name || "Unknown User";
+      const userLevel = userData?.skill_level ?? 1;
+
+      const record: Record<string, any> = {
+        id: crypto.randomUUID(),
+        type: params.type,
+        project_id: params.projectId,
+        new_uid: params.newUid,
+        user_name: userName,
+        user_level: userLevel,
+        job_code: params.jobCode,
+        job_name: params.jobName,
+        job_level: params.jobLevel,
+        job_id: params.jobId,
+        created_at: new Date().toISOString(),
+      };
+
+      if (params.type === "task") {
+        record.deliverable_code = params.deliverableCode || null;
+        record.task_id = params.taskId || null;
+        record.task_code = params.taskCode || null;
+        record.task_name = params.taskName || null;
+      }
+
+      const { error } = await this.supabaseClient
+        .from("assignment_history")
+        .insert(record);
+
+      if (error) {
+        console.error("Failed to record assignment history:", error);
+      }
+    } catch (err) {
+      console.error("Error in recordAssignmentHistory:", err);
+    }
+  }
+
+  /**
    * Create a new job in a project - Project Leader only.
    */
   async createJob(
@@ -1507,7 +1567,7 @@ export class ProjectService {
       throw new Error("Job title is required.");
     }
     if (!pic_uid) {
-      throw new Error("Person in Charge (PIC) is required.");
+      throw new Error("Person in charge (PIC) is required.");
     }
     if (minimal_job_level < 1 || minimal_job_level > 20) {
       throw new Error("Minimal job level must be between 1 and 20.");
@@ -1561,6 +1621,18 @@ export class ProjectService {
 
     if (jobError || !newJob) {
       throw new Error(jobError?.message || "Failed to create new job.");
+    }
+
+    if (newJob.pic_uid) {
+      await this.recordAssignmentHistory({
+        type: "pic",
+        projectId,
+        newUid: newJob.pic_uid,
+        jobId: newJob.id,
+        jobCode: newJob.job_code,
+        jobName: newJob.title,
+        jobLevel: newJob.minimal_job_level,
+      });
     }
 
     return newJob;
@@ -1951,7 +2023,7 @@ export class ProjectService {
     // Verify job exists in this project
     const { data: existingJob, error: findError } = await this.supabaseClient
       .from("jobs")
-      .select("id, job_code")
+      .select("id, job_code, pic_uid, title, minimal_job_level")
       .eq("id", jobId)
       .eq("project_id", projectId)
       .maybeSingle();
@@ -2044,6 +2116,18 @@ export class ProjectService {
 
     if (updateError || !updatedJob) {
       throw new Error(updateError?.message || "Failed to update job.");
+    }
+
+    if (existingJob.pic_uid !== data.pic_uid) {
+      await this.recordAssignmentHistory({
+        type: "pic",
+        projectId,
+        newUid: data.pic_uid,
+        jobId: updatedJob.id,
+        jobCode: updatedJob.job_code,
+        jobName: updatedJob.title,
+        jobLevel: updatedJob.minimal_job_level,
+      });
     }
 
     return updatedJob;
@@ -2653,7 +2737,16 @@ export class ProjectService {
     // Verify deliverable exists under this job
     const { data: deliverable, error: delivError } = await this.supabaseClient
       .from("deliverables")
-      .select("id")
+      .select(`
+        id,
+        deliverable_code,
+        job:jobs (
+          id,
+          job_code,
+          title,
+          minimal_job_level
+        )
+      `)
       .eq("id", deliverableId)
       .eq("job_id", jobId)
       .maybeSingle();
@@ -2763,6 +2856,23 @@ export class ProjectService {
       throw new Error(insertError?.message || "Failed to create task.");
     }
 
+    if (newTask.assignee_uid) {
+      const job: any = deliverable.job;
+      await this.recordAssignmentHistory({
+        type: "task",
+        projectId,
+        newUid: newTask.assignee_uid,
+        jobId: job?.id || jobId,
+        jobCode: job?.job_code || "",
+        jobName: job?.title || "",
+        jobLevel: job?.minimal_job_level || 1,
+        deliverableCode: deliverable.deliverable_code,
+        taskId: newTask.id,
+        taskCode: newTask.task_code,
+        taskName: newTask.name,
+      });
+    }
+
     return newTask;
   }
 
@@ -2783,7 +2893,23 @@ export class ProjectService {
     // Verify task exists under this deliverable
     const { data: existingTask, error: findError } = await this.supabaseClient
       .from("tasks")
-      .select("id, deliverable_id")
+      .select(`
+        id,
+        deliverable_id,
+        assignee_uid,
+        task_code,
+        name,
+        deliverable:deliverables (
+          id,
+          deliverable_code,
+          job:jobs (
+            id,
+            job_code,
+            title,
+            minimal_job_level
+          )
+        )
+      `)
       .eq("id", taskId)
       .eq("deliverable_id", deliverableId)
       .maybeSingle();
@@ -2889,6 +3015,24 @@ export class ProjectService {
 
     if (updateError || !updated) {
       throw new Error(updateError?.message || "Failed to update task.");
+    }
+
+    if (existingTask.assignee_uid !== assignee_uid) {
+      const deliv: any = existingTask.deliverable;
+      const job: any = deliv?.job;
+      await this.recordAssignmentHistory({
+        type: "task",
+        projectId,
+        newUid: assignee_uid,
+        jobId: job?.id || jobId,
+        jobCode: job?.job_code || "",
+        jobName: job?.title || "",
+        jobLevel: job?.minimal_job_level || 1,
+        deliverableCode: deliv?.deliverable_code || null,
+        taskId: updated.id,
+        taskCode: updated.task_code,
+        taskName: updated.name,
+      });
     }
 
     return updated;
@@ -3888,6 +4032,411 @@ export class ProjectService {
       projectName: access.project?.name || "Project",
       currentUser,
       validations: enrichedValidations,
+    };
+  }
+
+  /**
+   * Fetch all daily work claims across the entire project for all members.
+   * Access: Enrolled project members (Leader or Member).
+   */
+  async getDailyWorkLogs(userId: string, projectId: string): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 1. Fetch all jobs in this project
+    const { data: jobs } = await this.supabaseClient
+      .from("jobs")
+      .select("id, project_id, job_code, title, type, minimal_job_level, pic_uid")
+      .eq("project_id", projectId);
+
+    const jobMap = new Map((jobs || []).map((j: any) => [j.id, j]));
+    const jobIds = (jobs || []).map((j: any) => j.id);
+
+    // 2. Fetch all deliverables for these jobs
+    let deliverableMap = new Map();
+    let deliverableIds: string[] = [];
+    if (jobIds.length > 0) {
+      const { data: deliverables } = await this.supabaseClient
+        .from("deliverables")
+        .select("id, job_id, deliverable_code, name")
+        .in("job_id", jobIds);
+      deliverableMap = new Map((deliverables || []).map((d: any) => [d.id, d]));
+      deliverableIds = (deliverables || []).map((d: any) => d.id);
+    }
+
+    // 3. Fetch all tasks for these deliverables
+    let taskMap = new Map();
+    let taskIds: string[] = [];
+    if (deliverableIds.length > 0) {
+      const { data: tasks } = await this.supabaseClient
+        .from("tasks")
+        .select("id, deliverable_id, task_code, name, progress, status, weight, assignee_uid")
+        .in("deliverable_id", deliverableIds);
+      taskMap = new Map((tasks || []).map((t: any) => [t.id, t]));
+      taskIds = (tasks || []).map((t: any) => t.id);
+    }
+
+    // 4. Fetch all claims for this project (or task_ids)
+    let rawClaims: any[] = [];
+    const { data: claimsByProject, error: cErr } = await this.supabaseClient
+      .from("claims")
+      .select("*")
+      .eq("project_id", projectId)
+      .order("created_at", { ascending: false });
+
+    if (!cErr && claimsByProject) {
+      rawClaims = claimsByProject;
+    } else if (taskIds.length > 0) {
+      const { data: claimsByTasks } = await this.supabaseClient
+        .from("claims")
+        .select("*")
+        .in("task_id", taskIds)
+        .order("created_at", { ascending: false });
+      rawClaims = claimsByTasks || [];
+    }
+
+    // 5. Fetch all validations for these tasks
+    let validationMap = new Map();
+    if (taskIds.length > 0) {
+      const { data: validations } = await this.supabaseClient
+        .from("validations")
+        .select("id, task_id, status, revised_progress, reason, validated_at")
+        .in("task_id", taskIds);
+      validationMap = new Map((validations || []).map((v: any) => [v.task_id, v]));
+    }
+
+    // 6. Fetch users (assignees + validators)
+    const userIds = new Set<string>();
+    (jobs || []).forEach((j: any) => { if (j.pic_uid) userIds.add(j.pic_uid); });
+    taskMap.forEach((t: any) => { if (t.assignee_uid) userIds.add(t.assignee_uid); });
+    const userIdsList = Array.from(userIds);
+
+    let userMap = new Map();
+    if (userIdsList.length > 0) {
+      const { data: users } = await this.supabaseClient
+        .from("users")
+        .select("id, full_name, email, skill_level")
+        .in("id", userIdsList);
+      userMap = new Map((users || []).map((u: any) => [u.id, u]));
+    }
+
+    // 7. Enrich claims
+    const enrichedClaims = rawClaims.map((claim: any) => {
+      const task = taskMap.get(claim.task_id);
+      const deliv = deliverableMap.get(task?.deliverable_id);
+      const job = jobMap.get(deliv?.job_id);
+      const val = validationMap.get(claim.task_id);
+      const assigneeUser = task?.assignee_uid ? userMap.get(task.assignee_uid) : null;
+      const validatorUser = job?.pic_uid ? userMap.get(job.pic_uid) : null;
+
+      let status: "pending" | "approved" | "rejected" = "pending";
+      if (val?.status === "approved" || task?.status === "Completed") {
+        status = "approved";
+      } else if (val?.status === "rejected") {
+        status = "rejected";
+      } else {
+        status = "pending";
+      }
+
+      return {
+        id: claim.id,
+        project_id: projectId,
+        task_id: claim.task_id,
+        job_code: job?.job_code || claim.job_code || "",
+        deliverable_code: deliv?.deliverable_code || claim.deliverable_code || "",
+        deliverable_name: deliv?.name || claim.deliverable_name || "",
+        task_code: task?.task_code || claim.task_code || "",
+        task_name: task?.name || claim.task_name || "",
+        assignee_id: task?.assignee_uid || "",
+        assignee_name: assigneeUser?.full_name || claim.assignee_name || "Assignee",
+        assignee_email: assigneeUser?.email || "",
+        assignee_skill_level: assigneeUser?.skill_level ?? 1,
+        claimed_progress: Number(claim.claimed_progress) || 0,
+        claimed_duration: Number(claim.claimed_duration) || 0,
+        description: claim.description || "",
+        status,
+        created_at: claim.created_at,
+        modified_at: claim.modified_at,
+        task_current_progress: task?.progress ?? claim.claimed_progress ?? 0,
+        task_status: task?.status || "Unknown",
+        task_weight: task?.weight || 0,
+        job_title: job?.title || "Unknown Job",
+        job_type: (job?.type as "quantitative" | "qualitative") || "quantitative",
+        validator_id: job?.pic_uid || "",
+        validator_name: validatorUser?.full_name || "Unassigned",
+        validator_email: validatorUser?.email || "",
+      };
+    });
+
+    return {
+      projectName: access.project?.name || "Project",
+      claims: enrichedClaims,
+    };
+  }
+
+  /**
+   * Fetch all validation records across the entire project for all validators.
+   * Access: Enrolled project members (Leader or Member).
+   */
+  async getValidatorLogs(userId: string, projectId: string): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 1. Fetch all jobs in this project
+    const { data: jobs } = await this.supabaseClient
+      .from("jobs")
+      .select("id, project_id, job_code, title, pic_uid")
+      .eq("project_id", projectId);
+
+    const jobMap = new Map((jobs || []).map((j: any) => [j.id, j]));
+    const jobIds = (jobs || []).map((j: any) => j.id);
+
+    // 2. Fetch all deliverables for these jobs
+    let deliverableMap = new Map();
+    let deliverableIds: string[] = [];
+    if (jobIds.length > 0) {
+      const { data: deliverables } = await this.supabaseClient
+        .from("deliverables")
+        .select("id, job_id, deliverable_code, name")
+        .in("job_id", jobIds);
+      deliverableMap = new Map((deliverables || []).map((d: any) => [d.id, d]));
+      deliverableIds = (deliverables || []).map((d: any) => d.id);
+    }
+
+    // 3. Fetch all tasks for these deliverables
+    let taskMap = new Map();
+    let taskIds: string[] = [];
+    if (deliverableIds.length > 0) {
+      const { data: tasks } = await this.supabaseClient
+        .from("tasks")
+        .select("id, deliverable_id, task_code, name, progress, status, assignee_uid")
+        .in("deliverable_id", deliverableIds);
+      taskMap = new Map((tasks || []).map((t: any) => [t.id, t]));
+      taskIds = (tasks || []).map((t: any) => t.id);
+    }
+
+    // 4. Fetch validations for project or taskIds
+    let rawValidations: any[] = [];
+    const { data: valsByProject, error: vErr } = await this.supabaseClient
+      .from("validations")
+      .select("*")
+      .eq("project_id", projectId);
+
+    if (!vErr && valsByProject) {
+      rawValidations = valsByProject;
+    } else if (taskIds.length > 0) {
+      const { data: valsByTasks } = await this.supabaseClient
+        .from("validations")
+        .select("*")
+        .in("task_id", taskIds);
+      rawValidations = valsByTasks || [];
+    }
+
+    // 5. Fetch users
+    const userIds = new Set<string>();
+    rawValidations.forEach((v: any) => {
+      if (v.validator_uid) userIds.add(v.validator_uid);
+    });
+    taskMap.forEach((t: any) => {
+      if (t.assignee_uid) userIds.add(t.assignee_uid);
+    });
+    const userIdsList = Array.from(userIds);
+
+    let userMap = new Map();
+    if (userIdsList.length > 0) {
+      const { data: users } = await this.supabaseClient
+        .from("users")
+        .select("id, full_name, email")
+        .in("id", userIdsList);
+      userMap = new Map((users || []).map((u: any) => [u.id, u]));
+    }
+
+    // 6. Enrich validations
+    const enrichedValidations = rawValidations.map((val: any) => {
+      const task = taskMap.get(val.task_id);
+      const deliv = deliverableMap.get(task?.deliverable_id);
+      const job = jobMap.get(deliv?.job_id);
+      const validatorUser = userMap.get(val.validator_uid);
+      const assigneeUser = task?.assignee_uid ? userMap.get(task.assignee_uid) : null;
+
+      return {
+        id: val.id,
+        project_id: projectId,
+        task_id: val.task_id,
+        job_code: job?.job_code || val.job_code || "",
+        deliverable_code: deliv?.deliverable_code || val.deliverable_code || "",
+        deliverable_name: deliv?.name || val.deliverable_name || "",
+        task_code: task?.task_code || val.task_code || "",
+        task_name: task?.name || val.task_name || "",
+        validator_uid: val.validator_uid || "",
+        validator_name: validatorUser?.full_name || val.validator_name || "Unassigned",
+        validator_email: validatorUser?.email || "",
+        assignee_id: task?.assignee_uid || "",
+        assignee_name: assigneeUser?.full_name || val.assignee_name || "Assignee",
+        status: val.status,
+        revised_progress: val.revised_progress ?? null,
+        reason: val.reason ?? val.validator_feedback ?? null,
+        submitted_at: val.submitted_at || val.created_at || new Date().toISOString(),
+        validated_at: val.validated_at || null,
+        modified_at: val.modified_at || val.submitted_at || new Date().toISOString(),
+        task_current_progress: task?.progress ?? 0,
+        task_status: task?.status || "Unknown",
+        job_title: job?.title || "Unknown Job",
+      };
+    });
+
+    return {
+      projectName: access.project?.name || "Project",
+      validations: enrichedValidations,
+    };
+  }
+
+  /**
+   * Fetch all assignment history records for a project (PIC and Task).
+   * Access: Enrolled project members (Leader or Member).
+   */
+  async getAssignmentLogs(userId: string, projectId: string): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const projectName = access.project?.name || `Project ${projectId}`;
+
+    // 1. Fetch assignment history records directly for this project
+    const { data: allHistory, error: histErr } = await this.supabaseClient
+      .from("assignment_history")
+      .select("*")
+      .eq("project_id", projectId)
+      .order("created_at", { ascending: false });
+
+    if (histErr) {
+      console.error("Failed to fetch assignment history:", histErr);
+      throw new Error(histErr.message || "Failed to fetch assignment history.");
+    }
+
+    const records = allHistory || [];
+    if (records.length === 0) {
+      return {
+        projectName,
+        assignments: [],
+      };
+    }
+
+    // 4. Enrich records with user emails and current entities
+    const allUserIds = Array.from(new Set(records.map((r: any) => r.new_uid).filter(Boolean)));
+    const allJobIds = Array.from(new Set(records.map((r: any) => r.job_id).filter(Boolean)));
+    const allTaskIds = Array.from(new Set(records.map((r: any) => r.task_id).filter(Boolean)));
+
+    const [usersRes, jobsRes, tasksRes] = await Promise.all([
+      allUserIds.length > 0
+        ? this.supabaseClient.from("users").select("id, full_name, email, skill_level").in("id", allUserIds)
+        : Promise.resolve({ data: [] }),
+      allJobIds.length > 0
+        ? this.supabaseClient.from("jobs").select("id, job_code, title, type, minimal_job_level").in("id", allJobIds)
+        : Promise.resolve({ data: [] }),
+      allTaskIds.length > 0
+        ? this.supabaseClient.from("tasks").select("id, deliverable_id, task_code, name, weight").in("id", allTaskIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const usersMap = new Map((usersRes.data || []).map((u: any) => [u.id, u]));
+    const jobsMap = new Map((jobsRes.data || []).map((j: any) => [j.id, j]));
+    const tasksMap = new Map((tasksRes.data || []).map((t: any) => [t.id, t]));
+
+    // Deliverables for tasks
+    const deliverableIds = Array.from(
+      new Set(
+        (tasksRes.data || []).map((t: any) => t.deliverable_id).filter(Boolean)
+      )
+    );
+    let deliverablesMap = new Map();
+    if (deliverableIds.length > 0) {
+      const { data: dels } = await this.supabaseClient
+        .from("deliverables")
+        .select("id, deliverable_code, name")
+        .in("id", deliverableIds);
+      deliverablesMap = new Map((dels || []).map((d: any) => [d.id, d]));
+    }
+
+    // 5. Construct EnrichedAssignmentHistory
+    const enrichedList = records.map((record: any) => {
+      const user = usersMap.get(record.new_uid);
+      const userName = user ? user.full_name : (record.user_name || "Unknown User");
+      const userEmail = user ? user.email : "";
+      const userSkillLevel = user ? user.skill_level : (record.user_level ?? 1);
+
+      const job = record.job_id ? jobsMap.get(record.job_id) : null;
+      const jobId = job ? job.id : (record.job_id || null);
+      const jobCode = job ? job.job_code : (record.job_code || null);
+      const jobTitle = job ? job.title : (record.job_name || null);
+      const jobType = job ? job.type : null;
+      const jobMinimalLevel = job ? job.minimal_job_level : (record.job_level ?? 1);
+
+      const task = record.task_id ? tasksMap.get(record.task_id) : null;
+      const taskId = task ? task.id : (record.task_id || null);
+      const taskCode = task ? task.task_code : (record.task_code || null);
+      const taskName = task ? task.name : (record.task_name || null);
+      const taskWeight = task ? task.weight : null;
+
+      const deliv = task ? deliverablesMap.get(task.deliverable_id) : null;
+      const deliverableId = deliv ? deliv.id : null;
+      const deliverableCode = deliv ? deliv.deliverable_code : (record.deliverable_code || null);
+      const deliverableName = deliv ? deliv.name : null;
+
+      const minLevel = jobMinimalLevel ?? 1;
+      const isCompatible = userSkillLevel >= minLevel;
+      const diff = userSkillLevel - minLevel;
+      const compatibilityStatus = isCompatible
+        ? `Compatible (Level ${userSkillLevel} >= ${minLevel})`
+        : `Underqualified (Level ${userSkillLevel} < ${minLevel})`;
+
+      return {
+        id: record.id,
+        type: record.type,
+        newUid: record.new_uid,
+        userName,
+        userEmail,
+        userSkillLevel,
+        jobId,
+        jobCode,
+        jobTitle,
+        jobType,
+        jobMinimalLevel,
+        taskId,
+        taskCode,
+        taskName,
+        taskWeight,
+        deliverableId,
+        deliverableCode,
+        deliverableName,
+        projectId,
+        projectName,
+        isCompatible,
+        compatibilityLevelDiff: diff,
+        compatibilityStatus,
+        createdAt: record.created_at,
+      };
+    });
+
+    // Sort newest first
+    enrichedList.sort(
+      (a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    return {
+      projectName,
+      assignments: enrichedList,
     };
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useParams } from "next/navigation";
 import {
   ScrollText,
@@ -12,11 +12,8 @@ import {
   UserCheck,
   CheckCircle2,
 } from "lucide-react";
-import projectsData from "@/db/projects.json";
-import {
-  getProjectAssignmentHistory,
-  EnrichedAssignmentHistory,
-} from "@/lib/data/assignments";
+import { EnrichedAssignmentHistory } from "@/lib/data/assignments";
+import { api } from "@/app/api/axios";
 import styles from "./assignment-log.module.css";
 
 type TabType = "pic" | "task";
@@ -49,9 +46,11 @@ export default function AssignmentLogPage() {
   const params = useParams();
   const projectId = (params?.project_id as string) || "";
 
-  // Get project info
-  const project = projectsData.find((p) => p.id === projectId);
-  const projectName = project ? project.name : `Project ${projectId}`;
+  // Data and loading states
+  const [allHistory, setAllHistory] = useState<EnrichedAssignmentHistory[]>([]);
+  const [projectName, setProjectName] = useState<string>("");
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Tabs state: "pic" vs "task"
   const [activeTab, setActiveTab] = useState<TabType>("pic");
@@ -60,10 +59,35 @@ export default function AssignmentLogPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Load all assignment history records for this project
-  const allHistory = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectAssignmentHistory(projectId);
+  // Load all assignment history records for this project from backend API
+  useEffect(() => {
+    let isMounted = true;
+    async function loadData() {
+      if (!projectId) return;
+      setIsLoading(true);
+      setFetchError(null);
+      try {
+        const res = await api.get(`/projects/${projectId}/logs/assignment`);
+        if (isMounted && res.data?.data) {
+          setAllHistory(res.data.data.assignments || []);
+          setProjectName(res.data.data.projectName || `Project ${projectId}`);
+        }
+      } catch (err: any) {
+        if (isMounted) {
+          console.error("Failed to load assignment logs:", err);
+          setFetchError(err.response?.data?.message || "Failed to load assignment logs");
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadData();
+    return () => {
+      isMounted = false;
+    };
   }, [projectId]);
 
   // Counts for tabs
@@ -133,7 +157,7 @@ export default function AssignmentLogPage() {
             <span className={styles.countBadge}>{allHistory.length} Records</span>
           </h1>
           <p className={styles.pageSubtitle}>
-            Audit history of PIC and task personnel allocations and level compatibility in <strong>{projectName}</strong>
+            Audit history of PIC and task personnel allocations and level compatibility in <strong>{projectName || `Project ${projectId}`}</strong>
           </p>
         </div>
       </div>
@@ -144,9 +168,8 @@ export default function AssignmentLogPage() {
         <div className={styles.tabsGroup}>
           <button
             type="button"
-            className={`${styles.tabBtn} ${
-              activeTab === "pic" ? styles.tabBtnActive : ""
-            }`}
+            className={`${styles.tabBtn} ${activeTab === "pic" ? styles.tabBtnActive : ""
+              }`}
             onClick={() => handleTabChange("pic")}
           >
             <span>PIC Assignment Log</span>
@@ -155,9 +178,8 @@ export default function AssignmentLogPage() {
 
           <button
             type="button"
-            className={`${styles.tabBtn} ${
-              activeTab === "task" ? styles.tabBtnActive : ""
-            }`}
+            className={`${styles.tabBtn} ${activeTab === "task" ? styles.tabBtnActive : ""
+              }`}
             onClick={() => handleTabChange("task")}
           >
             <span>Task Assignment Log</span>
@@ -182,20 +204,33 @@ export default function AssignmentLogPage() {
       </div>
 
       {/* Main Table Card */}
-      <div className={styles.tableCard}>
-        {filteredList.length === 0 ? (
-          <div className={styles.emptyState}>
-            <AlertCircle size={36} className={styles.emptyIcon} />
-            <h3 className={styles.emptyTitle}>No Assignment Records Found</h3>
-            <p className={styles.emptySubtitle}>
-              {searchQuery
-                ? `No logs match "${searchQuery}" in ${activeTab === "pic" ? "PIC" : "Task"} assignments.`
-                : `No ${activeTab === "pic" ? "PIC" : "task"} assignment history recorded yet for this project.`}
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className={styles.tableWrapper}>
+      {isLoading ? (
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading Assignment Logs...</p>
+          <p className={styles.loadingSubtext}>Fetching personnel allocation and audit records</p>
+        </div>
+      ) : fetchError ? (
+        <div className={styles.emptyState}>
+          <AlertCircle size={36} className={styles.emptyIcon} style={{ color: "#ef4444" }} />
+          <h3 className={styles.emptyTitle}>Failed to Load Assignments</h3>
+          <p className={styles.emptySubtitle}>{fetchError}</p>
+        </div>
+      ) : (
+        <div className={styles.tableCard}>
+          {filteredList.length === 0 ? (
+            <div className={styles.emptyState}>
+              <AlertCircle size={36} className={styles.emptyIcon} />
+              <h3 className={styles.emptyTitle}>No Assignment Records Found</h3>
+              <p className={styles.emptySubtitle}>
+                {searchQuery
+                  ? `No logs match "${searchQuery}" in ${activeTab === "pic" ? "PIC" : "Task"} assignments.`
+                  : `No ${activeTab === "pic" ? "PIC" : "task"} assignment history recorded yet for this project.`}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className={styles.tableWrapper}>
               <table className={styles.table}>
                 <thead>
                   <tr>
@@ -278,11 +313,10 @@ export default function AssignmentLogPage() {
                         {/* 4. Job Level */}
                         <td className={`${styles.td} ${styles.colJobLevel}`}>
                           <span
-                            className={`${styles.levelBadge} ${
-                              record.isCompatible
+                            className={`${styles.levelBadge} ${record.isCompatible
                                 ? styles.levelJobBadge
                                 : styles.levelWarningBadge
-                            }`}
+                              }`}
                             title={record.compatibilityStatus}
                           >
                             Level {record.jobMinimalLevel ?? 1}
@@ -320,11 +354,10 @@ export default function AssignmentLogPage() {
                       <button
                         key={pageNum}
                         type="button"
-                        className={`${styles.pageBtn} ${
-                          pageNum === validCurrentPage
+                        className={`${styles.pageBtn} ${pageNum === validCurrentPage
                             ? styles.pageBtnActive
                             : ""
-                        }`}
+                          }`}
                         onClick={() => setCurrentPage(pageNum)}
                       >
                         {pageNum}
@@ -349,6 +382,7 @@ export default function AssignmentLogPage() {
           </>
         )}
       </div>
+      )}
     </div>
   );
 }

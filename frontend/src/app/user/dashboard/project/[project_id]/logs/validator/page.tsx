@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useParams } from "next/navigation";
 import {
   ShieldAlert,
@@ -15,9 +15,9 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import projectsData from "@/db/projects.json";
-import { getProjectValidations, EnrichedValidation } from "@/lib/data/validations";
+import { EnrichedValidation } from "@/lib/data/validations";
 import ValidationDetailsModal from "@/components/ValidationDetailsModal";
+import { api } from "@/app/api/axios";
 import styles from "./validator.module.css";
 
 type StatusTabType = "pending" | "history";
@@ -28,9 +28,11 @@ export default function ValidatorLogPage() {
   const params = useParams();
   const projectId = (params?.project_id as string) || "";
 
-  // Get project details
-  const project = projectsData.find((p) => p.id === projectId);
-  const projectName = project ? project.name : `Project ${projectId}`;
+  // Data and loading states
+  const [allProjectValidations, setAllProjectValidations] = useState<EnrichedValidation[]>([]);
+  const [projectName, setProjectName] = useState<string>("");
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Status Switcher state: "pending" vs "history"
   const [statusTab, setStatusTab] = useState<StatusTabType>("pending");
@@ -46,10 +48,35 @@ export default function ValidatorLogPage() {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Load all validations for this project
-  const allProjectValidations = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectValidations(projectId);
+  // Load all validations for this project from backend API
+  useEffect(() => {
+    let isMounted = true;
+    async function loadData() {
+      if (!projectId) return;
+      setIsLoading(true);
+      setFetchError(null);
+      try {
+        const res = await api.get(`/projects/${projectId}/logs/validator`);
+        if (isMounted && res.data?.data) {
+          setAllProjectValidations(res.data.data.validations || []);
+          setProjectName(res.data.data.projectName || `Project ${projectId}`);
+        }
+      } catch (err: any) {
+        if (isMounted) {
+          console.error("Failed to load validator logs:", err);
+          setFetchError(err.response?.data?.message || "Failed to load validator logs");
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadData();
+    return () => {
+      isMounted = false;
+    };
   }, [projectId]);
 
   // Counts for Status Tabs
@@ -144,7 +171,7 @@ export default function ValidatorLogPage() {
   }, [filteredValidations, startIndex, endIndex]);
 
   // Format date helper
-  const formatDateTime = (dateStr?: string | null) => {
+  const formatDateTime = (dateStr: string | null) => {
     if (!dateStr) return "-";
     try {
       const d = new Date(dateStr);
@@ -174,7 +201,7 @@ export default function ValidatorLogPage() {
     return [1, "...", page - 1, page, page + 1, "...", total];
   };
 
-  // Render Status Badge
+  // Render Status Badge helper
   const renderStatusBadge = (status: string) => {
     switch (status.toLowerCase()) {
       case "approved":
@@ -220,7 +247,7 @@ export default function ValidatorLogPage() {
             <span className={styles.countBadge}>{allProjectValidations.length} Validations</span>
           </h1>
           <p className={styles.pageSubtitle}>
-            Comprehensive audit log of all validator reviews and progress validations in <strong>{projectName}</strong>
+            Comprehensive audit log of all validator reviews and progress validations in <strong>{projectName || `Project ${projectId}`}</strong>
           </p>
         </div>
       </div>
@@ -274,15 +301,28 @@ export default function ValidatorLogPage() {
       </div>
 
       {/* Validations Table Container */}
-      <div className={styles.tableContainer}>
-        {filteredValidations.length === 0 ? (
-          <div className={styles.emptyState}>
-            <AlertCircle size={36} className={styles.emptyIcon} />
-            <h3 className={styles.emptyTitle}>
-              {statusTab === "pending" ? "No Pending Validations" : "No Validation History"}
-            </h3>
-            <p className={styles.emptySubtitle}>
-              {searchQuery
+      {isLoading ? (
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading Validator Logs...</p>
+          <p className={styles.loadingSubtext}>Fetching review submissions and validation history</p>
+        </div>
+      ) : fetchError ? (
+        <div className={styles.emptyState}>
+          <AlertCircle size={36} className={styles.emptyIcon} style={{ color: "#ef4444" }} />
+          <h3 className={styles.emptyTitle}>Failed to Load Validations</h3>
+          <p className={styles.emptySubtitle}>{fetchError}</p>
+        </div>
+      ) : (
+        <div className={styles.tableContainer}>
+          {filteredValidations.length === 0 ? (
+            <div className={styles.emptyState}>
+              <AlertCircle size={36} className={styles.emptyIcon} />
+              <h3 className={styles.emptyTitle}>
+                {statusTab === "pending" ? "No Pending Validations" : "No Validation History"}
+              </h3>
+              <p className={styles.emptySubtitle}>
+                {searchQuery
                 ? "No validations match your search criteria."
                 : statusTab === "pending"
                 ? "There are no pending validations awaiting review across the project."
@@ -464,6 +504,7 @@ export default function ValidatorLogPage() {
           </>
         )}
       </div>
+      )}
 
       {/* Read-Only Validation Details Modal */}
       <ValidationDetailsModal
