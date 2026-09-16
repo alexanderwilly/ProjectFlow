@@ -27,7 +27,7 @@ interface ValidateTaskModalProps {
     decision: "approved" | "rejected";
     revisedProgress: number;
     reason: string;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 export default function ValidateTaskModal({
@@ -96,7 +96,7 @@ export default function ValidateTaskModal({
   };
 
   // Handle Submit
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -123,15 +123,22 @@ export default function ValidateTaskModal({
         : `Task "${validation.task_name}" rejection submitted with revised progress (${progress}%).`;
 
     if (onSubmit) {
-      onSubmit({
-        validationId: validation.id,
-        decision,
-        revisedProgress: decision === "approved" ? 100 : progress,
-        reason: note.trim(),
-      });
-      toast.success(successMessage);
-      setIsSubmitting(false);
-      onClose();
+      try {
+        await onSubmit({
+          validationId: validation.id,
+          decision,
+          revisedProgress: decision === "approved" ? 100 : progress,
+          reason: note.trim(),
+        });
+        toast.success(successMessage);
+        onClose();
+      } catch (err: any) {
+        const msg = err.response?.data?.message || err.message || "Failed to submit validation decision.";
+        setErrorMsg(msg);
+        toast.error(msg);
+      } finally {
+        setIsSubmitting(false);
+      }
     } else {
       // Simulating action feedback
       setTimeout(() => {

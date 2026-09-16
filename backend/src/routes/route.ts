@@ -992,6 +992,58 @@ app.get("/api/projects/:projectId/logs/assignment", requireAuth, async (req: Aut
   }
 });
 
+// ==============================================================================
+// Project Validation Management Routes
+// ==============================================================================
+
+/**
+ * GET /api/projects/:projectId/validations
+ * Returns complete project validations partitioned into myValidations and allValidations.
+ */
+app.get("/api/projects/:projectId/validations", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const data = await projectService.getProjectValidationList(userId, projectId);
+    return res.status(200).json({ data });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to fetch project validations",
+    });
+  }
+});
+
+/**
+ * POST /api/projects/:projectId/validations/:validationId/decision
+ * Submits approval or rejection decision for a task validation.
+ */
+app.post("/api/projects/:projectId/validations/:validationId/decision", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const validationId = req.params.validationId as string;
+    const { decision, revised_progress, reason } = req.body;
+
+    const result = await projectService.submitValidationDecision(userId, projectId, validationId, {
+      decision,
+      revised_progress,
+      reason,
+    });
+
+    return res.status(200).json({
+      message: result.message,
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to submit validation decision",
+    });
+  }
+});
+
 // Run Server
 app.listen(PORT, () => {
   console.log(`ProjectFlow Backend running on port ${PORT}`);

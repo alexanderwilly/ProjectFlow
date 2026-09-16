@@ -4439,6 +4439,282 @@ export class ProjectService {
       assignments: enrichedList,
     };
   }
+
+  /**
+   * Fetch complete validation list for a project, partitioned for the current user (myValidations vs allValidations).
+   * Access: Enrolled project members (Leader or Member).
+   */
+  async getProjectValidationList(userId: string, projectId: string): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const projectName = access.project?.name || `Project ${projectId}`;
+
+    // 1. Fetch all jobs in this project
+    const { data: jobs } = await this.supabaseClient
+      .from("jobs")
+      .select("id, project_id, job_code, title, pic_uid")
+      .eq("project_id", projectId);
+
+    const isPic = (jobs || []).some((j: any) => j.pic_uid === userId);
+    const isUserPicInProject = isPic || !!access.isLeader;
+
+    const jobMap = new Map((jobs || []).map((j: any) => [j.id, j]));
+    const jobIds = (jobs || []).map((j: any) => j.id);
+
+    // 2. Fetch all deliverables for these jobs
+    let deliverableMap = new Map();
+    let deliverableIds: string[] = [];
+    if (jobIds.length > 0) {
+      const { data: deliverables } = await this.supabaseClient
+        .from("deliverables")
+        .select("id, job_id, deliverable_code, name")
+        .in("job_id", jobIds);
+      deliverableMap = new Map((deliverables || []).map((d: any) => [d.id, d]));
+      deliverableIds = (deliverables || []).map((d: any) => d.id);
+    }
+
+    // 3. Fetch all tasks for these deliverables
+    let taskMap = new Map();
+    let taskIds: string[] = [];
+    if (deliverableIds.length > 0) {
+      const { data: tasks } = await this.supabaseClient
+        .from("tasks")
+        .select("id, deliverable_id, task_code, name, progress, status, assignee_uid")
+        .in("deliverable_id", deliverableIds);
+      taskMap = new Map((tasks || []).map((t: any) => [t.id, t]));
+      taskIds = (tasks || []).map((t: any) => t.id);
+    }
+
+    // 4. Fetch validations for this project
+    let rawValidations: any[] = [];
+    const { data: valsByProject, error: vErr } = await this.supabaseClient
+      .from("validations")
+      .select("*")
+      .eq("project_id", projectId);
+
+    if (!vErr && valsByProject) {
+      rawValidations = valsByProject;
+    } else if (taskIds.length > 0) {
+      const { data: valsByTasks } = await this.supabaseClient
+        .from("validations")
+        .select("*")
+        .in("task_id", taskIds);
+      rawValidations = valsByTasks || [];
+    }
+
+    // 5. Fetch users (validators + assignees)
+    const userIds = new Set<string>();
+    rawValidations.forEach((v: any) => {
+      if (v.validator_uid) userIds.add(v.validator_uid);
+    });
+    taskMap.forEach((t: any) => {
+      if (t.assignee_uid) userIds.add(t.assignee_uid);
+    });
+    const userIdsList = Array.from(userIds);
+
+    let userMap = new Map();
+    if (userIdsList.length > 0) {
+      const { data: users } = await this.supabaseClient
+        .from("users")
+        .select("id, full_name, email")
+        .in("id", userIdsList);
+      userMap = new Map((users || []).map((u: any) => [u.id, u]));
+    }
+
+    // 6. Enrich validations
+    const enrichedValidations = rawValidations.map((val: any) => {
+      const task = taskMap.get(val.task_id);
+      const deliv = deliverableMap.get(task?.deliverable_id);
+      const job = jobMap.get(deliv?.job_id);
+      const validatorUser = userMap.get(val.validator_uid);
+      const assigneeUser = task?.assignee_uid ? userMap.get(task.assignee_uid) : null;
+
+      return {
+        id: val.id,
+        project_id: projectId,
+        task_id: val.task_id,
+        job_code: job?.job_code || val.job_code || "",
+        deliverable_code: deliv?.deliverable_code || val.deliverable_code || "",
+        deliverable_name: deliv?.name || val.deliverable_name || "",
+        task_code: task?.task_code || val.task_code || "",
+        task_name: task?.name || val.task_name || "",
+        validator_uid: val.validator_uid || "",
+        validator_name: validatorUser?.full_name || val.validator_name || "Unassigned",
+        validator_email: validatorUser?.email || "",
+        assignee_id: task?.assignee_uid || "",
+        assignee_name: assigneeUser?.full_name || val.assignee_name || "Assignee",
+        status: val.status,
+        revised_progress: val.revised_progress ?? null,
+        reason: val.reason ?? null,
+        submitted_at: val.submitted_at || val.modified_at || new Date().toISOString(),
+        validated_at: val.validated_at || null,
+        modified_at: val.modified_at || new Date().toISOString(),
+        task_current_progress: task?.progress ?? 0,
+        task_status: task?.status || "Unknown",
+        job_title: job?.title || "Unknown Job",
+      };
+    });
+
+    // 7. Partition: myValidations vs allValidations
+    // myValidations: where current user is the validator_uid, OR if leader/PIC of that job
+    const myValidations = enrichedValidations.filter((val: any) => {
+      if (val.validator_uid === userId) return true;
+      const task = taskMap.get(val.task_id);
+      const deliv = deliverableMap.get(task?.deliverable_id);
+      const job = jobMap.get(deliv?.job_id);
+      if (job && job.pic_uid === userId) return true;
+      return false;
+    });
+
+    return {
+      projectName,
+      isUserPicInProject,
+      isLeader: !!access.isLeader,
+      allValidations: enrichedValidations,
+      myValidations,
+    };
+  }
+
+  /**
+   * Submit approval or rejection decision for a task validation.
+   * Access: Assigned validator, Job PIC, or Project Leader.
+   */
+  async submitValidationDecision(
+    userId: string,
+    projectId: string,
+    validationId: string,
+    input: {
+      decision: "approved" | "rejected";
+      revised_progress?: number;
+      reason?: string;
+    }
+  ): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const { decision, revised_progress, reason } = input;
+
+    if (!decision || (decision !== "approved" && decision !== "rejected")) {
+      const err: any = new Error("Validation decision must be 'approved' or 'rejected'.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (decision === "rejected" && (!reason || !reason.trim())) {
+      const err: any = new Error("Please provide a validator note explaining the reason for rejection.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // 1. Fetch the existing validation record
+    const { data: valRecord, error: valFindErr } = await this.supabaseClient
+      .from("validations")
+      .select("*")
+      .eq("id", validationId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    if (valFindErr || !valRecord) {
+      const err: any = new Error("Validation record not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 2. Fetch task and job to verify authorization
+    const { data: taskData } = await this.supabaseClient
+      .from("tasks")
+      .select(`
+        id,
+        deliverable_id,
+        deliverable:deliverables (
+          id,
+          job_id,
+          job:jobs (
+            id,
+            pic_uid
+          )
+        )
+      `)
+      .eq("id", valRecord.task_id)
+      .maybeSingle();
+
+    const jobPicUid = (taskData?.deliverable as any)?.job?.pic_uid;
+    const isAssignedValidator = valRecord.validator_uid === userId;
+    const isJobPic = jobPicUid === userId;
+    const isLeader = !!access.isLeader;
+
+    if (!isAssignedValidator && !isJobPic && !isLeader) {
+      const err: any = new Error("Access denied. Only the assigned validator, Job PIC, or Project Leader can submit a validation decision.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const now = new Date().toISOString();
+    const finalRevisedProgress = decision === "approved" ? 100 : Math.max(0, Math.min(99, Math.round(Number(revised_progress) || 0)));
+    const finalReason = reason?.trim() || null;
+
+    // 3. Update validations table
+    const { data: updatedVal, error: valUpdateErr } = await this.supabaseClient
+      .from("validations")
+      .update({
+        status: decision,
+        validated_at: now,
+        revised_progress: finalRevisedProgress,
+        reason: finalReason,
+        modified_at: now,
+      })
+      .eq("id", validationId)
+      .select()
+      .single();
+
+    if (valUpdateErr || !updatedVal) {
+      console.error("Failed to update validation record:", valUpdateErr);
+      throw new Error(valUpdateErr?.message || "Failed to update validation record.");
+    }
+
+    // 4. Update tasks table
+    let nextTaskStatus: string;
+    if (decision === "approved") {
+      nextTaskStatus = "Completed";
+    } else {
+      nextTaskStatus = finalRevisedProgress > 0 ? "In Progress" : "Pending Start";
+    }
+
+    const { data: updatedTask, error: taskUpdateErr } = await this.supabaseClient
+      .from("tasks")
+      .update({
+        status: nextTaskStatus,
+        progress: finalRevisedProgress,
+        modified_at: now,
+      })
+      .eq("id", valRecord.task_id)
+      .select()
+      .single();
+
+    if (taskUpdateErr) {
+      console.error("Failed to update task progress/status:", taskUpdateErr);
+    }
+
+    const message =
+      decision === "approved"
+        ? `Task "${valRecord.task_name}" has been approved successfully!`
+        : `Task "${valRecord.task_name}" rejection submitted with revised progress (${finalRevisedProgress}%).`;
+
+    return {
+      message,
+      validation: updatedVal,
+      task: updatedTask,
+    };
+  }
 }
 
 export interface WorkspaceClaimItem {

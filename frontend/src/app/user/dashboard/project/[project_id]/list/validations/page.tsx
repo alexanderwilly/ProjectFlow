@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useParams } from "next/navigation";
 import {
   ClipboardCheck,
@@ -15,16 +15,10 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import currentUser from "@/db/current_user.json";
-import projectsData from "@/db/projects.json";
-import jobsData from "@/db/jobs.json";
-import {
-  getValidatorProjectValidations,
-  getProjectValidations,
-  EnrichedValidation,
-} from "@/lib/data/validations";
+import { EnrichedValidation } from "@/lib/data/validations";
 import ValidateTaskModal from "@/components/ValidateTaskModal";
 import ValidationDetailsModal from "@/components/ValidationDetailsModal";
+import { api } from "@/app/api/axios";
 import styles from "./validations.module.css";
 
 type StatusTabType = "pending" | "history" | "all";
@@ -35,33 +29,16 @@ export default function ValidationListPage() {
   const params = useParams();
   const projectId = (params?.project_id as string) || "";
 
-  // Get project details
-  const project = projectsData.find((p) => p.id === projectId);
-  const projectName = project ? project.name : `Project ${projectId}`;
-
-  // Check if current user is a PIC of at least one job in this project
-  const isUserPicInProject = useMemo(() => {
-    if (!projectId || !currentUser?.id) return false;
-    return (jobsData as Array<{ project_id: string | number; pic_uid: string }>).some(
-      (j) => String(j.project_id) === String(projectId) && j.pic_uid === currentUser.id
-    );
-  }, [projectId]);
+  // Project and validation state from backend
+  const [projectName, setProjectName] = useState<string>("");
+  const [isUserPicInProject, setIsUserPicInProject] = useState<boolean>(false);
+  const [myJobValidations, setMyJobValidations] = useState<EnrichedValidation[]>([]);
+  const [allProjectValidations, setAllProjectValidations] = useState<EnrichedValidation[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Status Switcher state: "pending" vs "history" vs "all"
-  const [statusTab, setStatusTab] = useState<StatusTabType>(() => {
-    if (!projectId || !currentUser?.id) return "all";
-    const isPic = (jobsData as Array<{ project_id: string | number; pic_uid: string }>).some(
-      (j) => String(j.project_id) === String(projectId) && j.pic_uid === currentUser.id
-    );
-    return isPic ? "pending" : "all";
-  });
-
-  // Ensure non-PIC user stays on "all" tab
-  useEffect(() => {
-    if (!isUserPicInProject && statusTab !== "all") {
-      setStatusTab("all");
-    }
-  }, [isUserPicInProject, statusTab]);
+  const [statusTab, setStatusTab] = useState<StatusTabType>("all");
 
   // Search & Sorting states
   const [searchQuery, setSearchQuery] = useState("");
@@ -75,17 +52,37 @@ export default function ValidationListPage() {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Validations where current user is the PIC validator
-  const myJobValidations = useMemo(() => {
-    if (!projectId || !currentUser?.id) return [];
-    return getValidatorProjectValidations(projectId, currentUser.id);
+  // Load validations from backend API
+  const loadData = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      setIsLoading(true);
+      setFetchError(null);
+      const res = await api.get(`/projects/${projectId}/validations`);
+      if (res.data?.data) {
+        const d = res.data.data;
+        setProjectName(d.projectName || `Project ${projectId}`);
+        setIsUserPicInProject(!!d.isUserPicInProject);
+        setMyJobValidations(d.myValidations || []);
+        setAllProjectValidations(d.allValidations || []);
+        // Set initial active tab based on role if default
+        if (d.isUserPicInProject) {
+          setStatusTab((prev) => (prev === "all" ? "pending" : prev));
+        } else {
+          setStatusTab("all");
+        }
+      }
+    } catch (err: any) {
+      console.error("Failed to load project validations:", err);
+      setFetchError(err.response?.data?.message || "Failed to load project validations");
+    } finally {
+      setIsLoading(false);
+    }
   }, [projectId]);
 
-  // All validations across all jobs in this project
-  const allProjectValidations = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectValidations(projectId);
-  }, [projectId]);
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   // Counts for Status Tabs
   const pendingCount = useMemo(() => {
@@ -119,6 +116,21 @@ export default function ValidationListPage() {
     } else {
       setIsDetailsModalOpen(true);
     }
+  };
+
+  // Handle submitting validation decision (approve / reject)
+  const handleValidationSubmit = async (data: {
+    validationId: string;
+    decision: "approved" | "rejected";
+    revisedProgress: number;
+    reason: string;
+  }) => {
+    await api.post(`/projects/${projectId}/validations/${data.validationId}/decision`, {
+      decision: data.decision,
+      revised_progress: data.revisedProgress,
+      reason: data.reason,
+    });
+    await loadData();
   };
 
   // Filtered & Sorted validations
@@ -268,8 +280,8 @@ export default function ValidationListPage() {
               {statusTab === "all"
                 ? `${allCount} Validations`
                 : statusTab === "history"
-                ? `${historyCount} Validations`
-                : `${pendingCount} Validations`}
+                  ? `${historyCount} Validations`
+                  : `${pendingCount} Validations`}
             </span>
           </h1>
           <p className={styles.pageSubtitle}>
@@ -306,9 +318,8 @@ export default function ValidationListPage() {
                 <span className={styles.tabTextFull}>Pending Validations</span>
                 <span className={styles.tabTextShort}>Pending</span>
                 <span
-                  className={`${styles.tabBadge} ${
-                    statusTab === "pending" ? styles.tabBadgePendingActive : ""
-                  }`}
+                  className={`${styles.tabBadge} ${statusTab === "pending" ? styles.tabBadgePendingActive : ""
+                    }`}
                 >
                   {pendingCount}
                 </span>
@@ -322,9 +333,8 @@ export default function ValidationListPage() {
                 <span className={styles.tabTextFull}>Validation History</span>
                 <span className={styles.tabTextShort}>History</span>
                 <span
-                  className={`${styles.tabBadge} ${
-                    statusTab === "history" ? styles.tabBadgeActive : ""
-                  }`}
+                  className={`${styles.tabBadge} ${statusTab === "history" ? styles.tabBadgeActive : ""
+                    }`}
                 >
                   {historyCount}
                 </span>
@@ -340,9 +350,8 @@ export default function ValidationListPage() {
             <span className={styles.tabTextFull}>All Validations</span>
             <span className={styles.tabTextShort}>All</span>
             <span
-              className={`${styles.tabBadge} ${
-                statusTab === "all" ? styles.tabBadgeAllActive : ""
-              }`}
+              className={`${styles.tabBadge} ${statusTab === "all" ? styles.tabBadgeAllActive : ""
+                }`}
             >
               {allCount}
             </span>
@@ -351,25 +360,38 @@ export default function ValidationListPage() {
       </div>
 
       {/* Validations Table Container */}
-      <div className={styles.tableContainer}>
-        {filteredValidations.length === 0 ? (
-          <div className={styles.emptyState}>
-            <AlertCircle size={36} className={styles.emptyIcon} />
-            <h3 className={styles.emptyTitle}>
-              {statusTab === "pending"
-                ? "No Pending Validations"
-                : statusTab === "history"
-                ? "No Validation History"
-                : "No Validations Found"}
-            </h3>
+      {isLoading ? (
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading Validations...</p>
+          <p className={styles.loadingSubtext}>Fetching project submissions and review history</p>
+        </div>
+      ) : fetchError ? (
+        <div className={styles.emptyState}>
+          <AlertCircle size={36} className={styles.emptyIcon} style={{ color: "#ef4444" }} />
+          <h3 className={styles.emptyTitle}>Failed to Load Validations</h3>
+          <p className={styles.emptySubtitle}>{fetchError}</p>
+        </div>
+      ) : (
+        <div className={styles.tableContainer}>
+          {filteredValidations.length === 0 ? (
+            <div className={styles.emptyState}>
+              <AlertCircle size={36} className={styles.emptyIcon} />
+              <h3 className={styles.emptyTitle}>
+                {statusTab === "pending"
+                  ? "No Pending Validations"
+                  : statusTab === "history"
+                    ? "No Validation History"
+                    : "No Validations Found"}
+              </h3>
             <p className={styles.emptySubtitle}>
               {searchQuery
                 ? "No validations match your search criteria."
                 : statusTab === "pending"
-                ? "All task validations under your managed jobs have been reviewed."
-                : statusTab === "history"
-                ? "No approved or rejected validations found for your managed jobs."
-                : "No validation records exist for this project yet."}
+                  ? "All task validations under your managed jobs have been reviewed."
+                  : statusTab === "history"
+                    ? "No approved or rejected validations found for your managed jobs."
+                    : "No validation records exist for this project yet."}
             </p>
           </div>
         ) : (
@@ -602,12 +624,14 @@ export default function ValidationListPage() {
           </>
         )}
       </div>
+      )}
 
       {/* 1. Interactive PIC Task Validation Modal (for Pending validations) */}
       <ValidateTaskModal
         isOpen={isValidateModalOpen}
         onClose={() => setIsValidateModalOpen(false)}
         validation={selectedValidation}
+        onSubmit={handleValidationSubmit}
       />
 
       {/* 2. Read-Only Validation Details Modal (for History) */}
