@@ -198,6 +198,8 @@ export interface ProjectJobsResponse {
   project: {
     id: string;
     name: string;
+    start_date?: string;
+    end_date?: string;
     isProjectLeader: boolean;
   };
   jobs: EnrichedProjectJob[];
@@ -221,6 +223,8 @@ export interface UpdateJobInput {
   type: "quantitative" | "qualitative";
   minimal_job_level: number;
   estimated_hours: number;
+  start_date?: string;
+  end_date?: string;
 }
 
 export interface CreateDeliverableInput {
@@ -387,6 +391,75 @@ export interface JobDetailResponse {
   };
   job: JobDetailData;
   enrolledMembers: ProjectEnrolledUser[];
+}
+
+export interface GanttTaskItem {
+  id: string;
+  type: "task";
+  code: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  progress: number;
+  status: string;
+  assigneeId: string;
+  assigneeName: string;
+  deliverableId: string;
+}
+
+export interface GanttDeliverableItem {
+  id: string;
+  type: "deliverable";
+  code: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  progress: number;
+  workloadWeight: number;
+  jobId: string;
+  tasks: GanttTaskItem[];
+}
+
+export interface GanttJobItem {
+  id: string;
+  type: "job";
+  code: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  progress: number;
+  workloadWeight: number;
+  picId: string;
+  picName: string;
+  jobType: string;
+  deliverables: GanttDeliverableItem[];
+}
+
+export interface TimelineDay {
+  dateStr: string;
+  dayNumber: number;
+  dayName: string;
+  isWeekend: boolean;
+  isToday: boolean;
+  isMonthEnd: boolean;
+}
+
+export interface TimelineMonth {
+  monthKey: string;
+  label: string;
+  daysCount: number;
+  startIndex: number;
+}
+
+export interface ProjectGanttData {
+  projectId: string;
+  projectName: string;
+  jobs: GanttJobItem[];
+  days: TimelineDay[];
+  months: TimelineMonth[];
+  minDateStr: string;
+  maxDateStr: string;
+  todayIndex: number;
 }
 
 export class ProjectService {
@@ -1465,6 +1538,8 @@ export class ProjectService {
       project: {
         id: project.id,
         name: project.name,
+        start_date: project.start_date,
+        end_date: project.end_date,
         isProjectLeader: !!access.isLeader,
       },
       jobs: enrichedJobs,
@@ -1576,11 +1651,23 @@ export class ProjectService {
       throw new Error("Estimated hours must be greater than 0.");
     }
 
-    // Default dates from today to working days ahead
-    const startDate = input.start_date || new Date().toISOString().split("T")[0];
-    const durationDays = Math.ceil(estimated_hours / 8);
-    const calculatedEndDate = new Date(Date.now() + durationDays * 86400000).toISOString().split("T")[0];
-    const endDate = input.end_date || calculatedEndDate;
+    // Fetch project date bounds
+    const { data: projectData } = await this.supabaseClient
+      .from("projects")
+      .select("start_date, end_date")
+      .eq("id", projectId)
+      .maybeSingle();
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    const startDate = input.start_date?.trim() || projectData?.start_date || todayStr;
+    const endDate = input.end_date?.trim() || projectData?.end_date || startDate;
+
+    if (endDate < startDate) {
+      throw new Error("Job End Date must be on or after Start Date.");
+    }
+    if (projectData?.end_date && endDate > projectData.end_date) {
+      throw new Error(`Job End Date cannot exceed overall project deadline (${projectData.end_date}).`);
+    }
 
     const { data: newJob, error: jobError } = await this.supabaseClient
       .from("jobs")
@@ -2023,7 +2110,7 @@ export class ProjectService {
     // Verify job exists in this project
     const { data: existingJob, error: findError } = await this.supabaseClient
       .from("jobs")
-      .select("id, job_code, pic_uid, title, minimal_job_level")
+      .select("id, job_code, pic_uid, title, minimal_job_level, start_date, end_date")
       .eq("id", jobId)
       .eq("project_id", projectId)
       .maybeSingle();
@@ -2033,6 +2120,13 @@ export class ProjectService {
       err.statusCode = 403;
       throw err;
     }
+
+    // Fetch project bounds
+    const { data: projectData } = await this.supabaseClient
+      .from("projects")
+      .select("start_date, end_date")
+      .eq("id", projectId)
+      .maybeSingle();
 
     // Validation
     if (!data.title || !data.title.trim()) {
@@ -2079,17 +2173,40 @@ export class ProjectService {
       throw err;
     }
 
+    const updates: any = {
+      title: data.title.trim(),
+      pic_uid: data.pic_uid,
+      type: data.type,
+      minimal_job_level: data.minimal_job_level,
+      estimated_hours: data.estimated_hours,
+      modified_at: new Date().toISOString(),
+    };
+
+    if (data.start_date !== undefined && data.start_date.trim()) {
+      updates.start_date = data.start_date.trim();
+    }
+    if (data.end_date !== undefined && data.end_date.trim()) {
+      updates.end_date = data.end_date.trim();
+    }
+
+    const effectiveStartDate = updates.start_date || existingJob.start_date;
+    const effectiveEndDate = updates.end_date || existingJob.end_date;
+
+    if (effectiveStartDate && effectiveEndDate && effectiveEndDate < effectiveStartDate) {
+      const err: any = new Error("Job End Date must be on or after Start Date.");
+      err.statusCode = 400;
+      throw err;
+    }
+    if (projectData?.end_date && effectiveEndDate && effectiveEndDate > projectData.end_date) {
+      const err: any = new Error(`Job End Date cannot exceed overall project deadline (${projectData.end_date}).`);
+      err.statusCode = 400;
+      throw err;
+    }
+
     // Update job in database
     const { data: updatedJob, error: updateError } = await this.supabaseClient
       .from("jobs")
-      .update({
-        title: data.title.trim(),
-        pic_uid: data.pic_uid,
-        type: data.type,
-        minimal_job_level: data.minimal_job_level,
-        estimated_hours: data.estimated_hours,
-        modified_at: new Date().toISOString(),
-      })
+      .update(updates)
       .eq("id", jobId)
       .eq("project_id", projectId)
       .select(`
@@ -4713,6 +4830,363 @@ export class ProjectService {
       message,
       validation: updatedVal,
       task: updatedTask,
+    };
+  }
+
+  /**
+   * Fetch complete Gantt chart data for a project:
+   * Jobs, Deliverables, Tasks, timeline calendar days, and months.
+   */
+  async getProjectGantt(userId: string, projectId: string): Promise<ProjectGanttData> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (!access.hasAccess) {
+      const err: any = new Error("Access denied. You are not authorized to view this project.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // 1. Fetch project header
+    const { data: project, error: pErr } = await this.supabaseClient
+      .from("projects")
+      .select("id, name, start_date, end_date")
+      .eq("id", projectId)
+      .maybeSingle();
+
+    if (pErr || !project) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 2. Fetch jobs
+    const { data: rawJobs, error: jErr } = await this.supabaseClient
+      .from("jobs")
+      .select(`
+        id,
+        project_id,
+        job_code,
+        title,
+        pic_uid,
+        type,
+        start_date,
+        end_date,
+        created_at,
+        pic:users (
+          id,
+          full_name
+        )
+      `)
+      .eq("project_id", projectId)
+      .order("job_code", { ascending: true });
+
+    if (jErr) {
+      throw new Error(jErr.message || "Failed to fetch project jobs for Gantt.");
+    }
+
+    const jobsList = rawJobs || [];
+    const jobIds = jobsList.map((j) => j.id);
+
+    // 3. Fetch deliverables
+    let rawDeliverables: any[] = [];
+    if (jobIds.length > 0) {
+      const { data: dData, error: dErr } = await this.supabaseClient
+        .from("deliverables")
+        .select("id, job_id, deliverable_code, name, workload_weight, start_date, end_date, created_at")
+        .in("job_id", jobIds)
+        .order("deliverable_code", { ascending: true });
+
+      if (dErr) {
+        throw new Error(dErr.message || "Failed to fetch deliverables for Gantt.");
+      }
+      rawDeliverables = dData || [];
+    }
+
+    const deliverableIds = rawDeliverables.map((d) => d.id);
+
+    // 4. Fetch tasks
+    let rawTasks: any[] = [];
+    if (deliverableIds.length > 0) {
+      const { data: tData, error: tErr } = await this.supabaseClient
+        .from("tasks")
+        .select(`
+          id,
+          deliverable_id,
+          task_code,
+          name,
+          weight,
+          progress,
+          status,
+          start_date,
+          end_date,
+          assignee_uid,
+          created_at,
+          assignee:users (
+            id,
+            full_name
+          )
+        `)
+        .in("deliverable_id", deliverableIds)
+        .order("task_code", { ascending: true });
+
+      if (tErr) {
+        throw new Error(tErr.message || "Failed to fetch tasks for Gantt.");
+      }
+      rawTasks = tData || [];
+    }
+
+    // Map helpers
+    const MONTH_NAMES_ID = [
+      "JAN", "FEB", "MAR", "APR", "MEI", "JUN",
+      "JUL", "AGU", "SEP", "OKT", "NOV", "DES"
+    ];
+    const DAY_NAMES_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+    const formatISODate = (d: Date): string => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    };
+
+    const allDates: number[] = [];
+
+    // Include project dates if valid
+    if (project.start_date) {
+      const pst = new Date(project.start_date).getTime();
+      if (!isNaN(pst)) allDates.push(pst);
+    }
+    if (project.end_date) {
+      const pet = new Date(project.end_date).getTime();
+      if (!isNaN(pet)) allDates.push(pet);
+    }
+
+    // Build hierarchical tree
+    const jobs: GanttJobItem[] = [];
+
+    for (const rj of jobsList) {
+      const picData = Array.isArray(rj.pic) ? rj.pic[0] : rj.pic;
+      const picName = picData?.full_name || "Unassigned";
+
+      const jobDelivs = rawDeliverables.filter((d) => d.job_id === rj.id);
+      const deliverables: GanttDeliverableItem[] = [];
+
+      for (const rd of jobDelivs) {
+        const delivTasks = rawTasks.filter((t) => t.deliverable_id === rd.id);
+        const tasks: GanttTaskItem[] = [];
+
+        let delivTaskProgressSum = 0;
+
+        for (const rt of delivTasks) {
+          const taskProg = typeof rt.progress === "number" ? rt.progress : 0;
+          delivTaskProgressSum += taskProg;
+
+          const assigneeData = Array.isArray(rt.assignee) ? rt.assignee[0] : rt.assignee;
+          const assigneeName = assigneeData?.full_name || "Unassigned";
+
+          const tStart = rt.start_date || rj.start_date || project.start_date;
+          const tEnd = rt.end_date || rj.end_date || project.end_date;
+
+          if (tStart) {
+            const st = new Date(tStart).getTime();
+            if (!isNaN(st)) allDates.push(st);
+          }
+          if (tEnd) {
+            const et = new Date(tEnd).getTime();
+            if (!isNaN(et)) allDates.push(et);
+          }
+
+          tasks.push({
+            id: rt.id,
+            type: "task",
+            code: rt.task_code || "TASK",
+            name: rt.name,
+            startDate: tStart,
+            endDate: tEnd,
+            progress: taskProg,
+            status: rt.status || "Pending Start",
+            assigneeId: rt.assignee_uid,
+            assigneeName,
+            deliverableId: rd.id,
+          });
+        }
+
+        const delivProgress =
+          tasks.length > 0 ? Math.round(delivTaskProgressSum / tasks.length) : 0;
+
+        const delivStartDate = rd.start_date || (tasks[0]?.startDate ?? rj.start_date ?? project.start_date);
+        const delivEndDate = rd.end_date || (tasks[tasks.length - 1]?.endDate ?? rj.end_date ?? project.end_date);
+
+        if (delivStartDate) {
+          const dst = new Date(delivStartDate).getTime();
+          if (!isNaN(dst)) allDates.push(dst);
+        }
+        if (delivEndDate) {
+          const det = new Date(delivEndDate).getTime();
+          if (!isNaN(det)) allDates.push(det);
+        }
+
+        const delivWeight = typeof rd.workload_weight === "number" ? rd.workload_weight : 0;
+
+        deliverables.push({
+          id: rd.id,
+          type: "deliverable",
+          code: rd.deliverable_code || "OUT",
+          name: rd.name,
+          startDate: delivStartDate,
+          endDate: delivEndDate,
+          progress: delivProgress,
+          workloadWeight: delivWeight,
+          jobId: rj.id,
+          tasks,
+        });
+      }
+
+      const jobProgress =
+        deliverables.length > 0
+          ? Math.round(
+              deliverables.reduce((acc, d) => acc + d.progress, 0) / deliverables.length
+            )
+          : 0;
+
+      const jobWorkloadWeight = deliverables.reduce((acc, d) => acc + d.workloadWeight, 0);
+
+      const jobStartDate = rj.start_date || deliverables[0]?.startDate || project.start_date;
+      const jobEndDate = rj.end_date || deliverables[deliverables.length - 1]?.endDate || project.end_date;
+
+      if (jobStartDate) {
+        const jst = new Date(jobStartDate).getTime();
+        if (!isNaN(jst)) allDates.push(jst);
+      }
+      if (jobEndDate) {
+        const jet = new Date(jobEndDate).getTime();
+        if (!isNaN(jet)) allDates.push(jet);
+      }
+
+      jobs.push({
+        id: rj.id,
+        type: "job",
+        code: rj.job_code || "JOB",
+        title: rj.title,
+        startDate: jobStartDate,
+        endDate: jobEndDate,
+        progress: jobProgress,
+        workloadWeight: jobWorkloadWeight,
+        picId: rj.pic_uid,
+        picName,
+        jobType: rj.type || "quantitative",
+        deliverables,
+      });
+    }
+
+    // Determine timeline window using current active today date
+    const now = new Date();
+    const todayTime = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    allDates.push(todayTime.getTime());
+
+    if (allDates.length === 0) {
+      allDates.push(new Date("2026-08-10").getTime());
+      allDates.push(new Date("2026-09-15").getTime());
+    }
+
+    const minRaw = Math.min(...allDates);
+    const maxRaw = Math.max(...allDates);
+
+    // Add 3 days padding on left and 5 days on right
+    const minDate = new Date(minRaw);
+    minDate.setDate(minDate.getDate() - 3);
+
+    const maxDate = new Date(maxRaw);
+    maxDate.setDate(maxDate.getDate() + 5);
+
+    const days: TimelineDay[] = [];
+    const months: TimelineMonth[] = [];
+
+    const todayStr = formatISODate(todayTime);
+    let todayIndex = -1;
+
+    const cur = new Date(minDate);
+    cur.setHours(0, 0, 0, 0);
+
+    let currentMonthKey = "";
+    let monthStartIndex = 0;
+    let monthDaysCount = 0;
+
+    let idx = 0;
+    while (cur <= maxDate) {
+      const dStr = formatISODate(cur);
+      const dayNum = cur.getDate();
+      const dayOfWeek = cur.getDay();
+      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+      const isToday = dStr === todayStr;
+
+      if (isToday) {
+        todayIndex = idx;
+      }
+
+      const nextDay = new Date(cur);
+      nextDay.setDate(nextDay.getDate() + 1);
+      const isMonthEnd = nextDay.getMonth() !== cur.getMonth();
+
+      days.push({
+        dateStr: dStr,
+        dayNumber: dayNum,
+        dayName: DAY_NAMES_ID[dayOfWeek],
+        isWeekend,
+        isToday,
+        isMonthEnd,
+      });
+
+      const mKey = `${cur.getFullYear()}-${cur.getMonth() + 1}`;
+      if (mKey !== currentMonthKey) {
+        if (currentMonthKey !== "") {
+          const prevDate = new Date(cur);
+          prevDate.setDate(prevDate.getDate() - 1);
+          const mLabel = `${MONTH_NAMES_ID[prevDate.getMonth()]} ${prevDate.getFullYear()}`;
+          months.push({
+            monthKey: currentMonthKey,
+            label: mLabel,
+            daysCount: monthDaysCount,
+            startIndex: monthStartIndex,
+          });
+        }
+        currentMonthKey = mKey;
+        monthStartIndex = idx;
+        monthDaysCount = 1;
+      } else {
+        monthDaysCount++;
+      }
+
+      cur.setDate(cur.getDate() + 1);
+      idx++;
+    }
+
+    // Push last month
+    if (monthDaysCount > 0) {
+      const lastD = new Date(maxDate);
+      const mLabel = `${MONTH_NAMES_ID[lastD.getMonth()]} ${lastD.getFullYear()}`;
+      months.push({
+        monthKey: currentMonthKey,
+        label: mLabel,
+        daysCount: monthDaysCount,
+        startIndex: monthStartIndex,
+      });
+    }
+
+    return {
+      projectId,
+      projectName: project.name,
+      jobs,
+      days,
+      months,
+      minDateStr: formatISODate(minDate),
+      maxDateStr: formatISODate(maxDate),
+      todayIndex: todayIndex !== -1 ? todayIndex : Math.floor(days.length / 2),
     };
   }
 }

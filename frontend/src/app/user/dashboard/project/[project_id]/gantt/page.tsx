@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect } from "react";
-import { useParams } from "next/navigation";
+import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Calendar as CalendarIcon,
   Search,
@@ -10,9 +11,12 @@ import {
   Layers,
   ChevronDown,
   ChevronsUpDown,
+  AlertCircle,
+  Plus,
 } from "lucide-react";
+import { api } from "@/app/api/axios";
 import {
-  getProjectGanttData,
+  ProjectGanttData,
   GanttJobItem,
   GanttDeliverableItem,
   GanttTaskItem,
@@ -36,7 +40,13 @@ interface PopoverState {
 
 export default function GanttChartPage() {
   const params = useParams();
+  const router = useRouter();
   const projectId = (params?.project_id as string) || "";
+
+  // Data fetching state
+  const [ganttData, setGanttData] = useState<ProjectGanttData | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
@@ -51,11 +61,30 @@ export default function GanttChartPage() {
   // Timeline scroll container ref
   const timelinePanelRef = useRef<HTMLDivElement>(null);
 
-  // Load Gantt Data
-  const ganttData = useMemo(() => {
-    if (!projectId) return null;
-    return getProjectGanttData(projectId);
-  }, [projectId]);
+  // Fetch Gantt Data from backend API
+  const fetchGanttData = useCallback(async () => {
+    if (!projectId) return;
+
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get(`/projects/${projectId}/gantt`);
+      setGanttData(res.data?.data || null);
+    } catch (err: any) {
+      console.error("Failed to load Gantt data:", err);
+      if (err.response?.status === 403 || err.response?.status === 404) {
+        router.replace("/user/forbidden");
+        return;
+      }
+      setError(err.response?.data?.message || "Failed to load Gantt chart data.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [projectId, router]);
+
+  useEffect(() => {
+    fetchGanttData();
+  }, [fetchGanttData]);
 
   // Initialize all jobs and deliverables as expanded by default
   useEffect(() => {
@@ -203,11 +232,70 @@ export default function GanttChartPage() {
       .filter(Boolean) as GanttJobItem[];
   }, [ganttData, searchQuery]);
 
+  if (isLoading) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.loadingContainer}>
+          <div className={styles.spinner} />
+          <p className={styles.loadingText}>Loading Gantt chart timeline...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.errorContainer}>
+          <AlertCircle size={38} className={styles.errorIcon} />
+          <h2 className={styles.errorTitle}>Failed to Load Gantt Chart</h2>
+          <p className={styles.errorText}>{error}</p>
+          <button onClick={fetchGanttData} className={styles.retryBtn}>
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!ganttData) {
     return (
       <div className={styles.container}>
         <div className={styles.pageHeader}>
           <h1 className={styles.pageTitle}>Project not found</h1>
+        </div>
+      </div>
+    );
+  }
+
+  if (ganttData.jobs.length === 0) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.pageHeader}>
+          <div className={styles.headerLeft}>
+            <h1 className={styles.pageTitle}>
+              <CalendarIcon size={26} color="#0d6efd" />
+              <span>Gantt Chart</span>
+              <span className={styles.countBadge}>0 Jobs</span>
+            </h1>
+            <p className={styles.pageSubtitle}>
+              Timeline and progress view for <strong>{ganttData.projectName}</strong>
+            </p>
+          </div>
+        </div>
+
+        <div className={styles.emptyContainer}>
+          <Briefcase size={44} color="#94a3b8" />
+          <h2 className={styles.emptyTitle}>No Jobs in this Project Yet</h2>
+          <p className={styles.emptyText}>
+            This project currently has no jobs or deliverables scheduled. Create your first job to visualize its timeline in the Gantt chart.
+          </p>
+          <Link
+            href={`/user/dashboard/project/${projectId}/list/jobs`}
+            className={styles.retryBtn}
+          >
+            Go to Job List
+          </Link>
         </div>
       </div>
     );
@@ -279,9 +367,8 @@ export default function GanttChartPage() {
                     <div className={styles.jobInfoCol}>
                       <ChevronRight
                         size={16}
-                        className={`${styles.chevron} ${
-                          isJobExpanded ? styles.chevronExpanded : ""
-                        }`}
+                        className={`${styles.chevron} ${isJobExpanded ? styles.chevronExpanded : ""
+                          }`}
                       />
                       <Briefcase size={16} color="#38bdf8" />
                       <span className={styles.jobCodeBadge}>{job.code}</span>
@@ -306,9 +393,8 @@ export default function GanttChartPage() {
                             <div className={styles.deliverableInfoCol}>
                               <ChevronRight
                                 size={15}
-                                className={`${styles.chevron} ${
-                                  isDelivExpanded ? styles.chevronExpanded : ""
-                                }`}
+                                className={`${styles.chevron} ${isDelivExpanded ? styles.chevronExpanded : ""
+                                  }`}
                               />
                               <Layers size={15} color="#ffffff" />
                               <span className={styles.deliverableCodeBadge}>{deliv.code}</span>
@@ -365,9 +451,8 @@ export default function GanttChartPage() {
                 {ganttData.days.map((d, i) => (
                   <div
                     key={i}
-                    className={`${styles.dayCell} ${d.isWeekend ? styles.dayWeekend : ""} ${
-                      d.isToday ? styles.dayToday : ""
-                    } ${d.isMonthEnd ? styles.dayCellMonthEnd : ""}`}
+                    className={`${styles.dayCell} ${d.isWeekend ? styles.dayWeekend : ""} ${d.isToday ? styles.dayToday : ""
+                      } ${d.isMonthEnd ? styles.dayCellMonthEnd : ""}`}
                   >
                     {d.dayNumber}
                   </div>
@@ -401,9 +486,8 @@ export default function GanttChartPage() {
                       {ganttData.days.map((d, i) => (
                         <div
                           key={i}
-                          className={`${styles.gridColumn} ${styles.gridColumnDark} ${
-                            d.isWeekend ? styles.gridColumnWeekendDark : ""
-                          } ${d.isMonthEnd ? styles.gridColumnMonthEndDark : ""}`}
+                          className={`${styles.gridColumn} ${styles.gridColumnDark} ${d.isWeekend ? styles.gridColumnWeekendDark : ""
+                            } ${d.isMonthEnd ? styles.gridColumnMonthEndDark : ""}`}
                         />
                       ))}
 
@@ -452,9 +536,8 @@ export default function GanttChartPage() {
                               {ganttData.days.map((d, i) => (
                                 <div
                                   key={i}
-                                  className={`${styles.gridColumn} ${styles.gridColumnBlue} ${
-                                    d.isWeekend ? styles.gridColumnWeekendBlue : ""
-                                  } ${d.isMonthEnd ? styles.gridColumnMonthEndBlue : ""}`}
+                                  className={`${styles.gridColumn} ${styles.gridColumnBlue} ${d.isWeekend ? styles.gridColumnWeekendBlue : ""
+                                    } ${d.isMonthEnd ? styles.gridColumnMonthEndBlue : ""}`}
                                 />
                               ))}
 
@@ -501,9 +584,8 @@ export default function GanttChartPage() {
                                     {ganttData.days.map((d, i) => (
                                       <div
                                         key={i}
-                                        className={`${styles.gridColumn} ${
-                                          d.isWeekend ? styles.gridColumnWeekend : ""
-                                        } ${d.isMonthEnd ? styles.gridColumnMonthEnd : ""}`}
+                                        className={`${styles.gridColumn} ${d.isWeekend ? styles.gridColumnWeekend : ""
+                                          } ${d.isMonthEnd ? styles.gridColumnMonthEnd : ""}`}
                                       />
                                     ))}
 

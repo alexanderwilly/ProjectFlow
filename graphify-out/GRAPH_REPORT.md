@@ -1,16 +1,16 @@
 # Graph Report - ProjectFlow  (2026-09-16)
 
 ## Corpus Check
-- 68 files · ~97,792 words
+- 68 files · ~100,093 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 470 nodes · 641 edges · 34 communities (21 shown, 7 thin omitted)
+- 477 nodes · 650 edges · 34 communities (21 shown, 7 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 7 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ba225c5d`
+- Built from commit: `86c404db`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -23,7 +23,7 @@
 - project_service.ts
 - dependencies
 - assignment/page.tsx
-- team/page.tsx
+- team.ts
 - Next.js Build & Brand Assets
 - dashboard/page.tsx
 - tasks/page.tsx
@@ -36,17 +36,17 @@
 - list/validations/page.tsx
 - claims.ts
 - route.ts
-- axios.ts
+- [job_id]/page.tsx
 - ProjectService
-- AuthContext.tsx
+- axios.ts
 - File Icon Asset
 - Globe Icon Asset
 - Login Graphic Asset
 - Window Icon Asset
 
 ## God Nodes (most connected - your core abstractions)
-1. `ProjectService` - 39 edges
-2. `api` - 24 edges
+1. `ProjectService` - 40 edges
+2. `api` - 25 edges
 3. `compilerOptions` - 16 edges
 4. `ProjectEnrolledUser` - 13 edges
 5. `EnrichedValidation` - 9 edges
@@ -90,12 +90,12 @@ Cohesion: 0.07
 Nodes (28): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+20 more)
 
 ### Community 4 - "[project_id]/page.tsx"
-Cohesion: 0.16
-Nodes (13): formatDateTime(), formatToIndonesianDate(), ProjectDashboardData, ProjectDashboardHeader, ProjectDashboardJobOverview, ProjectDashboardKPI, ProjectDashboardPage(), ProjectDashboardPendingValidation (+5 more)
+Cohesion: 0.13
+Nodes (16): formatDateTime(), formatToIndonesianDate(), ProjectDashboardData, ProjectDashboardHeader, ProjectDashboardJobOverview, ProjectDashboardKPI, ProjectDashboardPage(), ProjectDashboardPendingValidation (+8 more)
 
 ### Community 5 - "project_service.ts"
 Cohesion: 0.05
-Nodes (37): CreateDeliverableInput, CreateJobInput, CreateProjectInput, CreateTaskInput, EnrichedDeliverableTask, EnrichedJobDeliverable, EnrichedProjectJob, JobDetailData (+29 more)
+Nodes (43): CreateDeliverableInput, CreateJobInput, CreateProjectInput, CreateTaskInput, EnrichedDeliverableTask, EnrichedJobDeliverable, EnrichedProjectJob, GanttDeliverableItem (+35 more)
 
 ### Community 6 - "dependencies"
 Cohesion: 0.13
@@ -105,9 +105,9 @@ Nodes (15): dependencies, body-parser, cookie-parser, cors, dotenv, express, hel
 Cohesion: 0.28
 Nodes (5): AssignmentLogPage(), formatDateTime(), TabType, AssignmentHistoryRecord, EnrichedAssignmentHistory
 
-### Community 8 - "team/page.tsx"
-Cohesion: 0.17
-Nodes (12): ProjectTeamData, InviteMemberFormData, InviteMemberModal(), InviteMemberModalProps, User, getAllUsersOverallWorkload(), getProjectTeamWorkload(), getTaskCalendarDays() (+4 more)
+### Community 8 - "team.ts"
+Cohesion: 0.43
+Nodes (6): getAllUsersOverallWorkload(), getProjectTeamWorkload(), getTaskCalendarDays(), getUserOverallWorkload(), UserOverallWorkload, WorkloadLevel
 
 ### Community 9 - "Next.js Build & Brand Assets"
 Cohesion: 0.25
@@ -134,8 +134,8 @@ Cohesion: 0.22
 Nodes (8): AdminUserWithWorkload, SortDirection, SortField, UserOverallWorkload, WorkloadLevel, AddUserFormData, AddUserModal(), AddUserModalProps
 
 ### Community 20 - "gantt.ts"
-Cohesion: 0.21
-Nodes (12): GanttChartPage(), PopoverState, DAY_NAMES_ID, formatISODate(), GanttDeliverableItem, GanttJobItem, GanttTaskItem, getProjectGanttData() (+4 more)
+Cohesion: 0.20
+Nodes (11): PopoverState, DAY_NAMES_ID, formatISODate(), GanttDeliverableItem, GanttJobItem, GanttTaskItem, getProjectGanttData(), MONTH_NAMES_ID (+3 more)
 
 ### Community 21 - "list/validations/page.tsx"
 Cohesion: 0.14
@@ -149,33 +149,33 @@ Nodes (10): DailyWorkLogPage(), SortOrder, SortOrder, ClaimDetailsModal(), Claim
 Cohesion: 0.09
 Nodes (16): supabaseClient, AuthenticatedRequest, authService, requireAuth(), app, authService, projectService, userService (+8 more)
 
-### Community 25 - "axios.ts"
+### Community 25 - "[job_id]/page.tsx"
 Cohesion: 0.08
-Nodes (35): api, EnrichedDeliverableTask, EnrichedJobDeliverable, JobDetailData, JobDetailResponse, EnrichedJob, ProjectInfo, SortDirection (+27 more)
+Nodes (31): EnrichedDeliverableTask, EnrichedJobDeliverable, JobDetailData, JobDetailResponse, EnrichedJob, ProjectInfo, SortDirection, SortField (+23 more)
 
-### Community 28 - "AuthContext.tsx"
-Cohesion: 0.14
-Nodes (13): LoginPage(), geistMono, geistSans, metadata, AuthGuard(), MenuItem, SubMenuItem, TopNavigationBar() (+5 more)
+### Community 28 - "axios.ts"
+Cohesion: 0.10
+Nodes (20): api, LoginPage(), geistMono, geistSans, metadata, ProjectTeamData, AuthGuard(), InviteMemberFormData (+12 more)
 
 ## Knowledge Gaps
-- **208 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+203 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 250 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **213 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+208 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 256 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `api` connect `axios.ts` to `[project_id]/page.tsx`, `assignment/page.tsx`, `team/page.tsx`, `dashboard/page.tsx`, `tasks/page.tsx`, `admin-panel/page.tsx`, `list/validations/page.tsx`, `claims.ts`, `AuthContext.tsx`?**
-  _High betweenness centrality (0.066) - this node is a cross-community bridge._
+- **Why does `api` connect `axios.ts` to `[project_id]/page.tsx`, `assignment/page.tsx`, `dashboard/page.tsx`, `tasks/page.tsx`, `admin-panel/page.tsx`, `gantt.ts`, `list/validations/page.tsx`, `claims.ts`, `[job_id]/page.tsx`?**
+  _High betweenness centrality (0.076) - this node is a cross-community bridge._
 - **Why does `ProjectService` connect `ProjectService` to `route.ts`, `project_service.ts`?**
-  _High betweenness centrality (0.027) - this node is a cross-community bridge._
-- **Why does `dependencies` connect `dependencies` to `backend/package.json`?**
-  _High betweenness centrality (0.004) - this node is a cross-community bridge._
+  _High betweenness centrality (0.029) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _208 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _213 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `jobs.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.1422924901185771 - nodes in this community are weakly interconnected._
 - **Should `backend/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
 - **Should `devDependencies` be split into smaller, more focused modules?**
   _Cohesion score 0.05405405405405406 - nodes in this community are weakly interconnected._
+- **Should `compilerOptions` be split into smaller, more focused modules?**
+  _Cohesion score 0.06896551724137931 - nodes in this community are weakly interconnected._

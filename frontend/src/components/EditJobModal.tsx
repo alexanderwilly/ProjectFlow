@@ -15,6 +15,8 @@ export interface EditJobFormData {
   type: "quantitative" | "qualitative";
   minimal_job_level: number;
   estimated_hours: number;
+  start_date?: string;
+  end_date?: string;
 }
 
 interface EditJobModalProps {
@@ -23,6 +25,8 @@ interface EditJobModalProps {
   projectId: string;
   jobId?: string;
   projectName: string;
+  projectStartDate?: string;
+  projectEndDate?: string;
   initialData: EditJobFormData;
   enrolledUsers?: ProjectEnrolledUser[];
   onSuccess?: () => void | Promise<void>;
@@ -36,6 +40,8 @@ export default function EditJobModal({
   projectId,
   jobId,
   projectName,
+  projectStartDate,
+  projectEndDate,
   initialData,
   enrolledUsers,
   onSuccess,
@@ -55,6 +61,8 @@ export default function EditJobModal({
   const [estimatedHours, setEstimatedHours] = useState<number>(
     initialData?.estimated_hours ?? 40
   );
+  const [startDate, setStartDate] = useState(initialData?.start_date || "");
+  const [endDate, setEndDate] = useState(initialData?.end_date || "");
 
   // Dynamic project members state
   const [members, setMembers] = useState<ProjectEnrolledUser[]>(enrolledUsers || []);
@@ -98,6 +106,8 @@ export default function EditJobModal({
       setType(initialData.type || "quantitative");
       setMinimalJobLevel(initialData.minimal_job_level ?? 10);
       setEstimatedHours(initialData.estimated_hours ?? 40);
+      setStartDate(initialData.start_date || "");
+      setEndDate(initialData.end_date || "");
       setIsSubmitting(false);
       setIsConfirmDeleteOpen(false);
       setIsDeleting(false);
@@ -112,8 +122,14 @@ export default function EditJobModal({
     ? selectedPic.skill_level < minimalJobLevel
     : false;
 
-  // Working days calculation (8 hrs/day)
-  const workingDays = (estimatedHours / 8).toFixed(1);
+  // Duration in calendar days from start and end dates
+  const durationDays = (() => {
+    if (!startDate || !endDate) return 0;
+    const s = new Date(startDate).getTime();
+    const e = new Date(endDate).getTime();
+    if (isNaN(s) || isNaN(e) || e < s) return 0;
+    return Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+  })();
 
   // Form Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
@@ -134,7 +150,27 @@ export default function EditJobModal({
       return;
     }
     if (estimatedHours <= 0) {
-      toast.error("Estimated Hours must be greater than 0.");
+      toast.error("Billable Hours must be greater than 0.");
+      return;
+    }
+    if (!startDate) {
+      toast.error("Please select a Start Date.");
+      return;
+    }
+    if (!endDate) {
+      toast.error("Please select an End Date.");
+      return;
+    }
+    if (endDate < startDate) {
+      toast.error("End Date must be on or after Start Date.");
+      return;
+    }
+    if (projectStartDate && startDate < projectStartDate) {
+      toast.error(`Start Date cannot be earlier than project start date (${projectStartDate}).`);
+      return;
+    }
+    if (projectEndDate && endDate > projectEndDate) {
+      toast.error(`End Date cannot exceed overall project deadline (${projectEndDate}).`);
       return;
     }
 
@@ -145,6 +181,8 @@ export default function EditJobModal({
       type,
       minimal_job_level: minimalJobLevel,
       estimated_hours: Number(estimatedHours),
+      start_date: startDate,
+      end_date: endDate,
     };
 
     try {
@@ -158,6 +196,8 @@ export default function EditJobModal({
           type: updatedJob.type,
           minimal_job_level: updatedJob.minimal_job_level,
           estimated_hours: updatedJob.estimated_hours,
+          start_date: updatedJob.start_date,
+          end_date: updatedJob.end_date,
         });
       }
 
@@ -347,10 +387,10 @@ export default function EditJobModal({
               />
             </div>
 
-            {/* Estimated Hours (Editable) */}
+            {/* Billable Hours (Editable) */}
             <div className={styles.formGroup}>
               <label className={styles.label}>
-                Estimated Hours <span className={styles.requiredStar}>*</span>
+                Billable Hours <span className={styles.requiredStar}>*</span>
               </label>
               <input
                 type="number"
@@ -364,13 +404,53 @@ export default function EditJobModal({
                   )
                 }
                 disabled={isSubmitting}
+                placeholder="e.g. 40"
+                required
+              />
+
+            </div>
+
+            {/* Start Date */}
+            <div className={styles.formGroup}>
+              <label className={styles.label}>
+                Start Date <span className={styles.requiredStar}>*</span>
+              </label>
+              <input
+                type="date"
+                className={styles.input}
+                value={startDate}
+                min={projectStartDate || undefined}
+                max={projectEndDate || undefined}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  if (endDate < e.target.value) {
+                    setEndDate(e.target.value);
+                  }
+                }}
+                disabled={isSubmitting}
+                required
+              />
+            </div>
+
+            {/* End Date */}
+            <div className={styles.formGroup}>
+              <label className={styles.label}>
+                End Date <span className={styles.requiredStar}>*</span>
+              </label>
+              <input
+                type="date"
+                className={styles.input}
+                value={endDate}
+                min={startDate || projectStartDate || undefined}
+                max={projectEndDate || undefined}
+                onChange={(e) => setEndDate(e.target.value)}
+                disabled={isSubmitting}
                 required
               />
               <div className={styles.helperRow}>
-                <span>1 working day = 8 hrs</span>
                 <span className={styles.helperPill}>
                   <Clock size={11} />
-                  {workingDays} days
+                  {durationDays} {durationDays === 1 ? "day" : "days"} timeline
                 </span>
               </div>
             </div>

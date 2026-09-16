@@ -49,6 +49,8 @@ export interface EnrichedJob {
 export interface ProjectInfo {
   id: string;
   name: string;
+  start_date?: string;
+  end_date?: string;
   isProjectLeader: boolean;
 }
 
@@ -361,14 +363,14 @@ export default function JobListPage() {
                   </div>
                 </th>
 
-                {/* Sortable: Est. Hours */}
+                {/* Sortable: Billable Hours */}
                 <th
                   className={`${styles.th} ${styles.sortableHeader}`}
                   onClick={() => handleSort("est_hours")}
-                  title="Sort by Estimated Hours"
+                  title="Sort by Billable Hours"
                 >
                   <div className={styles.sortContent}>
-                    <span>Est. Hours</span>
+                    <span>Billable Hours</span>
                     {renderSortIcon("est_hours")}
                   </div>
                 </th>
@@ -609,7 +611,7 @@ export default function JobListPage() {
                 {/* Metrics: Hours */}
                 <div className={styles.cardMetricsGrid}>
                   <div className={styles.cardMetricBox}>
-                    <span className={styles.metricLabel}>ESTIMATED</span>
+                    <span className={styles.metricLabel}>BILLABLE</span>
                     <span className={styles.metricValue}>{job.estimated_hours} hrs</span>
                   </div>
                   <div className={styles.cardMetricBox}>
@@ -676,6 +678,8 @@ export default function JobListPage() {
         projectId={projectId}
         projectName={projectName}
         defaultJobCode={`JOB${jobs.length + 1}`}
+        projectStartDate={projectInfo?.start_date}
+        projectEndDate={projectInfo?.end_date}
         enrolledUsers={enrolledMembers}
         onSubmit={handleCreateJob}
       />

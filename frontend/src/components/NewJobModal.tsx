@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { X, AlertCircle, Clock } from "lucide-react";
+import React, { useState, useEffect, useMemo } from "react";
+import { X, AlertCircle, Calendar } from "lucide-react";
 import { toast } from "react-toastify";
 import styles from "./NewJobModal.module.css";
 
@@ -20,6 +20,8 @@ export interface NewJobFormData {
   type: "quantitative" | "qualitative";
   minimal_job_level: number;
   estimated_hours: number;
+  start_date: string;
+  end_date: string;
 }
 
 interface NewJobModalProps {
@@ -28,6 +30,8 @@ interface NewJobModalProps {
   projectId: string;
   projectName: string;
   defaultJobCode: string;
+  projectStartDate?: string;
+  projectEndDate?: string;
   enrolledUsers?: ProjectEnrolledUser[];
   onSubmit: (data: NewJobFormData) => void;
 }
@@ -38,9 +42,33 @@ export default function NewJobModal({
   projectId,
   projectName,
   defaultJobCode,
+  projectStartDate,
+  projectEndDate,
   enrolledUsers = [],
   onSubmit,
 }: NewJobModalProps) {
+  // Today date reference
+  const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
+
+  // Compute default start date
+  const defaultStartDate = useMemo(() => {
+    if (projectStartDate && projectStartDate > todayStr) {
+      return projectStartDate;
+    }
+    return todayStr;
+  }, [projectStartDate, todayStr]);
+
+  // Compute default end date (start date + 14 days, capped at projectEndDate if set)
+  const defaultEndDate = useMemo(() => {
+    const d = new Date(defaultStartDate);
+    d.setDate(d.getDate() + 14);
+    const calculated = d.toISOString().split("T")[0];
+    if (projectEndDate && calculated > projectEndDate) {
+      return projectEndDate;
+    }
+    return calculated;
+  }, [defaultStartDate, projectEndDate]);
+
   // Form State
   const [jobCode, setJobCode] = useState(defaultJobCode);
   const [title, setTitle] = useState("");
@@ -48,6 +76,8 @@ export default function NewJobModal({
   const [type, setType] = useState<"quantitative" | "qualitative">("quantitative");
   const [minimalJobLevel, setMinimalJobLevel] = useState<number>(10);
   const [estimatedHours, setEstimatedHours] = useState<number>(40);
+  const [startDate, setStartDate] = useState(defaultStartDate);
+  const [endDate, setEndDate] = useState(defaultEndDate);
 
   // Reset form or set defaults on open
   useEffect(() => {
@@ -57,6 +87,8 @@ export default function NewJobModal({
       setType("quantitative");
       setMinimalJobLevel(10);
       setEstimatedHours(40);
+      setStartDate(defaultStartDate);
+      setEndDate(defaultEndDate);
 
       if (enrolledUsers.length > 0) {
         setPicUid(enrolledUsers[0].id);
@@ -64,7 +96,7 @@ export default function NewJobModal({
         setPicUid("");
       }
     }
-  }, [isOpen, defaultJobCode, enrolledUsers]);
+  }, [isOpen, defaultJobCode, defaultStartDate, defaultEndDate, enrolledUsers]);
 
   // Hide job modal
   if (!isOpen) return null;
@@ -75,8 +107,14 @@ export default function NewJobModal({
     ? selectedPic.skill_level < minimalJobLevel
     : false;
 
-  // Working days calculation (8 hrs/day)
-  const workingDays = (estimatedHours / 8).toFixed(1);
+  // Duration in calendar days from start and end dates
+  const durationDays = (() => {
+    if (!startDate || !endDate) return 0;
+    const s = new Date(startDate).getTime();
+    const e = new Date(endDate).getTime();
+    if (isNaN(s) || isNaN(e) || e < s) return 0;
+    return Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+  })();
 
   // Form Submit Handler
   const handleSubmit = (e: React.FormEvent) => {
@@ -99,7 +137,27 @@ export default function NewJobModal({
       return;
     }
     if (estimatedHours <= 0) {
-      toast.error("Estimated Hours must be greater than 0.");
+      toast.error("Billable Hours must be greater than 0.");
+      return;
+    }
+    if (!startDate) {
+      toast.error("Please select a Start Date.");
+      return;
+    }
+    if (!endDate) {
+      toast.error("Please select an End Date.");
+      return;
+    }
+    if (endDate < startDate) {
+      toast.error("End Date must be on or after Start Date.");
+      return;
+    }
+    if (projectStartDate && startDate < projectStartDate) {
+      toast.error(`Start Date cannot be earlier than project start date (${projectStartDate}).`);
+      return;
+    }
+    if (projectEndDate && endDate > projectEndDate) {
+      toast.error(`End Date cannot exceed overall project deadline (${projectEndDate}).`);
       return;
     }
 
@@ -110,6 +168,8 @@ export default function NewJobModal({
       type,
       minimal_job_level: minimalJobLevel,
       estimated_hours: Number(estimatedHours),
+      start_date: startDate,
+      end_date: endDate,
     };
 
     // Trigger Toastify notification
@@ -255,10 +315,10 @@ export default function NewJobModal({
               />
             </div>
 
-            {/* Estimated Hours */}
+            {/* Billable Hours */}
             <div className={styles.formGroup}>
               <label className={styles.label}>
-                Estimated Hours <span className={styles.requiredStar}>*</span>
+                Billable Hours <span className={styles.requiredStar}>*</span>
               </label>
               <input
                 type="number"
@@ -271,13 +331,51 @@ export default function NewJobModal({
                     Math.max(1, parseFloat(e.target.value) || 1)
                   )
                 }
+                placeholder="e.g. 40"
+                required
+              />
+
+            </div>
+
+            {/* Start Date */}
+            <div className={styles.formGroup}>
+              <label className={styles.label}>
+                Start Date <span className={styles.requiredStar}>*</span>
+              </label>
+              <input
+                type="date"
+                className={styles.input}
+                value={startDate}
+                min={projectStartDate || todayStr}
+                max={projectEndDate || undefined}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  if (endDate < e.target.value) {
+                    setEndDate(e.target.value);
+                  }
+                }}
+                required
+              />
+            </div>
+
+            {/* End Date */}
+            <div className={styles.formGroup}>
+              <label className={styles.label}>
+                End Date <span className={styles.requiredStar}>*</span>
+              </label>
+              <input
+                type="date"
+                className={styles.input}
+                value={endDate}
+                min={startDate || projectStartDate || todayStr}
+                max={projectEndDate || undefined}
+                onChange={(e) => setEndDate(e.target.value)}
                 required
               />
               <div className={styles.helperRow}>
-                <span>1 working day = 8 hrs</span>
                 <span className={styles.helperPill}>
-                  <Clock size={11} />
-                  {workingDays} days
+                  <Calendar size={11} />
+                  {durationDays} {durationDays === 1 ? "day" : "days"} timeline
                 </span>
               </div>
             </div>

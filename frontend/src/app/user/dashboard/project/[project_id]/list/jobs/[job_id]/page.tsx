@@ -167,8 +167,15 @@ export default function JobDetailPage() {
   const isJobPic = !!jobDetail?.isJobPic;
   const canManageDeliverablesAndTasks = !!jobDetail?.canManageDeliverablesAndTasks;
 
-  // Project end date constraint
+  // Project end date and job end date constraint
   const projectEndDate = project?.end_date;
+  const effectiveTaskMaxDate = useMemo(() => {
+    const jobEnd = jobDetail?.end_date || jobDetail?.endDate;
+    if (jobEnd && projectEndDate) {
+      return jobEnd < projectEndDate ? jobEnd : projectEndDate;
+    }
+    return jobEnd || projectEndDate;
+  }, [jobDetail?.end_date, jobDetail?.endDate, projectEndDate]);
 
   const allDeliverables: EnrichedJobDeliverable[] = useMemo(() => {
     return jobDetail?.deliverables || [];
@@ -335,9 +342,9 @@ export default function JobDetailPage() {
                 </div>
               </div>
 
-              {/* Estimated Hours */}
+              {/* Billable Hours */}
               <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Estimated Hours</span>
+                <span className={styles.detailLabel}>Billable Hours</span>
                 <div className={styles.detailValue}>
                   <Clock size={16} color="#64748b" />
                   <span>{jobDetail.estimated_hours} hrs</span>
@@ -390,6 +397,17 @@ export default function JobDetailPage() {
                     : "U"}
                 </div>
                 <span className={styles.picName}>{jobDetail.pic.full_name}</span>
+              </div>
+            </div>
+
+            {/* Job Timeline */}
+            <div className={styles.detailItem}>
+              <span className={styles.detailLabel}>Job Timeline</span>
+              <div className={styles.detailValue} style={{ fontSize: "0.875rem", color: "#1e293b", fontWeight: 600 }}>
+                <Calendar size={15} color="#0284c7" />
+                <span>
+                  {formatDate(jobDetail.start_date || jobDetail.startDate)} - {formatDate(jobDetail.end_date || jobDetail.endDate)}
+                </span>
               </div>
             </div>
 
@@ -615,7 +633,7 @@ export default function JobDetailPage() {
           deliverableCode={activeDeliverableForTask.deliverable_code}
           deliverableName={activeDeliverableForTask.name}
           defaultTaskCode={`TASK${totalTasksInJob + 1}`}
-          projectEndDate={projectEndDate}
+          projectEndDate={effectiveTaskMaxDate}
           enrolledUsers={enrolledMembers}
           onSuccess={fetchJobDetail}
         />
@@ -629,6 +647,8 @@ export default function JobDetailPage() {
           projectId={projectId}
           jobId={jobDetail.id}
           projectName={jobDetail.projectName || project?.name || `Project ${projectId}`}
+          projectStartDate={project?.start_date}
+          projectEndDate={project?.end_date}
           initialData={{
             job_code: jobDetail.job_code,
             title: jobDetail.title,
@@ -636,6 +656,8 @@ export default function JobDetailPage() {
             type: jobDetail.type,
             minimal_job_level: jobDetail.minimal_job_level,
             estimated_hours: jobDetail.estimated_hours,
+            start_date: jobDetail.start_date || jobDetail.startDate,
+            end_date: jobDetail.end_date || jobDetail.endDate,
           }}
           enrolledUsers={enrolledMembers}
           onSuccess={fetchJobDetail}
@@ -674,7 +696,7 @@ export default function JobDetailPage() {
           deliverableId={editingTask.deliverable.id}
           deliverableCode={editingTask.deliverable.deliverable_code}
           deliverableName={editingTask.deliverable.name}
-          projectEndDate={projectEndDate}
+          projectEndDate={effectiveTaskMaxDate}
           initialData={{
             id: editingTask.task.id,
             task_code: editingTask.task.task_code,

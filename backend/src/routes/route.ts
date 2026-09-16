@@ -322,6 +322,30 @@ app.get("/api/projects/:projectId/dashboard", requireAuth, async (req: Authentic
 });
 
 /**
+ * GET /api/projects/:projectId/gantt
+ * Returns Gantt chart data: Jobs, Deliverables, Tasks hierarchy,
+ * dynamic timeline calendar days, and months.
+ */
+app.get("/api/projects/:projectId/gantt", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const ganttData = await projectService.getProjectGantt(userId, projectId);
+
+    return res.status(200).json({
+      message: "Project Gantt data retrieved successfully",
+      data: ganttData,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to retrieve Gantt chart data",
+    });
+  }
+});
+
+/**
  * PATCH /api/projects/:projectId
  * Updates project details (name, end_date) - Project Leader only.
  */
@@ -486,7 +510,7 @@ app.patch("/api/projects/:projectId/jobs/:jobId", requireAuth, async (req: Authe
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;
     const jobId = req.params.jobId as string;
-    const { title, pic_uid, type, minimal_job_level, estimated_hours } = req.body;
+    const { title, pic_uid, type, minimal_job_level, estimated_hours, start_date, end_date } = req.body;
 
     const updatedJob = await projectService.updateJob(userId, projectId, jobId, {
       title,
@@ -494,6 +518,8 @@ app.patch("/api/projects/:projectId/jobs/:jobId", requireAuth, async (req: Authe
       type,
       minimal_job_level: Number(minimal_job_level),
       estimated_hours: Number(estimated_hours),
+      start_date,
+      end_date,
     });
 
     return res.status(200).json({
