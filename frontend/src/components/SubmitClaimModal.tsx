@@ -3,13 +3,20 @@
 import React, { useState, useEffect } from "react";
 import { X, Clock, FileText, Send, CheckCircle2 } from "lucide-react";
 import { toast } from "react-toastify";
-import { WorkspaceTask } from "@/lib/data/workspace";
 import styles from "./SubmitClaimModal.module.css";
+
+export interface SubmitClaimTask {
+  id: string;
+  task_code: string;
+  name: string;
+  progress: number;
+  status?: string;
+}
 
 interface SubmitClaimModalProps {
   isOpen: boolean;
   onClose: () => void;
-  task: WorkspaceTask | null;
+  task: SubmitClaimTask | null;
   currentProgress: number;
   deliverableName?: string;
   onSubmit: (taskId: string, durationMinutes: number, description?: string) => void;
@@ -55,6 +62,11 @@ export default function SubmitClaimModal({
 
     if (wordCount > 250) {
       toast.error(`Description cannot exceed 250 words (currently ${wordCount} words).`);
+      return;
+    }
+
+    if (currentProgress === 0) {
+      toast.error("Cannot submit claim with 0% progress.");
       return;
     }
 
@@ -193,6 +205,8 @@ export default function SubmitClaimModal({
             <button
               type="submit"
               className={styles.btnSubmit}
+              disabled={currentProgress === 0}
+              title={currentProgress === 0 ? "Cannot submit claim with 0% progress" : "Submit Claim"}
             >
               <span>Submit Claim</span>
             </button>

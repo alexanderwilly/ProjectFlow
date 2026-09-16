@@ -762,6 +762,137 @@ app.delete("/api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId/tas
   }
 });
 
+/**
+ * GET /api/projects/:projectId/workspace/tasks
+ * Retrieves the user's allocated tasks and subtasks within the project hierarchy.
+ */
+app.get("/api/projects/:projectId/workspace/tasks", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const data = await projectService.getWorkspaceTasks(userId, projectId);
+
+    return res.status(200).json({
+      message: "Workspace tasks fetched successfully",
+      data,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to fetch workspace tasks",
+    });
+  }
+});
+
+/**
+ * POST /api/projects/:projectId/tasks/:taskId/subtasks
+ * Creates a new subtask under a task.
+ */
+app.post("/api/projects/:projectId/tasks/:taskId/subtasks", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const taskId = req.params.taskId as string;
+    const { name } = req.body;
+
+    const newSubtask = await projectService.createSubtask(userId, projectId, taskId, name);
+
+    return res.status(201).json({
+      message: "Subtask created successfully",
+      data: newSubtask,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to create subtask",
+    });
+  }
+});
+
+/**
+ * PATCH /api/projects/:projectId/tasks/:taskId/subtasks/:subtaskId
+ * Updates a subtask (rename or toggle completion).
+ */
+app.patch("/api/projects/:projectId/tasks/:taskId/subtasks/:subtaskId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const taskId = req.params.taskId as string;
+    const subtaskId = req.params.subtaskId as string;
+    const { name, is_completed } = req.body;
+
+    const updatedSubtask = await projectService.updateSubtask(userId, projectId, taskId, subtaskId, {
+      name,
+      is_completed,
+    });
+
+    return res.status(200).json({
+      message: "Subtask updated successfully",
+      data: updatedSubtask,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to update subtask",
+    });
+  }
+});
+
+/**
+ * DELETE /api/projects/:projectId/tasks/:taskId/subtasks/:subtaskId
+ * Deletes a subtask.
+ */
+app.delete("/api/projects/:projectId/tasks/:taskId/subtasks/:subtaskId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const taskId = req.params.taskId as string;
+    const subtaskId = req.params.subtaskId as string;
+
+    const result = await projectService.deleteSubtask(userId, projectId, taskId, subtaskId);
+
+    return res.status(200).json({
+      message: result.message || "Subtask deleted successfully",
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to delete subtask",
+    });
+  }
+});
+
+/**
+ * POST /api/projects/:projectId/tasks/:taskId/claims
+ * Submits a work progress claim for a task.
+ */
+app.post("/api/projects/:projectId/tasks/:taskId/claims", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const taskId = req.params.taskId as string;
+    const { durationMinutes, description, claimed_progress, progress } = req.body;
+
+    const result = await projectService.submitTaskClaim(userId, projectId, taskId, {
+      durationMinutes,
+      description,
+      claimed_progress: claimed_progress !== undefined ? claimed_progress : progress,
+    });
+
+    return res.status(201).json({
+      message: result.message || "Claim submitted successfully",
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to submit claim",
+    });
+  }
+});
+
 // Run Server
 app.listen(PORT, () => {
   console.log(`ProjectFlow Backend running on port ${PORT}`);

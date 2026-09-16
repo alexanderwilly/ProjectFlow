@@ -288,6 +288,66 @@ export interface EnrichedJobDeliverable {
   totalProgress: number;
 }
 
+export interface WorkspaceSubtask {
+  id: string;
+  task_id: string;
+  name: string;
+  is_completed: boolean;
+  created_at: string;
+  modified_at: string;
+}
+
+export interface WorkspaceTask {
+  id: string;
+  deliverable_id: string;
+  task_code: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  weight: number;
+  progress: number;
+  status: string;
+  assignee_uid: string;
+  created_at: string;
+  modified_at: string;
+  hasClaimToday: boolean;
+  subtasks: WorkspaceSubtask[];
+}
+
+export interface WorkspaceDeliverable {
+  id: string;
+  job_id: string;
+  deliverable_code: string;
+  name: string;
+  created_at?: string;
+  modified_at?: string;
+  tasks: WorkspaceTask[];
+}
+
+export interface WorkspaceJob {
+  id: string;
+  project_id: string;
+  job_code: string;
+  title: string;
+  type: "quantitative" | "qualitative";
+  created_at?: string;
+  modified_at?: string;
+  deliverables: WorkspaceDeliverable[];
+}
+
+export interface UserWorkspaceData {
+  projectName: string;
+  currentUser: {
+    id: string;
+    full_name: string;
+    email: string;
+  };
+  jobs: WorkspaceJob[];
+  totalTasks: number;
+  totalSubtasks: number;
+  completedSubtasks: number;
+}
+
 export interface JobDetailData {
   id: string;
   project_id: string;
@@ -2861,13 +2921,25 @@ export class ProjectService {
       throw err;
     }
 
-    // 1. Delete linked validations
+    // 1. Delete linked subtasks
+    await this.supabaseClient
+      .from("subtasks")
+      .delete()
+      .eq("task_id", taskId);
+
+    // 2. Delete linked claims
+    await this.supabaseClient
+      .from("claims")
+      .delete()
+      .eq("task_id", taskId);
+
+    // 3. Delete linked validations
     await this.supabaseClient
       .from("validations")
       .delete()
       .eq("task_id", taskId);
 
-    // 2. Delete the task
+    // 4. Delete the task
     const { error: deleteError } = await this.supabaseClient
       .from("tasks")
       .delete()
@@ -2880,6 +2952,653 @@ export class ProjectService {
 
     return { message: "Task deleted successfully" };
   }
+
+  /**
+   * Fetch all tasks allocated to the user in the project, organized in a 4-layer hierarchy:
+   * Project -> Jobs -> Deliverables -> Tasks -> Subtasks
+   */
+  async getWorkspaceTasks(userId: string, projectId: string): Promise<UserWorkspaceData> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const { data: userProfile } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, email")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const currentUser = {
+      id: userId,
+      full_name: userProfile?.full_name || "User",
+      email: userProfile?.email || "",
+    };
+
+    // 1. Fetch all jobs in this project
+    const { data: jobs, error: jErr } = await this.supabaseClient
+      .from("jobs")
+      .select("id, project_id, job_code, title, type, pic_uid, created_at, modified_at")
+      .eq("project_id", projectId)
+      .order("job_code", { ascending: true });
+
+    if (jErr || !jobs || jobs.length === 0) {
+      return {
+        projectName: access.project?.name || "Project",
+        currentUser,
+        jobs: [],
+        totalTasks: 0,
+        totalSubtasks: 0,
+        completedSubtasks: 0,
+      };
+    }
+
+    // 2. Fetch deliverables for these jobs
+    const jobIds = jobs.map((j: any) => j.id);
+    const { data: deliverables, error: dErr } = await this.supabaseClient
+      .from("deliverables")
+      .select("id, job_id, deliverable_code, name, created_at, modified_at")
+      .in("job_id", jobIds)
+      .order("deliverable_code", { ascending: true });
+
+    if (dErr || !deliverables || deliverables.length === 0) {
+      return {
+        projectName: access.project?.name || "Project",
+        currentUser,
+        jobs: [],
+        totalTasks: 0,
+        totalSubtasks: 0,
+        completedSubtasks: 0,
+      };
+    }
+
+    // 3. Fetch tasks under those deliverables assigned to this user
+    const deliverableIds = deliverables.map((d: any) => d.id);
+    const { data: userTasks, error: tErr } = await this.supabaseClient
+      .from("tasks")
+      .select("id, deliverable_id, task_code, name, start_date, end_date, weight, progress, status, assignee_uid, created_at, modified_at")
+      .in("deliverable_id", deliverableIds)
+      .eq("assignee_uid", userId)
+      .order("created_at", { ascending: true });
+
+    if (tErr || !userTasks || userTasks.length === 0) {
+      return {
+        projectName: access.project?.name || "Project",
+        currentUser,
+        jobs: [],
+        totalTasks: 0,
+        totalSubtasks: 0,
+        completedSubtasks: 0,
+      };
+    }
+
+    const taskIds = userTasks.map((t: any) => t.id);
+
+    // 4. Fetch subtasks for these user tasks
+    const { data: subtasks } = await this.supabaseClient
+      .from("subtasks")
+      .select("id, task_id, name, is_completed, created_at, modified_at")
+      .in("task_id", taskIds)
+      .order("created_at", { ascending: true });
+
+    // 5. Query claims submitted today by this user for these tasks
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+
+    const { data: todayClaims } = await this.supabaseClient
+      .from("claims")
+      .select("task_id")
+      .in("task_id", taskIds)
+      .gte("created_at", todayStart.toISOString());
+
+    const claimedTaskIdsToday = new Set((todayClaims || []).map((c: any) => c.task_id));
+
+    // Group subtasks by task_id and calculate totals
+    const subtasksMap: Record<string, WorkspaceSubtask[]> = {};
+    let totalSubtasks = 0;
+    let completedSubtasks = 0;
+
+    (subtasks || []).forEach((st: any) => {
+      if (!subtasksMap[st.task_id]) {
+        subtasksMap[st.task_id] = [];
+      }
+      subtasksMap[st.task_id].push(st);
+      totalSubtasks++;
+      if (st.is_completed) completedSubtasks++;
+    });
+
+    // Build hierarchy
+    const tasksWithSubtasks: WorkspaceTask[] = userTasks.map((t: any) => ({
+      ...t,
+      hasClaimToday: claimedTaskIdsToday.has(t.id),
+      subtasks: subtasksMap[t.id] || [],
+    }));
+
+    const tasksByDeliverableId: Record<string, WorkspaceTask[]> = {};
+    tasksWithSubtasks.forEach((t) => {
+      if (!tasksByDeliverableId[t.deliverable_id]) {
+        tasksByDeliverableId[t.deliverable_id] = [];
+      }
+      tasksByDeliverableId[t.deliverable_id].push(t);
+    });
+
+    const deliverablesByJobId: Record<string, WorkspaceDeliverable[]> = {};
+    deliverables.forEach((d: any) => {
+      const tasksForDeliverable = tasksByDeliverableId[d.id] || [];
+      if (tasksForDeliverable.length > 0) {
+        if (!deliverablesByJobId[d.job_id]) {
+          deliverablesByJobId[d.job_id] = [];
+        }
+        deliverablesByJobId[d.job_id].push({
+          ...d,
+          tasks: tasksForDeliverable,
+        });
+      }
+    });
+
+    const enrichedJobs: WorkspaceJob[] = [];
+    jobs.forEach((j: any) => {
+      const deliverablesForJob = deliverablesByJobId[j.id] || [];
+      if (deliverablesForJob.length > 0) {
+        enrichedJobs.push({
+          id: j.id,
+          project_id: j.project_id,
+          job_code: j.job_code,
+          title: j.title,
+          type: j.type || "quantitative",
+          created_at: j.created_at,
+          modified_at: j.modified_at,
+          deliverables: deliverablesForJob,
+        });
+      }
+    });
+
+    return {
+      projectName: access.project?.name || "Project",
+      currentUser,
+      jobs: enrichedJobs,
+      totalTasks: userTasks.length,
+      totalSubtasks,
+      completedSubtasks,
+    };
+  }
+
+  /**
+   * Create a new subtask under a task
+   */
+  async createSubtask(
+    userId: string,
+    projectId: string,
+    taskId: string,
+    name: string
+  ): Promise<WorkspaceSubtask> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const { data: task, error: tErr } = await this.supabaseClient
+      .from("tasks")
+      .select("id, deliverable_id, status, assignee_uid")
+      .eq("id", taskId)
+      .maybeSingle();
+
+    if (tErr || !task) {
+      const err: any = new Error("Task not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (task.assignee_uid !== userId && !access.isLeader) {
+      const err: any = new Error("Access denied. You can only manage subtasks for your own tasks.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    if (task.status === "Completed" || task.status === "Pending Validation" || task.status === "Pending Review") {
+      const err: any = new Error("Cannot add subtasks to a completed or pending validation task.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!name || !name.trim()) {
+      const err: any = new Error("Subtask name cannot be empty.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const now = new Date().toISOString();
+    const newSubtask = {
+      id: crypto.randomUUID(),
+      task_id: taskId,
+      name: name.trim(),
+      is_completed: false,
+      created_at: now,
+      modified_at: now,
+    };
+
+    const { data: inserted, error: iErr } = await this.supabaseClient
+      .from("subtasks")
+      .insert(newSubtask)
+      .select("*")
+      .single();
+
+    if (iErr || !inserted) {
+      throw new Error(iErr?.message || "Failed to create subtask.");
+    }
+
+    return inserted;
+  }
+
+  /**
+   * Update an existing subtask (rename or toggle completion)
+   */
+  async updateSubtask(
+    userId: string,
+    projectId: string,
+    taskId: string,
+    subtaskId: string,
+    input: { name?: string; is_completed?: boolean }
+  ): Promise<WorkspaceSubtask> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const { data: task, error: tErr } = await this.supabaseClient
+      .from("tasks")
+      .select("id, deliverable_id, status, assignee_uid")
+      .eq("id", taskId)
+      .maybeSingle();
+
+    if (tErr || !task) {
+      const err: any = new Error("Task not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (task.assignee_uid !== userId && !access.isLeader) {
+      const err: any = new Error("Access denied. You can only manage subtasks for your own tasks.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    if (task.status === "Completed" || task.status === "Pending Validation" || task.status === "Pending Review") {
+      const err: any = new Error("Cannot modify subtasks for a completed or pending validation task.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const { data: existingSubtask, error: stErr } = await this.supabaseClient
+      .from("subtasks")
+      .select("id, task_id, name, is_completed")
+      .eq("id", subtaskId)
+      .eq("task_id", taskId)
+      .maybeSingle();
+
+    if (stErr || !existingSubtask) {
+      const err: any = new Error("Subtask not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const updates: Record<string, any> = {
+      modified_at: new Date().toISOString(),
+    };
+
+    if (input.name !== undefined) {
+      if (!input.name || !input.name.trim()) {
+        const err: any = new Error("Subtask name cannot be empty.");
+        err.statusCode = 400;
+        throw err;
+      }
+      updates.name = input.name.trim();
+    }
+
+    if (input.is_completed !== undefined) {
+      updates.is_completed = Boolean(input.is_completed);
+    }
+
+    const { data: updated, error: uErr } = await this.supabaseClient
+      .from("subtasks")
+      .update(updates)
+      .eq("id", subtaskId)
+      .select("*")
+      .single();
+
+    if (uErr || !updated) {
+      throw new Error(uErr?.message || "Failed to update subtask.");
+    }
+
+    return updated;
+  }
+
+  /**
+   * Delete a subtask
+   */
+  async deleteSubtask(
+    userId: string,
+    projectId: string,
+    taskId: string,
+    subtaskId: string
+  ): Promise<{ id: string; message: string }> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const { data: task, error: tErr } = await this.supabaseClient
+      .from("tasks")
+      .select("id, deliverable_id, status, assignee_uid")
+      .eq("id", taskId)
+      .maybeSingle();
+
+    if (tErr || !task) {
+      const err: any = new Error("Task not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (task.assignee_uid !== userId && !access.isLeader) {
+      const err: any = new Error("Access denied. You can only delete subtasks for your own tasks.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    if (task.status === "Completed" || task.status === "Pending Validation" || task.status === "Pending Review") {
+      const err: any = new Error("Cannot delete subtasks from a completed or pending validation task.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const { error: dErr } = await this.supabaseClient
+      .from("subtasks")
+      .delete()
+      .eq("id", subtaskId)
+      .eq("task_id", taskId);
+
+    if (dErr) {
+      throw new Error(dErr.message || "Failed to delete subtask.");
+    }
+
+    return { id: subtaskId, message: "Subtask deleted successfully" };
+  }
+
+  /**
+   * Submit a progress claim for a task
+   */
+  async submitTaskClaim(
+    userId: string,
+    projectId: string,
+    taskId: string,
+    input: { durationMinutes: number; description?: string; claimed_progress?: number }
+  ): Promise<any> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const { data: task, error: tErr } = await this.supabaseClient
+      .from("tasks")
+      .select("id, deliverable_id, task_code, name, progress, status, assignee_uid")
+      .eq("id", taskId)
+      .maybeSingle();
+
+    if (tErr || !task) {
+      const err: any = new Error("Task not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (task.assignee_uid !== userId) {
+      const err: any = new Error("Access denied. Only the assigned member can submit claims for this task.");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    if (task.status === "Completed" || task.status === "Pending Validation" || task.status === "Pending Review") {
+      const err: any = new Error("Cannot submit claim for a completed or pending validation task.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Check if claim has already been submitted today
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+
+    const { data: existingClaimToday } = await this.supabaseClient
+      .from("claims")
+      .select("id")
+      .eq("task_id", taskId)
+      .gte("created_at", todayStart.toISOString())
+      .maybeSingle();
+
+    if (existingClaimToday) {
+      const err: any = new Error("A claim has already been submitted for this task today.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Validate inputs
+    const duration = Number(input.durationMinutes);
+    if (isNaN(duration) || duration <= 0) {
+      const err: any = new Error("Work duration must be a valid number greater than 0 minutes.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const desc = input.description ? input.description.trim() : "";
+    if (desc) {
+      const wordCount = desc.split(/\s+/).length;
+      if (wordCount > 250) {
+        const err: any = new Error("Description cannot exceed 250 words.");
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+
+    // Calculate current progress from subtasks
+    const { data: taskSubtasks } = await this.supabaseClient
+      .from("subtasks")
+      .select("id, is_completed")
+      .eq("task_id", taskId);
+
+    const totalSt = (taskSubtasks || []).length;
+    if (totalSt === 0) {
+      const err: any = new Error("Cannot submit claim: this task has no subtasks defined.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const completedSt = (taskSubtasks || []).filter((s: any) => s.is_completed).length;
+    let currentProgress = Math.round((completedSt / totalSt) * 100);
+
+    if (input.claimed_progress !== undefined && !isNaN(Number(input.claimed_progress))) {
+      currentProgress = Math.min(100, Math.max(0, Number(input.claimed_progress)));
+    }
+
+    // Fetch deliverable, job, and user profile
+    const { data: deliverable } = await this.supabaseClient
+      .from("deliverables")
+      .select("id, job_id, deliverable_code, name")
+      .eq("id", task.deliverable_id)
+      .single();
+
+    const { data: job } = await this.supabaseClient
+      .from("jobs")
+      .select("id, job_code, pic_uid")
+      .eq("id", deliverable?.job_id)
+      .single();
+
+    const { data: userProfile } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name")
+      .eq("id", userId)
+      .single();
+
+    const now = new Date().toISOString();
+    const claimId = crypto.randomUUID();
+
+    // 1. Insert into claims table
+    const { data: insertedClaim, error: cErr } = await this.supabaseClient
+      .from("claims")
+      .insert({
+        id: claimId,
+        project_id: projectId,
+        job_code: job?.job_code || "",
+        deliverable_code: deliverable?.deliverable_code || "",
+        deliverable_name: deliverable?.name || "",
+        task_code: task.task_code,
+        task_name: task.name,
+        assignee_name: userProfile?.full_name || "Assignee",
+        task_id: taskId,
+        claimed_progress: currentProgress,
+        claimed_duration: duration,
+        description: desc,
+        created_at: now,
+        modified_at: now,
+      })
+      .select("*")
+      .single();
+
+    if (cErr) {
+      throw new Error(cErr.message || "Failed to create claim record.");
+    }
+
+    // 2. Update task progress and status
+    let nextDbStatus = task.status;
+    let nextProgress = currentProgress;
+    let userFacingStatus = task.status === "Pending Review" ? "Pending Validation" : task.status;
+
+    if (currentProgress >= 100) {
+      // In Postgres task_status_enum, 'Pending Review' represents tasks awaiting validation
+      nextDbStatus = "Pending Review";
+      userFacingStatus = "Pending Validation";
+      nextProgress = 100;
+
+      // Determine validator: Job PIC or Project Leader
+      let validatorUid = job?.pic_uid;
+      if (!validatorUid) {
+        const { data: leaderEnrollment } = await this.supabaseClient
+          .from("project_enrollments")
+          .select("user_id")
+          .eq("project_id", projectId)
+          .eq("role", "leader")
+          .maybeSingle();
+        validatorUid = leaderEnrollment?.user_id || userId;
+      }
+
+      // Fetch validator full name (required by validations table non-null constraint)
+      let validatorName = "Project Leader";
+      if (validatorUid) {
+        const { data: valUser } = await this.supabaseClient
+          .from("users")
+          .select("id, full_name")
+          .eq("id", validatorUid)
+          .maybeSingle();
+        if (valUser?.full_name) {
+          validatorName = valUser.full_name;
+        }
+      }
+
+      // Create or update validation record for the validator
+      const { data: existingVal } = await this.supabaseClient
+        .from("validations")
+        .select("id")
+        .eq("task_id", taskId)
+        .maybeSingle();
+
+      if (existingVal) {
+        const { error: vUpdateErr } = await this.supabaseClient
+          .from("validations")
+          .update({
+            status: "pending",
+            validator_uid: validatorUid,
+            validator_name: validatorName,
+            assignee_name: userProfile?.full_name || "Assignee",
+            task_name: task.name,
+            task_code: task.task_code,
+            deliverable_name: deliverable?.name || "",
+            deliverable_code: deliverable?.deliverable_code || "",
+            job_code: job?.job_code || "",
+            submitted_at: now,
+            modified_at: now,
+          })
+          .eq("id", existingVal.id);
+
+        if (vUpdateErr) {
+          console.error("Failed to update validation record:", vUpdateErr);
+          throw new Error(vUpdateErr.message || "Failed to update validation record.");
+        }
+      } else {
+        const { error: vInsertErr } = await this.supabaseClient
+          .from("validations")
+          .insert({
+            id: crypto.randomUUID(),
+            project_id: projectId,
+            job_code: job?.job_code || "",
+            deliverable_code: deliverable?.deliverable_code || "",
+            deliverable_name: deliverable?.name || "",
+            task_code: task.task_code,
+            task_name: task.name,
+            assignee_name: userProfile?.full_name || "Assignee",
+            validator_name: validatorName,
+            task_id: taskId,
+            status: "pending",
+            validator_uid: validatorUid,
+            submitted_at: now,
+            modified_at: now,
+          });
+
+        if (vInsertErr) {
+          console.error("Failed to insert validation record:", vInsertErr);
+          throw new Error(vInsertErr.message || "Failed to create validation record.");
+        }
+      }
+    } else {
+      if (task.status === "Pending Start") {
+        nextDbStatus = "In Progress";
+        userFacingStatus = "In Progress";
+      }
+    }
+
+    const { error: tUpdateErr } = await this.supabaseClient
+      .from("tasks")
+      .update({
+        progress: nextProgress,
+        status: nextDbStatus,
+        modified_at: now,
+      })
+      .eq("id", taskId);
+
+    if (tUpdateErr) {
+      console.error("Failed to update task status:", tUpdateErr);
+      throw new Error(tUpdateErr.message || "Failed to update task status.");
+    }
+
+    return {
+      message: "Claim submitted successfully",
+      claim: insertedClaim,
+      task: {
+        id: taskId,
+        progress: nextProgress,
+        status: userFacingStatus,
+        dbStatus: nextDbStatus,
+        hasClaimToday: true,
+      },
+    };
+  }
 }
 
 export default ProjectService;
+

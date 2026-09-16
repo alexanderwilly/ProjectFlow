@@ -1,16 +1,16 @@
 # Graph Report - ProjectFlow  (2026-09-15)
 
 ## Corpus Check
-- 68 files · ~89,063 words
+- 68 files · ~91,909 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 439 nodes · 604 edges · 34 communities (21 shown, 7 thin omitted)
+- 455 nodes · 617 edges · 34 communities (21 shown, 7 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 7 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5c594e5a`
+- Built from commit: `ee6c252d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -26,7 +26,7 @@
 - team/page.tsx
 - Next.js Build & Brand Assets
 - dashboard/page.tsx
-- AuthContext.tsx
+- tasks/page.tsx
 - LeftNavigationBar.tsx
 - graphify Agent Rules & Workflows
 - Agent Development Guidelines
@@ -45,8 +45,8 @@
 - Window Icon Asset
 
 ## God Nodes (most connected - your core abstractions)
-1. `ProjectService` - 26 edges
-2. `api` - 17 edges
+1. `ProjectService` - 31 edges
+2. `api` - 18 edges
 3. `compilerOptions` - 16 edges
 4. `ProjectEnrolledUser` - 13 edges
 5. `EnrichedValidation` - 9 edges
@@ -74,8 +74,8 @@
 ## Communities (34 total, 7 thin omitted)
 
 ### Community 0 - "jobs.ts"
-Cohesion: 0.13
-Nodes (23): MyTasksWorkspacePage(), SubmitClaimModal(), SubmitClaimModalProps, calculateClaimedProgress(), calculateJobProgress(), calculateValidatedProgress(), Deliverable, EnrichedDeliverable (+15 more)
+Cohesion: 0.14
+Nodes (19): calculateClaimedProgress(), calculateJobProgress(), calculateValidatedProgress(), Deliverable, EnrichedDeliverable, EnrichedJob, EnrichedTask, getEnrichedJobDetail() (+11 more)
 
 ### Community 1 - "backend/package.json"
 Cohesion: 0.08
@@ -94,8 +94,8 @@ Cohesion: 0.16
 Nodes (13): formatDateTime(), formatToIndonesianDate(), ProjectDashboardData, ProjectDashboardHeader, ProjectDashboardJobOverview, ProjectDashboardKPI, ProjectDashboardPage(), ProjectDashboardPendingValidation (+5 more)
 
 ### Community 5 - "project_service.ts"
-Cohesion: 0.07
-Nodes (28): CreateDeliverableInput, CreateJobInput, CreateProjectInput, CreateTaskInput, EnrichedDeliverableTask, EnrichedJobDeliverable, EnrichedProjectJob, JobDetailData (+20 more)
+Cohesion: 0.06
+Nodes (33): CreateDeliverableInput, CreateJobInput, CreateProjectInput, CreateTaskInput, EnrichedDeliverableTask, EnrichedJobDeliverable, EnrichedProjectJob, JobDetailData (+25 more)
 
 ### Community 6 - "dependencies"
 Cohesion: 0.13
@@ -117,9 +117,9 @@ Nodes (7): nextConfig, Next.js Logo SVG, Vercel Logo SVG, Frontend Next.js App R
 Cohesion: 0.23
 Nodes (10): DashboardPage(), DashboardProject, formatToIndonesianDate(), parseIndonesianDate(), SortDirection, SortField, ViewMode, NewProjectFormData (+2 more)
 
-### Community 11 - "AuthContext.tsx"
-Cohesion: 0.14
-Nodes (13): LoginPage(), geistMono, geistSans, metadata, AuthGuard(), MenuItem, SubMenuItem, TopNavigationBar() (+5 more)
+### Community 11 - "tasks/page.tsx"
+Cohesion: 0.20
+Nodes (8): UserWorkspaceData, WorkspaceDeliverable, WorkspaceJob, WorkspaceSubtask, WorkspaceTask, SubmitClaimModal(), SubmitClaimModalProps, SubmitClaimTask
 
 ### Community 12 - "LeftNavigationBar.tsx"
 Cohesion: 0.40
@@ -150,31 +150,31 @@ Cohesion: 0.09
 Nodes (16): supabaseClient, AuthenticatedRequest, authService, requireAuth(), app, authService, projectService, userService (+8 more)
 
 ### Community 25 - "[job_id]/page.tsx"
-Cohesion: 0.08
-Nodes (35): api, EnrichedDeliverableTask, EnrichedJobDeliverable, JobDetailData, JobDetailResponse, EnrichedJob, ProjectInfo, SortDirection (+27 more)
+Cohesion: 0.05
+Nodes (48): api, LoginPage(), geistMono, geistSans, metadata, EnrichedDeliverableTask, EnrichedJobDeliverable, JobDetailData (+40 more)
 
 ### Community 28 - "devDependencies"
 Cohesion: 0.13
 Nodes (15): babel-plugin-react-compiler, eslint, eslint-config-next, devDependencies, babel-plugin-react-compiler, eslint, eslint-config-next, @types/node (+7 more)
 
 ## Knowledge Gaps
-- **188 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+183 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 221 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **204 isolated node(s):** `name`, `version`, `description`, `main`, `dev` (+199 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 239 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `api` connect `[job_id]/page.tsx` to `[project_id]/page.tsx`, `team/page.tsx`, `dashboard/page.tsx`, `AuthContext.tsx`, `admin-panel/page.tsx`?**
-  _High betweenness centrality (0.030) - this node is a cross-community bridge._
+- **Why does `api` connect `[job_id]/page.tsx` to `[project_id]/page.tsx`, `team/page.tsx`, `dashboard/page.tsx`, `tasks/page.tsx`, `admin-panel/page.tsx`?**
+  _High betweenness centrality (0.034) - this node is a cross-community bridge._
 - **Why does `ProjectService` connect `ProjectService` to `route.ts`, `project_service.ts`?**
-  _High betweenness centrality (0.017) - this node is a cross-community bridge._
+  _High betweenness centrality (0.021) - this node is a cross-community bridge._
 - **Why does `dependencies` connect `dependencies` to `backend/package.json`?**
-  _High betweenness centrality (0.005) - this node is a cross-community bridge._
+  _High betweenness centrality (0.004) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `description` to the rest of the system?**
-  _188 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _204 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `jobs.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.1349206349206349 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.1422924901185771 - nodes in this community are weakly interconnected._
 - **Should `backend/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.08 - nodes in this community are weakly interconnected._
 - **Should `dependencies` be split into smaller, more focused modules?**
