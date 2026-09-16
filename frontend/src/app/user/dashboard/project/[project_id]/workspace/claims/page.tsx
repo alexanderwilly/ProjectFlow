@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { useParams } from "next/navigation";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { useParams, useRouter } from "next/navigation";
 import {
   FileCheck2,
   Search,
@@ -12,9 +12,9 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import currentUser from "@/db/current_user.json";
-import projectsData from "@/db/projects.json";
-import { getUserProjectClaims, EnrichedClaim } from "@/lib/data/claims";
+import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
+import { EnrichedClaim } from "@/lib/data/claims";
 import ClaimDetailsModal from "@/components/ClaimDetailsModal";
 import styles from "./claims.module.css";
 
@@ -23,11 +23,15 @@ const ITEMS_PER_PAGE = 5;
 
 export default function MyClaimsWorkspacePage() {
   const params = useParams();
+  const router = useRouter();
   const projectId = (params?.project_id as string) || "";
 
-  // Get project information
-  const project = projectsData.find((p) => p.id === projectId);
-  const projectName = project ? project.name : `Project ${projectId}`;
+  // Data states
+  const [claims, setClaims] = useState<EnrichedClaim[]>([]);
+  const [projectName, setProjectName] = useState("");
+  const [userName, setUserName] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Filter, Sort & Search states
   const [searchQuery, setSearchQuery] = useState("");
@@ -40,11 +44,36 @@ export default function MyClaimsWorkspacePage() {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Load claims submitted by current user for this project
-  const userClaims = useMemo(() => {
-    if (!projectId || !currentUser?.id) return [];
-    return getUserProjectClaims(projectId, currentUser.id);
-  }, [projectId]);
+  // Fetch claims from backend API
+  const fetchClaims = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get(`/projects/${projectId}/workspace/claims`);
+      const data = res.data?.data;
+      if (data) {
+        setClaims(data.claims || []);
+        setProjectName(data.projectName || `Project ${projectId}`);
+        setUserName(data.currentUser?.full_name || "User");
+      }
+    } catch (err: any) {
+      console.error("Failed to load workspace claims:", err);
+      const msg = err.response?.data?.message || "Failed to load claims.";
+      setError(msg);
+      if (err.response?.status === 403 || err.response?.status === 404) {
+        router.push("/user/forbidden");
+      } else {
+        toast.error(msg);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [projectId, router]);
+
+  useEffect(() => {
+    fetchClaims();
+  }, [fetchClaims]);
 
   // Handle Sort Toggle on Submitted Date
   const handleSortToggle = () => {
@@ -59,14 +88,14 @@ export default function MyClaimsWorkspacePage() {
 
   // Filtered & Sorted claims
   const filteredClaims = useMemo(() => {
-    const list = userClaims.filter((claim) => {
+    const list = claims.filter((claim) => {
       if (!searchQuery.trim()) return true;
 
       const query = searchQuery.toLowerCase();
       const hierarchyCode = `${claim.job_code}/${claim.deliverable_code}/${claim.task_code}`.toLowerCase();
-      const matchesName = claim.task_name.toLowerCase().includes(query);
+      const matchesName = (claim.task_name || "").toLowerCase().includes(query);
       const matchesCode = hierarchyCode.includes(query);
-      const matchesDeliverable = claim.deliverable_name.toLowerCase().includes(query);
+      const matchesDeliverable = (claim.deliverable_name || "").toLowerCase().includes(query);
       const matchesDescription = (claim.description || "").toLowerCase().includes(query);
 
       return matchesName || matchesCode || matchesDeliverable || matchesDescription;
@@ -77,7 +106,7 @@ export default function MyClaimsWorkspacePage() {
       const timeB = new Date(b.created_at).getTime() || 0;
       return sortOrder === "asc" ? timeA - timeB : timeB - timeA;
     });
-  }, [userClaims, searchQuery, sortOrder]);
+  }, [claims, searchQuery, sortOrder]);
 
   // Reset page when search changes
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -134,10 +163,10 @@ export default function MyClaimsWorkspacePage() {
           <h1 className={styles.pageTitle}>
             <FileCheck2 size={26} color="#0d6efd" />
             <span>My Claims</span>
-            <span className={styles.claimsCountBadge}>{userClaims.length} Claims</span>
+            <span className={styles.claimsCountBadge}>{claims.length} Claims</span>
           </h1>
           <p className={styles.pageSubtitle}>
-            Claims history and submissions for <strong>{currentUser.full_name}</strong> in {projectName}
+            Claims history and submissions for <strong>{userName || "User"}</strong> in {projectName}
           </p>
         </div>
       </div>
@@ -156,8 +185,15 @@ export default function MyClaimsWorkspacePage() {
         </div>
       </div>
 
-      {/* Claims Table Container */}
-      <div className={styles.tableContainer}>
+      {/* Claims Table Container or Loading */}
+      {isLoading ? (
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading claims...</p>
+          <p className={styles.loadingSubtext}>Fetching submission history from server</p>
+        </div>
+      ) : (
+        <div className={styles.tableContainer}>
         {filteredClaims.length === 0 ? (
           <div className={styles.emptyState}>
             <AlertCircle size={36} className={styles.emptyIcon} />
@@ -176,7 +212,7 @@ export default function MyClaimsWorkspacePage() {
                   <tr>
                     <th className={`${styles.th} ${styles.thHierarchy}`}>Code Hierarchy</th>
                     <th className={`${styles.th} ${styles.thTaskName}`}>Task Name</th>
-                    
+
                     {/* Sortable Submitted Date Header */}
                     <th
                       className={`${styles.th} ${styles.thSubmitted} ${styles.thSortable}`}
@@ -306,7 +342,8 @@ export default function MyClaimsWorkspacePage() {
             </div>
           </>
         )}
-      </div>
+        </div>
+      )}
 
       {/* Claim Details Modal */}
       <ClaimDetailsModal

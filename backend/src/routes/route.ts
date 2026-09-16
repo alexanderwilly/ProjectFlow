@@ -893,7 +893,46 @@ app.post("/api/projects/:projectId/tasks/:taskId/claims", requireAuth, async (re
   }
 });
 
+/**
+ * GET /api/projects/:projectId/workspace/claims
+ * Returns all claims submitted by the authenticated user for this project.
+ */
+app.get("/api/projects/:projectId/workspace/claims", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const data = await projectService.getWorkspaceClaims(userId, projectId);
+    return res.status(200).json({ data });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to fetch workspace claims",
+    });
+  }
+});
+
+/**
+ * GET /api/projects/:projectId/workspace/validations
+ * Returns all validation records for tasks assigned to the authenticated user for this project.
+ */
+app.get("/api/projects/:projectId/workspace/validations", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+
+    const data = await projectService.getWorkspaceValidations(userId, projectId);
+    return res.status(200).json({ data });
+  } catch (error: any) {
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      message: error.message || "Failed to fetch workspace validations",
+    });
+  }
+});
+
 // Run Server
 app.listen(PORT, () => {
   console.log(`ProjectFlow Backend running on port ${PORT}`);
 });
+

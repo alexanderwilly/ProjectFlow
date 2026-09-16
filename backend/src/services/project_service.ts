@@ -3598,6 +3598,371 @@ export class ProjectService {
       },
     };
   }
+
+  /**
+   * Get all claims submitted by the user for the given project
+   */
+  async getWorkspaceClaims(userId: string, projectId: string): Promise<WorkspaceClaimsResponse> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const { data: userProfile } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, email")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const currentUser = {
+      id: userId,
+      full_name: userProfile?.full_name || "User",
+      email: userProfile?.email || "",
+    };
+
+    const emptyResult: WorkspaceClaimsResponse = {
+      projectName: access.project?.name || "Project",
+      currentUser,
+      claims: [],
+    };
+
+    // 1. Fetch all jobs in this project
+    const { data: jobs } = await this.supabaseClient
+      .from("jobs")
+      .select("id, project_id, job_code, title, type, pic_uid")
+      .eq("project_id", projectId);
+
+    if (!jobs || jobs.length === 0) {
+      return emptyResult;
+    }
+
+    const jobMap = new Map(jobs.map((j: any) => [j.id, j]));
+    const jobIds = jobs.map((j: any) => j.id);
+
+    // 2. Fetch deliverables
+    const { data: deliverables } = await this.supabaseClient
+      .from("deliverables")
+      .select("id, job_id, deliverable_code, name")
+      .in("job_id", jobIds);
+
+    if (!deliverables || deliverables.length === 0) {
+      return emptyResult;
+    }
+
+    const deliverableMap = new Map(deliverables.map((d: any) => [d.id, d]));
+    const deliverableIds = deliverables.map((d: any) => d.id);
+
+    // 3. Fetch tasks assigned to this user
+    const { data: userTasks } = await this.supabaseClient
+      .from("tasks")
+      .select("id, deliverable_id, task_code, name, progress, status, weight, assignee_uid")
+      .in("deliverable_id", deliverableIds)
+      .eq("assignee_uid", userId);
+
+    if (!userTasks || userTasks.length === 0) {
+      return emptyResult;
+    }
+
+    const taskMap = new Map(userTasks.map((t: any) => [t.id, t]));
+    const taskIds = userTasks.map((t: any) => t.id);
+
+    // 4. Fetch claims for these tasks
+    const { data: rawClaims, error: claimsErr } = await this.supabaseClient
+      .from("claims")
+      .select("*")
+      .eq("project_id", projectId)
+      .in("task_id", taskIds)
+      .order("created_at", { ascending: false });
+
+    if (claimsErr) {
+      console.error("Failed to fetch claims:", claimsErr);
+      throw new Error(claimsErr.message || "Failed to fetch claims.");
+    }
+
+    if (!rawClaims || rawClaims.length === 0) {
+      return emptyResult;
+    }
+
+    // 5. Fetch validations for these tasks to determine approval status
+    const { data: validations } = await this.supabaseClient
+      .from("validations")
+      .select("id, task_id, status, revised_progress, reason")
+      .eq("project_id", projectId)
+      .in("task_id", taskIds);
+
+    const validationMap = new Map((validations || []).map((v: any) => [v.task_id, v]));
+
+    // 6. Fetch validator (Job PIC) users info
+    const validatorUids = Array.from(new Set(jobs.map((j: any) => j.pic_uid).filter(Boolean)));
+    const { data: validatorUsers } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, email")
+      .in("id", validatorUids.length > 0 ? validatorUids : ["00000000-0000-0000-0000-000000000000"]);
+
+    const userMap = new Map((validatorUsers || []).map((u: any) => [u.id, u]));
+
+    // 7. Enrich claims
+    const enrichedClaims: WorkspaceClaimItem[] = rawClaims.map((claim: any) => {
+      const task = taskMap.get(claim.task_id);
+      const deliv = deliverableMap.get(task?.deliverable_id);
+      const job = jobMap.get(deliv?.job_id);
+      const val = validationMap.get(claim.task_id);
+      const validatorUser = job?.pic_uid ? userMap.get(job.pic_uid) : null;
+
+      let status: "pending" | "approved" | "rejected" = "pending";
+      if (val?.status === "approved" || task?.status === "Completed") {
+        status = "approved";
+      } else if (val?.status === "rejected") {
+        status = "rejected";
+      } else {
+        status = "pending";
+      }
+
+      return {
+        id: claim.id,
+        project_id: projectId,
+        task_id: claim.task_id,
+        job_code: job?.job_code || claim.job_code || "",
+        deliverable_code: deliv?.deliverable_code || claim.deliverable_code || "",
+        deliverable_name: deliv?.name || claim.deliverable_name || "",
+        task_code: task?.task_code || claim.task_code || "",
+        task_name: task?.name || claim.task_name || "",
+        assignee_id: userId,
+        assignee_name: currentUser.full_name,
+        assignee_email: currentUser.email,
+        claimed_progress: Number(claim.claimed_progress) || 0,
+        claimed_duration: Number(claim.claimed_duration) || 0,
+        description: claim.description || "",
+        status,
+        created_at: claim.created_at,
+        modified_at: claim.modified_at,
+        task_current_progress: task?.progress ?? claim.claimed_progress ?? 0,
+        task_status: task?.status || "Unknown",
+        task_weight: task?.weight || 0,
+        job_title: job?.title || "Unknown Job",
+        job_type: (job?.type as "quantitative" | "qualitative") || "quantitative",
+        validator_id: job?.pic_uid || "",
+        validator_name: validatorUser?.full_name || "Unassigned",
+        validator_email: validatorUser?.email || "",
+      };
+    });
+
+    return {
+      projectName: access.project?.name || "Project",
+      currentUser,
+      claims: enrichedClaims,
+    };
+  }
+
+  /**
+   * Get all validations for tasks assigned to the user for the given project
+   */
+  async getWorkspaceValidations(userId: string, projectId: string): Promise<WorkspaceValidationsResponse> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const { data: userProfile } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, email")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const currentUser = {
+      id: userId,
+      full_name: userProfile?.full_name || "User",
+      email: userProfile?.email || "",
+    };
+
+    const emptyResult: WorkspaceValidationsResponse = {
+      projectName: access.project?.name || "Project",
+      currentUser,
+      validations: [],
+    };
+
+    // 1. Fetch all jobs in this project
+    const { data: jobs } = await this.supabaseClient
+      .from("jobs")
+      .select("id, project_id, job_code, title, pic_uid")
+      .eq("project_id", projectId);
+
+    if (!jobs || jobs.length === 0) {
+      return emptyResult;
+    }
+
+    const jobMap = new Map(jobs.map((j: any) => [j.id, j]));
+    const jobIds = jobs.map((j: any) => j.id);
+
+    // 2. Fetch deliverables
+    const { data: deliverables } = await this.supabaseClient
+      .from("deliverables")
+      .select("id, job_id, deliverable_code, name")
+      .in("job_id", jobIds);
+
+    if (!deliverables || deliverables.length === 0) {
+      return emptyResult;
+    }
+
+    const deliverableMap = new Map(deliverables.map((d: any) => [d.id, d]));
+    const deliverableIds = deliverables.map((d: any) => d.id);
+
+    // 3. Fetch tasks assigned to this user
+    const { data: userTasks } = await this.supabaseClient
+      .from("tasks")
+      .select("id, deliverable_id, task_code, name, progress, status, assignee_uid")
+      .in("deliverable_id", deliverableIds)
+      .eq("assignee_uid", userId);
+
+    if (!userTasks || userTasks.length === 0) {
+      return emptyResult;
+    }
+
+    const taskMap = new Map(userTasks.map((t: any) => [t.id, t]));
+    const taskIds = userTasks.map((t: any) => t.id);
+
+    // 4. Fetch validations for these tasks
+    const { data: rawValidations, error: valErr } = await this.supabaseClient
+      .from("validations")
+      .select("*")
+      .eq("project_id", projectId)
+      .in("task_id", taskIds)
+      .order("submitted_at", { ascending: false });
+
+    if (valErr) {
+      console.error("Failed to fetch validations:", valErr);
+      throw new Error(valErr.message || "Failed to fetch validations.");
+    }
+
+    if (!rawValidations || rawValidations.length === 0) {
+      return emptyResult;
+    }
+
+    // 5. Fetch validator users info
+    const validatorUids = Array.from(new Set(rawValidations.map((v: any) => v.validator_uid).filter(Boolean)));
+    const { data: validatorUsers } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, email")
+      .in("id", validatorUids.length > 0 ? validatorUids : ["00000000-0000-0000-0000-000000000000"]);
+
+    const validatorMap = new Map((validatorUsers || []).map((u: any) => [u.id, u]));
+
+    // 6. Enrich validations
+    const enrichedValidations: WorkspaceValidationItem[] = rawValidations.map((val: any) => {
+      const task = taskMap.get(val.task_id);
+      const deliv = deliverableMap.get(task?.deliverable_id);
+      const job = jobMap.get(deliv?.job_id);
+      const valUser = val.validator_uid ? validatorMap.get(val.validator_uid) : null;
+
+      return {
+        id: val.id,
+        project_id: projectId,
+        task_id: val.task_id,
+        job_code: job?.job_code || val.job_code || "",
+        deliverable_code: deliv?.deliverable_code || val.deliverable_code || "",
+        deliverable_name: deliv?.name || val.deliverable_name || "",
+        task_code: task?.task_code || val.task_code || "",
+        task_name: task?.name || val.task_name || "",
+        validator_uid: val.validator_uid || "",
+        validator_name: valUser?.full_name || val.validator_name || "Validator",
+        validator_email: valUser?.email || "",
+        assignee_id: userId,
+        assignee_name: currentUser.full_name,
+        status: val.status || "pending",
+        revised_progress: val.revised_progress !== undefined ? val.revised_progress : null,
+        reason: val.reason || null,
+        submitted_at: val.submitted_at,
+        validated_at: val.validated_at || null,
+        modified_at: val.modified_at,
+        task_current_progress: task?.progress ?? 0,
+        task_status: task?.status || "Unknown",
+        job_title: job?.title || "Unknown Job",
+      };
+    });
+
+    return {
+      projectName: access.project?.name || "Project",
+      currentUser,
+      validations: enrichedValidations,
+    };
+  }
+}
+
+export interface WorkspaceClaimItem {
+  id: string;
+  project_id: string;
+  task_id: string;
+  job_code: string;
+  deliverable_code: string;
+  deliverable_name: string;
+  task_code: string;
+  task_name: string;
+  assignee_id: string;
+  assignee_name: string;
+  assignee_email: string;
+  claimed_progress: number;
+  claimed_duration: number;
+  description: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  modified_at: string;
+  task_current_progress: number;
+  task_status: string;
+  task_weight: number;
+  job_title: string;
+  job_type: "quantitative" | "qualitative";
+  validator_id: string;
+  validator_name: string;
+  validator_email: string;
+}
+
+export interface WorkspaceClaimsResponse {
+  projectName: string;
+  currentUser: {
+    id: string;
+    full_name: string;
+    email: string;
+  };
+  claims: WorkspaceClaimItem[];
+}
+
+export interface WorkspaceValidationItem {
+  id: string;
+  project_id: string;
+  task_id: string;
+  job_code: string;
+  deliverable_code: string;
+  deliverable_name: string;
+  task_code: string;
+  task_name: string;
+  validator_uid: string;
+  validator_name: string;
+  validator_email: string;
+  assignee_id: string;
+  assignee_name: string;
+  status: "pending" | "approved" | "rejected" | string;
+  revised_progress: number | null;
+  reason: string | null;
+  submitted_at: string;
+  validated_at: string | null;
+  modified_at: string;
+  task_current_progress: number;
+  task_status: string;
+  job_title: string;
+}
+
+export interface WorkspaceValidationsResponse {
+  projectName: string;
+  currentUser: {
+    id: string;
+    full_name: string;
+    email: string;
+  };
+  validations: WorkspaceValidationItem[];
 }
 
 export default ProjectService;
