@@ -20,10 +20,9 @@ export default async function ProjectLayout({
     redirect("/sign-in");
   }
 
-  const backendUrl =
-    process.env.BACKEND_INTERNAL_URL ||
-    process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/?$/, "") ||
-    "http://localhost:8000";
+  // Server-side call goes straight to the backend (no proxy hop), forwarding the
+  // cookie by hand below. In production this is the Supabase Edge Function base.
+  const backendUrl = process.env.BACKEND_INTERNAL_URL || "http://localhost:8000";
 
   try {
     const res = await fetch(`${backendUrl}/api/projects/${project_id}/access`, {

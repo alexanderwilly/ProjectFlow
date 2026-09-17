@@ -26,7 +26,7 @@ export class AuthService {
     // the server's shared admin client into an 'authenticated' non-admin user role.
     const authClient = createClient(
       process.env.SUPABASE_URL || "",
-      process.env.SUPABASE_KEY || "",
+      process.env.SUPABASE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "",
       {
         auth: {
           persistSession: false,

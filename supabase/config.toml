@@ -1,0 +1,10 @@
+project_id = "suzvxetgeviswojdrgrw"
+
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+
+[functions.api]
+# The API authenticates with its own HTTP-only cookie, not a Supabase JWT in the
+# Authorization header, so the gateway must not reject requests before the handler runs.
+verify_jwt = false

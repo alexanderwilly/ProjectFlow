@@ -3,20 +3,29 @@ import bodyParser from "body-parser";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
-import { supabaseClient } from "../db/supabase.js";
-import AuthService from "../services/auth_service.js";
-import UserService from "../services/user_service.js";
-import ProjectService from "../services/project_service.js";
-import { requireAuth, AuthenticatedRequest } from "../middleware/auth_middleware.js";
+import { supabaseClient } from "./db/supabase.ts";
+import AuthService from "./services/auth_service.ts";
+import UserService from "./services/user_service.ts";
+import ProjectService from "./services/project_service.ts";
+import { requireAuth, requireProjectLeader, AuthenticatedRequest } from "./middleware/auth_middleware.ts";
 
 const app = express();
+// 8000 is also the port the Supabase Edge Runtime forwards requests to.
 const PORT = process.env.PORT || 8000;
+
+// NODE_ENV is not set on the Edge Runtime, so production is flagged explicitly.
+const IS_PRODUCTION = process.env.APP_ENV === "production";
+
+const ALLOWED_ORIGINS = (process.env.FRONTEND_ORIGIN || "http://localhost:3000,http://127.0.0.1:3000")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 // Security & Parsing Middleware
 app.use(helmet());
 app.use(
   cors({
-    origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
+    origin: ALLOWED_ORIGINS,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
@@ -55,7 +64,7 @@ app.post("/api/auth/login", async (req: Request, res: Response): Promise<any> =>
     // Set secure HTTP-only cookie
     res.cookie("access_token", accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: IS_PRODUCTION,
       sameSite: "lax",
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
@@ -112,7 +121,7 @@ app.post("/api/auth/logout", async (req: Request, res: Response): Promise<any> =
 
     res.clearCookie("access_token", {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: IS_PRODUCTION,
       sameSite: "lax",
     });
 
@@ -123,7 +132,7 @@ app.post("/api/auth/logout", async (req: Request, res: Response): Promise<any> =
     // Always clear the cookie even if backend revocation failed
     res.clearCookie("access_token", {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: IS_PRODUCTION,
       sameSite: "lax",
     });
 
@@ -185,8 +194,8 @@ const handleCreateUser = async (req: AuthenticatedRequest, res: Response): Promi
   }
 };
 
-app.post("/api/users", requireAuth, handleCreateUser);
-app.post("/api/admin/users", requireAuth, handleCreateUser);
+app.post("/api/users", requireAuth, requireProjectLeader, handleCreateUser);
+app.post("/api/admin/users", requireAuth, requireProjectLeader, handleCreateUser);
 
 // ==============================================================================
 // Project Routes
