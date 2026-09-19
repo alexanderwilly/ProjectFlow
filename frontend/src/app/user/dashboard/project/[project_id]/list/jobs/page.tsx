@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
+import { useAuth } from "@/contexts/AuthContext";
 import NewJobModal, { NewJobFormData, ProjectEnrolledUser } from "@/components/NewJobModal";
 import styles from "./jobs.module.css";
 
@@ -62,6 +63,7 @@ type SortDirection = "asc" | "desc";
 export default function JobListPage() {
   const params = useParams();
   const router = useRouter();
+  const { user } = useAuth();
   const projectId = (params?.project_id as string) || "";
 
   // State management
@@ -105,7 +107,7 @@ export default function JobListPage() {
     fetchJobs();
   }, [fetchJobs]);
 
-  const isProjectLeader = !!projectInfo?.isProjectLeader;
+  const isProjectLeader = !user?.is_admin && !!projectInfo?.isProjectLeader;
   const projectName = projectInfo ? projectInfo.name : `Project ${projectId}`;
 
   // Handle Create Job via backend API

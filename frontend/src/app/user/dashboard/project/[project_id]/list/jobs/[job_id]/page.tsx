@@ -18,6 +18,7 @@ import {
   PlusCircle,
 } from "lucide-react";
 import { api } from "@/app/api/axios";
+import { useAuth } from "@/contexts/AuthContext";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
 import NewDeliverableModal from "@/components/NewDeliverableModal";
 import NewTaskModal from "@/components/NewTaskModal";
@@ -101,6 +102,7 @@ export interface JobDetailResponse {
 export default function JobDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { user } = useAuth();
   const projectId = (params?.project_id as string) || "";
   const jobId = (params?.job_id as string) || "";
 
@@ -162,10 +164,10 @@ export default function JobDetailPage() {
   const jobDetail = data?.job || null;
   const enrolledMembers = useMemo(() => data?.enrolledMembers || [], [data]);
 
-  // Role permissions
-  const isProjectLeader = !!jobDetail?.isProjectLeader;
-  const isJobPic = !!jobDetail?.isJobPic;
-  const canManageDeliverablesAndTasks = !!jobDetail?.canManageDeliverablesAndTasks;
+  // Role permissions (Admins have read-only view of jobs, deliverables, and tasks)
+  const isProjectLeader = !user?.is_admin && !!jobDetail?.isProjectLeader;
+  const isJobPic = !user?.is_admin && !!jobDetail?.isJobPic;
+  const canManageDeliverablesAndTasks = !user?.is_admin && !!jobDetail?.canManageDeliverablesAndTasks;
 
   // Project end date and job end date constraint
   const projectEndDate = project?.end_date;

@@ -86,4 +86,36 @@ export async function requireProjectLeader(
   }
 }
 
+/**
+ * Restricts a route to users with is_admin = true.
+ * Must run after requireAuth, which populates req.user.
+ */
+export async function requireAdmin(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<any> {
+  try {
+    const user = req.user;
+
+    if (!user) {
+      return res.status(401).json({
+        message: "Authentication required.",
+      });
+    }
+
+    if (!user.is_admin) {
+      return res.status(403).json({
+        message: "Access denied. Admin privileges required.",
+      });
+    }
+
+    return next();
+  } catch (error: any) {
+    return res.status(500).json({
+      message: error.message || "Failed to verify admin permissions.",
+    });
+  }
+}
+
 export default requireAuth;

@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 import styles from "./LeftNavigationBar.module.css";
 
 interface SubMenuItem {
@@ -31,9 +32,10 @@ interface MenuItem {
 export default function LeftNavigationBar() {
   const pathname = usePathname();
   const params = useParams();
+  const { user } = useAuth();
   const projectId = (params?.project_id as string) || "";
 
-  const menuItems: MenuItem[] = [
+  const baseMenuItems: MenuItem[] = [
     {
       name: "Dashboard",
       path: `/user/dashboard/project/${projectId}`,
@@ -103,6 +105,10 @@ export default function LeftNavigationBar() {
       icon: Users,
     },
   ];
+
+  const menuItems = user?.is_admin
+    ? baseMenuItems.filter((item) => item.name !== "My Workspace")
+    : baseMenuItems;
 
   const [openMenus, setOpenMenus] = useState<{ [key: string]: boolean }>(() => {
     const initialState: { [key: string]: boolean } = {};

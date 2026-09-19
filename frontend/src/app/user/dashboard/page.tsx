@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
+import { useAuth } from "@/contexts/AuthContext";
 import NewProjectModal, { NewProjectFormData } from "@/components/NewProjectModal";
 import styles from "./dashboard.module.css";
 
@@ -73,6 +74,7 @@ type SortDirection = 'asc' | 'desc';
 
 export default function DashboardPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const [projects, setProjects] = useState<DashboardProject[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +122,7 @@ export default function DashboardPage() {
         name: formData.name,
         start_date: formData.start_date,
         end_date: formData.end_date,
+        project_leader_uid: formData.project_leader_uid,
       });
       toast.success(res.data?.message || 'Project created successfully!');
       setIsNewProjectModalOpen(false);
@@ -222,24 +225,28 @@ export default function DashboardPage() {
           </div>
 
           {/* Admin Panel Button */}
-          <Link
-            href="/user/admin-panel"
-            className={styles.adminPanelBtn}
-            title="User Management & Admin Panel"
-          >
-            <Users size={16} />
-            <span>Admin Panel</span>
-          </Link>
+          {user?.is_admin && (
+            <Link
+              href="/user/admin-panel"
+              className={styles.adminPanelBtn}
+              title="User Management & Admin Panel"
+            >
+              <Users size={16} />
+              <span>Admin Panel</span>
+            </Link>
+          )}
 
-          {/* New Project Button */}
-          <button
-            type="button"
-            className={styles.newProjectBtn}
-            onClick={() => setIsNewProjectModalOpen(true)}
-          >
-            <Plus size={18} />
-            <span>New project</span>
-          </button>
+          {/* New Project Button (Admin Only) */}
+          {user?.is_admin && (
+            <button
+              type="button"
+              className={styles.newProjectBtn}
+              onClick={() => setIsNewProjectModalOpen(true)}
+            >
+              <Plus size={18} />
+              <span>New project</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -267,9 +274,11 @@ export default function DashboardPage() {
           <p className={styles.emptySubtitle}>
             {searchQuery
               ? `No projects found matching "${searchQuery}". Try adjusting your search term.`
-              : "You are not assigned to any projects yet. Create a new project to get started."}
+              : user?.is_admin
+                ? "No projects created yet. Create a new project to get started."
+                : "You are not assigned to any projects yet. Contact an administrator to get assigned."}
           </p>
-          {!searchQuery && (
+          {!searchQuery && user?.is_admin && (
             <button
               type="button"
               className={styles.emptyActionBtn}

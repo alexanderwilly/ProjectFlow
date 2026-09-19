@@ -5,6 +5,7 @@ export interface AuthUser {
   email: string;
   full_name: string;
   skill_level?: number;
+  is_admin?: boolean;
   created_at?: string;
 }
 
@@ -51,7 +52,7 @@ export class AuthService {
     // Fetch user profile metadata from the database (users table)
     const { data: userData, error: profileError } = await this.supabaseClient
       .from("users")
-      .select("id, full_name, email, skill_level")
+      .select("id, full_name, email, skill_level, is_admin")
       .eq("id", userId)
       .maybeSingle();
 
@@ -68,6 +69,7 @@ export class AuthService {
         authResponse.user.user_metadata?.full_name ||
         email.split("@")[0],
       skill_level: userData?.skill_level ?? 1,
+      is_admin: userData?.is_admin ?? false,
       created_at: authResponse.user.created_at,
     };
 
@@ -89,7 +91,7 @@ export class AuthService {
 
     const { data: userData } = await this.supabaseClient
       .from("users")
-      .select("id, full_name, email, skill_level")
+      .select("id, full_name, email, skill_level, is_admin")
       .eq("id", userId)
       .maybeSingle();
 
@@ -101,6 +103,7 @@ export class AuthService {
         authData.user.user_metadata?.full_name ||
         (authData.user.email ? authData.user.email.split("@")[0] : "User"),
       skill_level: userData?.skill_level ?? 1,
+      is_admin: userData?.is_admin ?? false,
       created_at: authData.user.created_at,
     };
 

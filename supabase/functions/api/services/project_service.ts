@@ -14,6 +14,7 @@ export interface CreateProjectInput {
   name: string;
   start_date: string;
   end_date: string;
+  project_leader_uid: string;
 }
 
 export interface ProjectAccessResult {
@@ -470,10 +471,20 @@ export class ProjectService {
   }
 
   /**
-   * Fetch all projects where the user is either the project leader or an enrolled member.
+   * Fetch all projects where the user is either the project leader or an enrolled member,
+   * or all projects in the database if the user is an admin.
    */
   async getAssignedProjects(userId: string): Promise<ProjectResponse[]> {
-    // 1. Fetch all project enrollments for this user
+    // 1. Check if user is an admin
+    const { data: userProfile } = await this.supabaseClient
+      .from("users")
+      .select("is_admin")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const isAdmin = !!userProfile?.is_admin;
+
+    // 2. Fetch all project enrollments for this user
     const { data: enrollments, error: enrollError } = await this.supabaseClient
       .from("project_enrollments")
       .select("project_id, role")
@@ -491,7 +502,9 @@ export class ProjectService {
       }
     });
 
-    // 2. Query projects where user is leader OR project id is in enrolled list
+    // 3. Query projects:
+    // If admin: query all projects
+    // Else: query where user is leader OR project id is in enrolled list
     let query = this.supabaseClient
       .from("projects")
       .select(`
@@ -507,12 +520,14 @@ export class ProjectService {
         )
       `);
 
-    if (enrolledProjectIds.length > 0) {
-      query = query.or(
-        `project_leader_uid.eq.${userId},id.in.(${enrolledProjectIds.join(",")})`
-      );
-    } else {
-      query = query.eq("project_leader_uid", userId);
+    if (!isAdmin) {
+      if (enrolledProjectIds.length > 0) {
+        query = query.or(
+          `project_leader_uid.eq.${userId},id.in.(${enrolledProjectIds.join(",")})`
+        );
+      } else {
+        query = query.eq("project_leader_uid", userId);
+      }
     }
 
     const { data: projects, error: projectsError } = await query.order(
@@ -526,7 +541,16 @@ export class ProjectService {
 
     return (projects || []).map((p: any) => {
       const isLeader = p.project_leader_uid === userId;
-      const userRole = roleMap.get(p.id) || (isLeader ? "leader" : "member");
+      let userRole: string;
+      if (isLeader) {
+        userRole = "leader";
+      } else if (roleMap.has(p.id)) {
+        userRole = roleMap.get(p.id)!;
+      } else if (isAdmin) {
+        userRole = "admin";
+      } else {
+        userRole = "member";
+      }
       const leaderData = Array.isArray(p.leader) ? p.leader[0] : p.leader;
 
       return {
@@ -542,7 +566,7 @@ export class ProjectService {
   }
 
   /**
-   * Create a new project, setting the creator as project leader and enrolling them automatically.
+   * Create a new project, setting the assigned user as project leader and enrolling them automatically.
    */
   async createProject(
     userId: string,
@@ -551,6 +575,7 @@ export class ProjectService {
     const name = input.name?.trim();
     const startDate = input.start_date;
     const endDate = input.end_date;
+    const leaderUid = input.project_leader_uid?.trim();
 
     if (!name) {
       throw new Error("Project name is required.");
@@ -568,14 +593,33 @@ export class ProjectService {
       throw new Error("End date must be on or after start date.");
     }
 
-    // 1. Insert new project
+    if (!leaderUid) {
+      throw new Error("Project leader is required.");
+    }
+
+    // Verify chosen leader exists and is not an admin
+    const { data: leaderUser, error: leaderError } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, is_admin")
+      .eq("id", leaderUid)
+      .maybeSingle();
+
+    if (leaderError || !leaderUser) {
+      throw new Error("Selected project leader does not exist.");
+    }
+
+    if (leaderUser.is_admin) {
+      throw new Error("Administrators cannot be assigned as project leaders.");
+    }
+
+    // 1. Insert new project with assigned leader
     const { data: newProject, error: projectError } = await this.supabaseClient
       .from("projects")
       .insert({
         name,
         start_date: startDate,
         end_date: endDate,
-        project_leader_uid: userId,
+        project_leader_uid: leaderUid,
       })
       .select()
       .single();
@@ -584,35 +628,28 @@ export class ProjectService {
       throw new Error(projectError?.message || "Failed to create project record.");
     }
 
-    // 2. Automatically enroll creator as leader
+    // 2. Automatically enroll the assigned user as leader
     const { error: enrollError } = await this.supabaseClient
       .from("project_enrollments")
       .insert({
         project_id: newProject.id,
-        user_id: userId,
+        user_id: leaderUid,
         role: "leader",
         date_joined: new Date().toISOString(),
       });
 
     if (enrollError) {
-      console.warn("Failed to auto-enroll project creator:", enrollError.message);
+      console.warn("Failed to auto-enroll assigned project leader:", enrollError.message);
     }
-
-    // 3. Fetch leader's name
-    const { data: leaderUser } = await this.supabaseClient
-      .from("users")
-      .select("full_name")
-      .eq("id", userId)
-      .maybeSingle();
 
     return {
       id: newProject.id,
       name: newProject.name,
       start_date: newProject.start_date,
       end_date: newProject.end_date,
-      project_leader_uid: userId,
-      project_leader_name: leaderUser?.full_name || "Unassigned",
-      role: "leader",
+      project_leader_uid: leaderUid,
+      project_leader_name: leaderUser.full_name || "Unassigned",
+      role: "admin",
     };
   }
 
@@ -657,20 +694,37 @@ export class ProjectService {
       .eq("user_id", userId)
       .maybeSingle();
 
-    if (enrollError || !enrollment) {
+    if (enrollment) {
       return {
         projectExists: true,
-        hasAccess: false,
+        hasAccess: true,
+        isLeader: enrollment.role === "leader",
+        role: enrollment.role || "member",
+        project,
+      };
+    }
+
+    // 4. Check if user is an admin (grants read-only access)
+    const { data: userProfile } = await this.supabaseClient
+      .from("users")
+      .select("is_admin")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (userProfile?.is_admin) {
+      return {
+        projectExists: true,
+        hasAccess: true,
         isLeader: false,
+        role: "admin",
         project,
       };
     }
 
     return {
       projectExists: true,
-      hasAccess: true,
+      hasAccess: false,
       isLeader: false,
-      role: enrollment.role || "member",
       project,
     };
   }
@@ -1164,12 +1218,17 @@ export class ProjectService {
   }
 
   /**
-   * Update project details (name, end_date) - Project Leader only.
+   * Update project details (name, end_date, project_leader_uid) - Admin only.
    */
   async updateProject(
     userId: string,
     projectId: string,
-    input: { name?: string; end_date?: string }
+    input: {
+      name?: string;
+      end_date?: string;
+      project_leader_uid?: string;
+      reason?: string;
+    }
   ): Promise<any> {
     const access = await this.checkProjectAccess(userId, projectId);
     if (!access.projectExists) {
@@ -1178,8 +1237,15 @@ export class ProjectService {
       throw err;
     }
 
-    if (!access.isLeader) {
-      const err: any = new Error("Only the project leader can edit this project.");
+    // Verify user is an admin
+    const { data: userProfile } = await this.supabaseClient
+      .from("users")
+      .select("is_admin")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!userProfile?.is_admin) {
+      const err: any = new Error("Only administrators can edit project details.");
       err.statusCode = 403;
       throw err;
     }
@@ -1213,6 +1279,41 @@ export class ProjectService {
       updates.end_date = trimmedEndDate;
     }
 
+    // Changing project leader
+    let newLeaderUid: string | null = null;
+    if (input.project_leader_uid !== undefined && input.project_leader_uid.trim()) {
+      const trimmedLeaderUid = input.project_leader_uid.trim();
+      if (trimmedLeaderUid !== access.project?.project_leader_uid) {
+        if (!input.reason || !input.reason.trim()) {
+          const err: any = new Error("Please provide a reason for changing the project leader.");
+          err.statusCode = 400;
+          throw err;
+        }
+
+        // Verify new leader exists and is not an admin
+        const { data: newLeaderUser, error: leaderErr } = await this.supabaseClient
+          .from("users")
+          .select("id, full_name, is_admin")
+          .eq("id", trimmedLeaderUid)
+          .maybeSingle();
+
+        if (leaderErr || !newLeaderUser) {
+          const err: any = new Error("Selected project leader does not exist.");
+          err.statusCode = 400;
+          throw err;
+        }
+
+        if (newLeaderUser.is_admin) {
+          const err: any = new Error("Administrators cannot be assigned as project leaders.");
+          err.statusCode = 400;
+          throw err;
+        }
+
+        updates.project_leader_uid = trimmedLeaderUid;
+        newLeaderUid = trimmedLeaderUid;
+      }
+    }
+
     if (Object.keys(updates).length === 0) {
       const err: any = new Error("No fields provided to update.");
       err.statusCode = 400;
@@ -1236,12 +1337,48 @@ export class ProjectService {
       throw new Error(error?.message || "Failed to update project.");
     }
 
+    // If leader changed, update enrollments
+    if (newLeaderUid) {
+      const oldLeaderUid = access.project?.project_leader_uid;
+      if (oldLeaderUid) {
+        await this.supabaseClient
+          .from("project_enrollments")
+          .update({ role: "member" })
+          .eq("project_id", projectId)
+          .eq("user_id", oldLeaderUid);
+      }
+
+      const { data: existingEnrollment } = await this.supabaseClient
+        .from("project_enrollments")
+        .select("id")
+        .eq("project_id", projectId)
+        .eq("user_id", newLeaderUid)
+        .maybeSingle();
+
+      if (existingEnrollment) {
+        await this.supabaseClient
+          .from("project_enrollments")
+          .update({ role: "leader" })
+          .eq("project_id", projectId)
+          .eq("user_id", newLeaderUid);
+      } else {
+        await this.supabaseClient
+          .from("project_enrollments")
+          .insert({
+            project_id: projectId,
+            user_id: newLeaderUid,
+            role: "leader",
+            date_joined: new Date().toISOString(),
+          });
+      }
+    }
+
     return updated;
   }
 
   /**
    * Delete a project and all associated cascading resources (jobs, deliverables,
-   * tasks, validations, project enrollments) - Project Leader only.
+   * tasks, validations, project enrollments) - Admin only.
    */
   async deleteProject(userId: string, projectId: string): Promise<any> {
     const access = await this.checkProjectAccess(userId, projectId);
@@ -1251,8 +1388,15 @@ export class ProjectService {
       throw err;
     }
 
-    if (!access.isLeader) {
-      const err: any = new Error("Access denied. Only the Project Leader can delete this project.");
+    // Verify user is an admin
+    const { data: userProfile } = await this.supabaseClient
+      .from("users")
+      .select("is_admin")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!userProfile?.is_admin) {
+      const err: any = new Error("Access denied. Only administrators can delete this project.");
       err.statusCode = 403;
       throw err;
     }

@@ -2,8 +2,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 /**
- * Guards the admin panel: only project leaders may manage the user directory.
- * Mirrors the requireProjectLeader check the backend enforces on POST /api/users.
+ * Guards the admin panel: only administrators (is_admin = true) may access the admin panel.
+ * Non-admin users are strictly redirected to /user/forbidden.
  */
 export default async function AdminPanelLayout({
   children,
@@ -20,7 +20,7 @@ export default async function AdminPanelLayout({
   const backendUrl = process.env.BACKEND_INTERNAL_URL || "http://localhost:8000";
 
   try {
-    const res = await fetch(`${backendUrl}/api/projects`, {
+    const res = await fetch(`${backendUrl}/api/auth/me`, {
       headers: {
         Cookie: `access_token=${token}`,
       },
@@ -36,11 +36,9 @@ export default async function AdminPanelLayout({
     }
 
     const body = await res.json();
-    const isLeader = (body?.data ?? []).some(
-      (project: { role?: string }) => project.role === "leader"
-    );
+    const isAdmin = !!body?.data?.is_admin;
 
-    if (!isLeader) {
+    if (!isAdmin) {
       redirect("/user/forbidden");
     }
   } catch (error: any) {

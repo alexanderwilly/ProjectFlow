@@ -7,7 +7,7 @@ import { supabaseClient } from "./db/supabase.ts";
 import AuthService from "./services/auth_service.ts";
 import UserService from "./services/user_service.ts";
 import ProjectService from "./services/project_service.ts";
-import { requireAuth, requireProjectLeader, AuthenticatedRequest } from "./middleware/auth_middleware.ts";
+import { requireAuth, requireProjectLeader, requireAdmin, AuthenticatedRequest } from "./middleware/auth_middleware.ts";
 
 const app = express();
 // 8000 is also the port the Supabase Edge Runtime forwards requests to.
@@ -166,7 +166,7 @@ const handleGetUsers = async (req: AuthenticatedRequest, res: Response): Promise
 };
 
 app.get("/api/users", requireAuth, handleGetUsers);
-app.get("/api/admin/users", requireAuth, handleGetUsers);
+app.get("/api/admin/users", requireAuth, requireAdmin, handleGetUsers);
 
 /**
  * POST /api/users (and /api/admin/users)
@@ -174,13 +174,14 @@ app.get("/api/admin/users", requireAuth, handleGetUsers);
  */
 const handleCreateUser = async (req: AuthenticatedRequest, res: Response): Promise<any> => {
   try {
-    const { full_name, email, skill_level, password } = req.body;
+    const { full_name, email, skill_level, password, is_admin } = req.body;
 
     const newUser = await userService.createUser({
       full_name,
       email,
       skill_level,
       password,
+      is_admin,
     });
 
     return res.status(201).json({
@@ -194,8 +195,8 @@ const handleCreateUser = async (req: AuthenticatedRequest, res: Response): Promi
   }
 };
 
-app.post("/api/users", requireAuth, requireProjectLeader, handleCreateUser);
-app.post("/api/admin/users", requireAuth, requireProjectLeader, handleCreateUser);
+app.post("/api/users", requireAuth, requireAdmin, handleCreateUser);
+app.post("/api/admin/users", requireAuth, requireAdmin, handleCreateUser);
 
 // ==============================================================================
 // Project Routes
@@ -223,17 +224,18 @@ app.get("/api/projects", requireAuth, async (req: AuthenticatedRequest, res: Res
 
 /**
  * POST /api/projects
- * Creates a new project and auto-enrolls the creator as project leader.
+ * Creates a new project and auto-enrolls the designated user as project leader - Admin only.
  */
-app.post("/api/projects", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+app.post("/api/projects", requireAuth, requireAdmin, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
   try {
     const userId = req.user!.id;
-    const { name, start_date, end_date } = req.body;
+    const { name, start_date, end_date, project_leader_uid } = req.body;
 
     const newProject = await projectService.createProject(userId, {
       name,
       start_date,
       end_date,
+      project_leader_uid,
     });
 
     return res.status(201).json({
@@ -356,17 +358,19 @@ app.get("/api/projects/:projectId/gantt", requireAuth, async (req: Authenticated
 
 /**
  * PATCH /api/projects/:projectId
- * Updates project details (name, end_date) - Project Leader only.
+ * Updates project details (name, end_date, project_leader_uid) - Admin only.
  */
-app.patch("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+app.patch("/api/projects/:projectId", requireAuth, requireAdmin, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
   try {
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;
-    const { name, end_date } = req.body;
+    const { name, end_date, project_leader_uid, reason } = req.body;
 
     const updated = await projectService.updateProject(userId, projectId, {
       name,
       end_date,
+      project_leader_uid,
+      reason,
     });
 
     return res.status(200).json({
@@ -383,9 +387,9 @@ app.patch("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequ
 
 /**
  * DELETE /api/projects/:projectId
- * Deletes a project and all associated cascading resources - Project Leader only.
+ * Deletes a project and all associated cascading resources - Admin only.
  */
-app.delete("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+app.delete("/api/projects/:projectId", requireAuth, requireAdmin, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
   try {
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;

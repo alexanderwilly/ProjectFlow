@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Search,
   Plus,
@@ -53,6 +55,9 @@ type SortField =
 type SortDirection = "asc" | "desc";
 
 export default function AdminPanelPage() {
+  const router = useRouter();
+  const { user, isLoading: isAuthLoading } = useAuth();
+
   const [users, setUsers] = useState<AdminUserWithWorkload[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +66,13 @@ export default function AdminPanelPage() {
   const [sortField, setSortField] = useState<SortField>("full_name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
+
+  // Route guard: if authenticated user is not an admin, redirect to forbidden
+  useEffect(() => {
+    if (!isAuthLoading && user && !user.is_admin) {
+      router.replace("/user/forbidden");
+    }
+  }, [isAuthLoading, user, router]);
 
   // Fetch users and calculated workload from backend API
   const fetchUsers = useCallback(async () => {

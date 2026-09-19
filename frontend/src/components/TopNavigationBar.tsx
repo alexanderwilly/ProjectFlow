@@ -101,7 +101,7 @@ export default function TopNavigationBar() {
     };
   }, [projectId]);
 
-  const menuItems: MenuItem[] = [
+  const baseMenuItems: MenuItem[] = [
     {
       name: 'Dashboard',
       path: `/user/dashboard/project/${projectId}`,
@@ -171,6 +171,10 @@ export default function TopNavigationBar() {
       icon: Users,
     },
   ];
+
+  const menuItems = user?.is_admin
+    ? baseMenuItems.filter((item) => item.name !== "My Workspace")
+    : baseMenuItems;
 
   const [openMenus, setOpenMenus] = useState<{ [key: string]: boolean }>(() => {
     const initialState: { [key: string]: boolean } = {};

@@ -19,6 +19,7 @@ import { EnrichedValidation } from "@/lib/data/validations";
 import ValidateTaskModal from "@/components/ValidateTaskModal";
 import ValidationDetailsModal from "@/components/ValidationDetailsModal";
 import { api } from "@/app/api/axios";
+import { useAuth } from "@/contexts/AuthContext";
 import styles from "./validations.module.css";
 
 type StatusTabType = "pending" | "history" | "all";
@@ -27,6 +28,7 @@ const ITEMS_PER_PAGE = 5;
 
 export default function ValidationListPage() {
   const params = useParams();
+  const { user } = useAuth();
   const projectId = (params?.project_id as string) || "";
 
   // Project and validation state from backend
@@ -61,12 +63,13 @@ export default function ValidationListPage() {
       const res = await api.get(`/projects/${projectId}/validations`);
       if (res.data?.data) {
         const d = res.data.data;
+        const isPic = !user?.is_admin && !!d.isUserPicInProject;
         setProjectName(d.projectName || `Project ${projectId}`);
-        setIsUserPicInProject(!!d.isUserPicInProject);
+        setIsUserPicInProject(isPic);
         setMyJobValidations(d.myValidations || []);
         setAllProjectValidations(d.allValidations || []);
         // Set initial active tab based on role if default
-        if (d.isUserPicInProject) {
+        if (isPic) {
           setStatusTab((prev) => (prev === "all" ? "pending" : prev));
         } else {
           setStatusTab("all");
@@ -78,7 +81,7 @@ export default function ValidationListPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [projectId]);
+  }, [projectId, user?.is_admin]);
 
   useEffect(() => {
     loadData();
@@ -111,7 +114,7 @@ export default function ValidationListPage() {
   // Open appropriate modal (ValidateTaskModal for pending validations in pending tab, ValidationDetailsModal for history & all)
   const handleOpenModal = (val: EnrichedValidation) => {
     setSelectedValidation(val);
-    if (statusTab === "pending") {
+    if (!user?.is_admin && statusTab === "pending") {
       setIsValidateModalOpen(true);
     } else {
       setIsDetailsModalOpen(true);
@@ -445,7 +448,7 @@ export default function ValidationListPage() {
                     )}
 
                     <th className={`${styles.th} ${styles.thActions}`}>
-                      {statusTab === "pending" ? "Validate" : "View Details"}
+                      {statusTab === "pending" && !user?.is_admin ? "Validate" : "View Details"}
                     </th>
                   </tr>
                 </thead>
@@ -548,9 +551,9 @@ export default function ValidationListPage() {
                               type="button"
                               className={styles.viewDetailsBtn}
                               onClick={() => handleOpenModal(val)}
-                              title={statusTab === "pending" ? "Review & Validate Task" : "View Validation Details"}
+                              title={statusTab === "pending" && !user?.is_admin ? "Review & Validate Task" : "View Validation Details"}
                             >
-                              <span>{statusTab === "pending" ? "Validate" : "Details"}</span>
+                              <span>{statusTab === "pending" && !user?.is_admin ? "Validate" : "Details"}</span>
                               <ArrowRight size={14} />
                             </button>
                           </div>

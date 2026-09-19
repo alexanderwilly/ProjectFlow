@@ -10,6 +10,8 @@ import styles from "./EditProjectModal.module.css";
 export interface EditProjectFormData {
   name: string;
   end_date: string;
+  project_leader_uid?: string;
+  reason?: string;
 }
 
 interface EditProjectModalProps {
@@ -20,10 +22,19 @@ interface EditProjectModalProps {
     name: string;
     start_date: string;
     end_date: string;
+    project_leader_uid?: string;
+    project_leader_name?: string;
   };
   onSuccess?: () => void | Promise<void>;
   onDeleteSuccess?: () => void | Promise<void>;
   onSubmit?: (data: EditProjectFormData) => void | Promise<void>;
+}
+
+interface SelectableUser {
+  id: string;
+  full_name: string;
+  email: string;
+  is_admin?: boolean;
 }
 
 export default function EditProjectModal({
@@ -38,6 +49,10 @@ export default function EditProjectModal({
   const [name, setName] = useState(initialData?.name || "");
   const [startDate, setStartDate] = useState(initialData?.start_date || "");
   const [endDate, setEndDate] = useState(initialData?.end_date || "");
+  const [leaderUid, setLeaderUid] = useState(initialData?.project_leader_uid || "");
+  const [reason, setReason] = useState("");
+  const [users, setUsers] = useState<SelectableUser[]>([]);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -48,9 +63,26 @@ export default function EditProjectModal({
       setName(initialData.name || "");
       setStartDate(initialData.start_date || "");
       setEndDate(initialData.end_date || "");
+      setLeaderUid(initialData.project_leader_uid || "");
+      setReason("");
       setIsSubmitting(false);
       setIsConfirmDeleteOpen(false);
       setIsDeleting(false);
+
+      setIsLoadingUsers(true);
+      api
+        .get("/users")
+        .then((res) => {
+          const list = res.data?.data || [];
+          const nonAdmins = list.filter((u: any) => !u.is_admin);
+          setUsers(nonAdmins);
+        })
+        .catch((err) => {
+          console.error("Failed to load users for leader reassignment:", err);
+        })
+        .finally(() => {
+          setIsLoadingUsers(false);
+        });
     }
   }, [isOpen, initialData]);
 
@@ -77,9 +109,23 @@ export default function EditProjectModal({
       return;
     }
 
+    const isLeaderChanged = Boolean(
+      initialData?.project_leader_uid &&
+      leaderUid &&
+      leaderUid !== initialData.project_leader_uid
+    );
+
+    if (isLeaderChanged && !reason.trim()) {
+      toast.error("Please provide a reason for changing the Project Leader.");
+      return;
+    }
+
     const updatedData: EditProjectFormData = {
       name: name.trim(),
       end_date: endDate,
+      ...(leaderUid && leaderUid !== initialData?.project_leader_uid
+        ? { project_leader_uid: leaderUid, reason: reason.trim() || undefined }
+        : {}),
     };
 
     try {
@@ -151,7 +197,7 @@ export default function EditProjectModal({
           <div className={styles.headerText}>
             <h2 className={styles.modalTitle}>Edit Project Details</h2>
             <p className={styles.modalSubtitle}>
-              Update the project name and timeline duration.
+              Update the project name, timeline duration, and leadership.
             </p>
           </div>
           <button
@@ -183,6 +229,53 @@ export default function EditProjectModal({
               required
             />
           </div>
+
+          {/* Project Leader Selection */}
+          <div className={styles.formGroup}>
+            <label htmlFor="projectLeader" className={styles.label}>
+              Project Leader <span className={styles.required}>*</span>
+            </label>
+            <select
+              id="projectLeader"
+              className={styles.input}
+              value={leaderUid}
+              onChange={(e) => setLeaderUid(e.target.value)}
+              disabled={isSubmitting || isDeleting || isLoadingUsers}
+              required
+            >
+              <option value="" disabled>
+                {isLoadingUsers ? "Loading users..." : "-- Select Project Leader --"}
+              </option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.full_name} ({u.email})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Reason for changing Project Leader */}
+          {Boolean(
+            initialData?.project_leader_uid &&
+              leaderUid &&
+              leaderUid !== initialData.project_leader_uid
+          ) && (
+            <div className={styles.formGroup}>
+              <label htmlFor="changeReason" className={styles.label}>
+                Reason for Changing Project Leader <span className={styles.required}>*</span>
+              </label>
+              <textarea
+                id="changeReason"
+                className={styles.input}
+                rows={3}
+                placeholder="Explain why the project leader is being reassigned..."
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                disabled={isSubmitting || isDeleting}
+                required
+              />
+            </div>
+          )}
 
           {/* Timeline Row (Start Date & End Date) */}
           <div className={styles.datesRow}>

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
+import { useAuth } from "@/contexts/AuthContext";
 import EditProjectModal from "@/components/EditProjectModal";
 import styles from "./dashboard.module.css";
 
@@ -177,6 +178,7 @@ const formatDateTime = (isoDateStr?: string | null): string => {
 export default function ProjectDashboardPage() {
   const router = useRouter();
   const params = useParams();
+  const { user } = useAuth();
   const projectId = (params?.project_id as string) || "";
 
   const [dashboardData, setDashboardData] = useState<ProjectDashboardData | null>(null);
@@ -267,7 +269,7 @@ export default function ProjectDashboardPage() {
               />
               Active Project
             </span>
-            {isProjectLeader && (
+            {user?.is_admin && (
               <button
                 type="button"
                 className={styles.editProjectBtn}
@@ -302,13 +304,15 @@ export default function ProjectDashboardPage() {
         </div>
 
         <div className={styles.headerActions}>
-          <Link
-            href={`/user/dashboard/project/${projectId}/workspace/tasks`}
-            className={styles.actionBtnOutline}
-          >
-            <CheckCircle2 size={15} color="#0d6efd" />
-            <span>My Tasks</span>
-          </Link>
+          {!user?.is_admin && (
+            <Link
+              href={`/user/dashboard/project/${projectId}/workspace/tasks`}
+              className={styles.actionBtnOutline}
+            >
+              <CheckCircle2 size={15} color="#0d6efd" />
+              <span>My Tasks</span>
+            </Link>
+          )}
           <Link
             href={`/user/dashboard/project/${projectId}/gantt`}
             className={styles.actionBtnOutline}
@@ -732,8 +736,8 @@ export default function ProjectDashboardPage() {
         </div>
       </div>
 
-      {/* Edit Project Modal (Project Leader only) */}
-      {isProjectLeader && (
+      {/* Edit Project Modal (Admin only) */}
+      {user?.is_admin && (
         <EditProjectModal
           isOpen={isEditProjectModalOpen}
           onClose={() => setIsEditProjectModalOpen(false)}
@@ -742,6 +746,8 @@ export default function ProjectDashboardPage() {
             name: project.name,
             start_date: project.start_date,
             end_date: project.end_date,
+            project_leader_uid: project.project_leader_uid,
+            project_leader_name: project.project_leader_name,
           }}
           onSuccess={fetchDashboard}
           onDeleteSuccess={() => {

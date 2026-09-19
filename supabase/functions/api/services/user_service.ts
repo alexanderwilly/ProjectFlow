@@ -20,6 +20,7 @@ export interface AdminUserWithWorkload {
   full_name: string;
   email: string;
   skill_level: number;
+  is_admin?: boolean;
   workload: UserOverallWorkload;
 }
 
@@ -28,6 +29,7 @@ export interface CreateUserInput {
   email: string;
   skill_level: number;
   password?: string;
+  is_admin?: boolean;
 }
 
 /**
@@ -59,7 +61,7 @@ export class UserService {
     // 1. Fetch all users from public.users table
     const { data: users, error: usersError } = await this.supabaseClient
       .from("users")
-      .select("id, full_name, email, skill_level")
+      .select("id, full_name, email, skill_level, is_admin")
       .order("full_name", { ascending: true });
 
 
@@ -140,6 +142,7 @@ export class UserService {
         full_name: user.full_name || "Unknown User",
         email: user.email || "",
         skill_level: user.skill_level ?? 10,
+        is_admin: user.is_admin ?? false,
         workload: {
           userId: user.id,
           totalTasks: userTasks.length,
@@ -165,6 +168,7 @@ export class UserService {
     const fullName = input.full_name?.trim();
     const email = input.email?.trim().toLowerCase();
     const skillLevel = Math.round(Number(input.skill_level));
+    const isAdmin = !!input.is_admin;
 
     // Input validations
     if (!fullName) {
@@ -200,6 +204,7 @@ export class UserService {
         user_metadata: {
           full_name: fullName,
           skill_level: skillLevel,
+          is_admin: isAdmin,
         },
       });
 
@@ -210,12 +215,13 @@ export class UserService {
     const userId = authData.user.id;
 
     // 2. The Supabase database trigger automatically inserts into public.users (id, email, full_name).
-    // Update public.users to ensure the specified skill_level (and full_name) is set.
+    // Update public.users to ensure the specified skill_level, full_name, and is_admin is set.
     const { data: updatedUser, error: updateError } = await this.supabaseClient
       .from("users")
       .update({
         full_name: fullName,
         skill_level: skillLevel,
+        is_admin: isAdmin,
       })
       .eq("id", userId)
       .select()
@@ -228,6 +234,7 @@ export class UserService {
         email,
         full_name: fullName,
         skill_level: skillLevel,
+        is_admin: isAdmin,
       });
     }
 
@@ -236,6 +243,7 @@ export class UserService {
       full_name: fullName,
       email,
       skill_level: skillLevel,
+      is_admin: isAdmin,
       workload: {
         userId,
         totalTasks: 0,

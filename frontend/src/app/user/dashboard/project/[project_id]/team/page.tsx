@@ -8,6 +8,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { api } from "@/app/api/axios";
+import { useAuth } from "@/contexts/AuthContext";
 import { TeamMemberWorkload } from "@/lib/data/team";
 import InviteMemberModal from "@/components/InviteMemberModal";
 import styles from "./team.module.css";
@@ -24,6 +25,7 @@ interface ProjectTeamData {
 export default function TeamWorkloadPage() {
   const params = useParams();
   const router = useRouter();
+  const { user } = useAuth();
   const projectId = (params?.project_id as string) || "";
 
   // Data states
@@ -66,7 +68,7 @@ export default function TeamWorkloadPage() {
   // Derived values
   const project = data?.project;
   const projectName = project ? project.name : `Project ${projectId}`;
-  const isProjectLeader = !!project?.isProjectLeader;
+  const isProjectLeader = !user?.is_admin && !!project?.isProjectLeader;
   const teamMembers = useMemo(() => data?.teamMembers || [], [data]);
 
   // Enrolled user IDs to filter out from invite modal

@@ -8,6 +8,7 @@ export interface User {
   email: string;
   full_name: string;
   skill_level?: string | null;
+  is_admin?: boolean;
   [key: string]: any;
 }
 
