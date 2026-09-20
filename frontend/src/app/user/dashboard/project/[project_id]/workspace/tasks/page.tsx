@@ -19,6 +19,8 @@ import {
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import SubmitClaimModal from "@/components/SubmitClaimModal";
+import { useProjectLock } from "@/contexts/ProjectLockContext";
+import { lockTooltip, resolveLockReason } from "@/lib/locks";
 import styles from "./tasks.module.css";
 
 export interface WorkspaceSubtask {
@@ -44,6 +46,7 @@ export interface WorkspaceTask {
   created_at?: string;
   modified_at?: string;
   hasClaimToday?: boolean;
+  isOverdue?: boolean;
   subtasks: WorkspaceSubtask[];
 }
 
@@ -63,6 +66,8 @@ export interface WorkspaceJob {
   job_code: string;
   title: string;
   type: "quantitative" | "qualitative";
+  end_date?: string;
+  isOverdue?: boolean;
   created_at?: string;
   modified_at?: string;
   deliverables: WorkspaceDeliverable[];
@@ -84,6 +89,10 @@ export interface UserWorkspaceData {
 export default function MyTasksWorkspacePage() {
   const params = useParams();
   const projectId = (params?.project_id as string) || "";
+
+  // Claims and subtask edits are the assignee's writes, so they freeze under the
+  // task's own deadline and under every deadline above it.
+  const lock = useProjectLock();
 
   // Data fetching states
   const [workspaceData, setWorkspaceData] = useState<UserWorkspaceData | null>(null);
@@ -707,12 +716,19 @@ export default function MyTasksWorkspacePage() {
                                   const effectiveStatus =
                                     task.status === "Pending Review" ? "Pending Validation" : task.status;
                                   const isTaskCompleted = effectiveStatus === "Completed";
+                                  const taskLockReason = resolveLockReason(lock, {
+                                    jobOverdue: !!job.isOverdue,
+                                    taskOverdue: !!task.isOverdue,
+                                  });
                                   const isChecklistDisabled =
                                     isTaskCompleted ||
                                     effectiveStatus === "Pending Validation" ||
-                                    effectiveStatus === "Pending Review";
+                                    effectiveStatus === "Pending Review" ||
+                                    !!taskLockReason;
                                   const disabledChecklistTooltip =
-                                    isTaskCompleted
+                                    taskLockReason
+                                      ? lockTooltip(taskLockReason)
+                                      : isTaskCompleted
                                       ? "Task is completed"
                                       : "Task is pending validation";
                                   const effectiveClaimedProgress = task.progress;
@@ -723,7 +739,8 @@ export default function MyTasksWorkspacePage() {
                                     effectiveStatus === "Pending Validation" ||
                                     effectiveStatus === "Pending Review" ||
                                     hasClaimToday ||
-                                    hasNoSubtasks;
+                                    hasNoSubtasks ||
+                                    !!taskLockReason;
 
                                   return (
                                     <div key={task.id} className={styles.taskCard}>
@@ -762,7 +779,7 @@ export default function MyTasksWorkspacePage() {
                                         <div className={styles.taskHeaderRight}>
                                           <button
                                             type="button"
-                                            className={styles.btnSubmitClaim}
+                                            className={`${styles.btnSubmitClaim} ${taskLockReason ? "lockedAction" : ""}`}
                                             disabled={isClaimDisabled}
                                             onClick={(e) => {
                                               e.stopPropagation();
@@ -774,7 +791,9 @@ export default function MyTasksWorkspacePage() {
                                               );
                                             }}
                                             title={
-                                              hasNoSubtasks
+                                              taskLockReason
+                                                ? lockTooltip(taskLockReason)
+                                                : hasNoSubtasks
                                                 ? "Cannot submit claim: no subtasks defined"
                                                 : hasClaimToday
                                                 ? "Claim has already been submitted for this task today"

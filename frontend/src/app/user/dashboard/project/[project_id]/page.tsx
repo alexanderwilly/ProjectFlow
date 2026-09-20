@@ -20,6 +20,7 @@ import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { useAuth } from "@/contexts/AuthContext";
 import EditProjectModal from "@/components/EditProjectModal";
+import { useProjectLock } from "@/contexts/ProjectLockContext";
 import styles from "./dashboard.module.css";
 
 export interface ProjectDashboardHeader {
@@ -179,6 +180,7 @@ export default function ProjectDashboardPage() {
   const router = useRouter();
   const params = useParams();
   const { user } = useAuth();
+  const lock = useProjectLock();
   const projectId = (params?.project_id as string) || "";
 
   const [dashboardData, setDashboardData] = useState<ProjectDashboardData | null>(null);
@@ -264,10 +266,18 @@ export default function ProjectDashboardPage() {
                   width: 6,
                   height: 6,
                   borderRadius: "50%",
-                  backgroundColor: "#10b981",
+                  backgroundColor: lock.isDisabled
+                    ? "#64748b"
+                    : lock.isOverdue
+                    ? "#f97316"
+                    : "#10b981",
                 }}
               />
-              Active Project
+              {lock.isDisabled
+                ? "Disabled Project"
+                : lock.isOverdue
+                ? "Overdue Project"
+                : "Active Project"}
             </span>
             {user?.is_admin && (
               <button
@@ -748,6 +758,7 @@ export default function ProjectDashboardPage() {
             end_date: project.end_date,
             project_leader_uid: project.project_leader_uid,
             project_leader_name: project.project_leader_name,
+            is_disabled: lock.isDisabled,
           }}
           onSuccess={fetchDashboard}
           onDeleteSuccess={() => {

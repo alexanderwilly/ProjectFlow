@@ -8,6 +8,8 @@ export interface ProjectResponse {
   project_leader_uid?: string;
   project_leader_name: string;
   role?: string;
+  is_disabled?: boolean;
+  isOverdue?: boolean;
 }
 
 export interface CreateProjectInput {
@@ -17,17 +19,38 @@ export interface CreateProjectInput {
   project_leader_uid: string;
 }
 
+/**
+ * Why a project (or something inside it) is frozen. Locks cascade downwards:
+ * a lock at one level freezes every level beneath it, and is cleared by the
+ * role one step above — admin -> project leader -> PIC -> assignee.
+ */
+export type LockReason =
+  | "disabled"
+  | "project_overdue"
+  | "job_overdue"
+  | "task_overdue";
+
+export interface ProjectLock {
+  isDisabled: boolean;
+  isOverdue: boolean;
+  isReadOnly: boolean;
+  endDate: string | null;
+  reason: LockReason | null;
+}
+
 export interface ProjectAccessResult {
   projectExists: boolean;
   hasAccess: boolean;
   isLeader?: boolean;
   role?: string;
+  lock?: ProjectLock;
   project?: {
     id: string;
     name: string;
     start_date?: string;
     end_date?: string;
     project_leader_uid: string;
+    is_disabled?: boolean;
   };
 }
 
@@ -202,6 +225,7 @@ export interface ProjectJobsResponse {
     start_date?: string;
     end_date?: string;
     isProjectLeader: boolean;
+    lock?: ProjectLock;
   };
   jobs: EnrichedProjectJob[];
   enrolledMembers: ProjectEnrolledUser[];
@@ -316,6 +340,7 @@ export interface WorkspaceTask {
   created_at: string;
   modified_at: string;
   hasClaimToday: boolean;
+  isOverdue?: boolean;
   subtasks: WorkspaceSubtask[];
 }
 
@@ -335,6 +360,8 @@ export interface WorkspaceJob {
   job_code: string;
   title: string;
   type: "quantitative" | "qualitative";
+  end_date?: string;
+  isOverdue?: boolean;
   created_at?: string;
   modified_at?: string;
   deliverables: WorkspaceDeliverable[];
@@ -351,6 +378,7 @@ export interface UserWorkspaceData {
   totalTasks: number;
   totalSubtasks: number;
   completedSubtasks: number;
+  lock?: ProjectLock;
 }
 
 export interface JobDetailData {
@@ -379,6 +407,7 @@ export interface JobDetailData {
   userRole?: string;
   deliverables: EnrichedJobDeliverable[];
   totalTasks: number;
+  isOverdue?: boolean;
 }
 
 export interface JobDetailResponse {
@@ -389,6 +418,7 @@ export interface JobDetailResponse {
     end_date: string;
     project_leader_uid: string;
     isProjectLeader: boolean;
+    lock?: ProjectLock;
   };
   job: JobDetailData;
   enrolledMembers: ProjectEnrolledUser[];
@@ -513,6 +543,7 @@ export class ProjectService {
         start_date,
         end_date,
         project_leader_uid,
+        is_disabled,
         leader:users!projects_project_leader_uid_fkey (
           id,
           full_name,
@@ -561,6 +592,8 @@ export class ProjectService {
         project_leader_uid: p.project_leader_uid,
         project_leader_name: leaderData?.full_name || "Unassigned",
         role: userRole,
+        is_disabled: !!p.is_disabled,
+        isOverdue: this.isPastDeadline(p.end_date),
       };
     });
   }
@@ -656,6 +689,96 @@ export class ProjectService {
   /**
    * Verify if a project exists and whether the user is authorized to access it.
    */
+  /**
+   * True once the deadline day has fully passed. The columns compared here are
+   * Postgres `date`, so a plain YYYY-MM-DD string compare against today (UTC)
+   * is exact and keeps the deadline day itself inclusive.
+   */
+  private isPastDeadline(endDate?: string | null): boolean {
+    if (!endDate) return false;
+    return endDate < new Date().toISOString().slice(0, 10);
+  }
+
+  private buildProjectLock(project: {
+    end_date?: string | null;
+    is_disabled?: boolean | null;
+  }): ProjectLock {
+    const isDisabled = !!project.is_disabled;
+    const isOverdue = this.isPastDeadline(project.end_date);
+
+    return {
+      isDisabled,
+      isOverdue,
+      isReadOnly: isDisabled || isOverdue,
+      endDate: project.end_date ?? null,
+      reason: isDisabled ? "disabled" : isOverdue ? "project_overdue" : null,
+    };
+  }
+
+  /**
+   * Blocks every write inside a disabled or past-deadline project. Deliberately
+   * NOT called by updateProject/deleteProject — those are the admin-only escape
+   * hatches that clear the lock in the first place.
+   */
+  private assertProjectWritable(access: ProjectAccessResult): void {
+    const lock = access.lock;
+    if (!lock?.isReadOnly) return;
+
+    const err: any = new Error(
+      lock.isDisabled
+        ? "This project is disabled. Ask an administrator to re-enable it before making changes."
+        : `This project passed its deadline (${lock.endDate}). Ask an administrator to extend the project deadline before making changes.`
+    );
+    err.statusCode = 403;
+    throw err;
+  }
+
+  /** Blocks writes under a job whose deadline has passed. */
+  private assertJobWritable(job: { end_date?: string | null }): void {
+    if (!this.isPastDeadline(job.end_date)) return;
+
+    const err: any = new Error(
+      `This job passed its deadline (${job.end_date}). Ask the project leader to extend the job deadline before making changes.`
+    );
+    err.statusCode = 403;
+    throw err;
+  }
+
+  /**
+   * Full downward cascade for a single task: the job above it must still be
+   * open, and then the task itself. Used by the claim and subtask paths, which
+   * reach a task directly without going through verifyJobManagerAccess.
+   */
+  private async assertTaskChainWritable(task: {
+    deliverable_id?: string | null;
+    end_date?: string | null;
+  }): Promise<void> {
+    if (task.deliverable_id) {
+      const { data: deliverable } = await this.supabaseClient
+        .from("deliverables")
+        .select("job:jobs (end_date)")
+        .eq("id", task.deliverable_id)
+        .maybeSingle();
+
+      const job: any = (deliverable as any)?.job;
+      const parentJob = Array.isArray(job) ? job[0] : job;
+      if (parentJob) this.assertJobWritable(parentJob);
+    }
+
+    this.assertTaskWritable(task);
+  }
+
+  /** Blocks claim/subtask writes on a task whose deadline has passed. */
+  private assertTaskWritable(task: { end_date?: string | null }): void {
+    if (!this.isPastDeadline(task.end_date)) return;
+
+    const err: any = new Error(
+      `This task passed its deadline (${task.end_date}). Ask the job PIC to extend the task deadline before making changes.`
+    );
+    err.statusCode = 403;
+    throw err;
+  }
+
   async checkProjectAccess(
     userId: string,
     projectId: string
@@ -667,13 +790,15 @@ export class ProjectService {
     // 1. Query project
     const { data: project, error: projError } = await this.supabaseClient
       .from("projects")
-      .select("id, name, start_date, end_date, project_leader_uid")
+      .select("id, name, start_date, end_date, project_leader_uid, is_disabled")
       .eq("id", projectId)
       .maybeSingle();
 
     if (projError || !project) {
       return { projectExists: false, hasAccess: false };
     }
+
+    const lock = this.buildProjectLock(project);
 
     // 2. Check if user is the project leader
     if (project.project_leader_uid === userId) {
@@ -682,6 +807,7 @@ export class ProjectService {
         hasAccess: true,
         isLeader: true,
         role: "leader",
+        lock,
         project,
       };
     }
@@ -700,6 +826,7 @@ export class ProjectService {
         hasAccess: true,
         isLeader: enrollment.role === "leader",
         role: enrollment.role || "member",
+        lock,
         project,
       };
     }
@@ -717,6 +844,7 @@ export class ProjectService {
         hasAccess: true,
         isLeader: false,
         role: "admin",
+        lock,
         project,
       };
     }
@@ -725,6 +853,7 @@ export class ProjectService {
       projectExists: true,
       hasAccess: false,
       isLeader: false,
+      lock,
       project,
     };
   }
@@ -781,6 +910,8 @@ export class ProjectService {
       project_leader_name: leaderData?.full_name || "Unassigned",
       isProjectLeader: access.isLeader,
       role: access.role,
+      is_disabled: !!access.project?.is_disabled,
+      lock: access.lock,
     };
   }
 
@@ -1218,7 +1349,11 @@ export class ProjectService {
   }
 
   /**
-   * Update project details (name, end_date, project_leader_uid) - Admin only.
+   * Update project details (name, end_date, project_leader_uid, is_disabled) - Admin only.
+   *
+   * Deliberately exempt from assertProjectWritable: this is the only way to
+   * clear a disabled or past-deadline lock, so it has to keep working while
+   * the lock is in effect.
    */
   async updateProject(
     userId: string,
@@ -1228,6 +1363,7 @@ export class ProjectService {
       end_date?: string;
       project_leader_uid?: string;
       reason?: string;
+      is_disabled?: boolean;
     }
   ): Promise<any> {
     const access = await this.checkProjectAccess(userId, projectId);
@@ -1277,6 +1413,10 @@ export class ProjectService {
       }
 
       updates.end_date = trimmedEndDate;
+    }
+
+    if (input.is_disabled !== undefined) {
+      updates.is_disabled = !!input.is_disabled;
     }
 
     // Changing project leader
@@ -1329,7 +1469,8 @@ export class ProjectService {
         name,
         start_date,
         end_date,
-        project_leader_uid
+        project_leader_uid,
+        is_disabled
       `)
       .single();
 
@@ -1675,6 +1816,7 @@ export class ProjectService {
         picMeetsMinLevel,
         deliverablesCount: jobDelivs.length,
         tasksCount: jobTasks.length,
+        isOverdue: this.isPastDeadline(endDate),
       };
     });
 
@@ -1685,6 +1827,7 @@ export class ProjectService {
         start_date: project.start_date,
         end_date: project.end_date,
         isProjectLeader: !!access.isLeader,
+        lock: access.lock,
       },
       jobs: enrichedJobs,
       enrolledMembers,
@@ -1771,6 +1914,8 @@ export class ProjectService {
       err.statusCode = 403;
       throw err;
     }
+
+    this.assertProjectWritable(access);
 
     const job_code = input.job_code?.trim();
     const title = input.title?.trim();
@@ -2173,6 +2318,7 @@ export class ProjectService {
       userRole: access.role,
       deliverables: enrichedDeliverables,
       totalTasks: allTasksCount,
+      isOverdue: this.isPastDeadline(endDate),
     };
 
     return {
@@ -2183,6 +2329,7 @@ export class ProjectService {
         end_date: project.end_date,
         project_leader_uid: project.project_leader_uid,
         isProjectLeader,
+        lock: access.lock,
       },
       job: jobDetailData,
       enrolledMembers,
@@ -2250,6 +2397,11 @@ export class ProjectService {
       err.statusCode = 403;
       throw err;
     }
+
+    // No assertJobWritable here on purpose: editing the job is the leader's
+    // path for extending an overdue job's deadline. The project-level lock
+    // still applies.
+    this.assertProjectWritable(access);
 
     // Verify job exists in this project
     const { data: existingJob, error: findError } = await this.supabaseClient
@@ -2411,10 +2563,12 @@ export class ProjectService {
       throw err;
     }
 
+    this.assertProjectWritable(access);
+
     // Verify job exists in this project
     const { data: existingJob, error: findError } = await this.supabaseClient
       .from("jobs")
-      .select("id, job_code, title")
+      .select("id, job_code, title, end_date")
       .eq("id", jobId)
       .eq("project_id", projectId)
       .maybeSingle();
@@ -2424,6 +2578,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    this.assertJobWritable(existingJob);
 
     // 1. Find all deliverables under this job
     const { data: deliverables } = await this.supabaseClient
@@ -2697,6 +2853,8 @@ export class ProjectService {
       throw err;
     }
 
+    this.assertProjectWritable(access);
+
     if (!memberUserId) {
       const err: any = new Error("User ID is required.");
       err.statusCode = 400;
@@ -2775,9 +2933,11 @@ export class ProjectService {
       throw err;
     }
 
+    this.assertProjectWritable(access);
+
     const { data: job, error: jobError } = await this.supabaseClient
       .from("jobs")
-      .select("id, project_id, pic_uid")
+      .select("id, project_id, pic_uid, end_date")
       .eq("id", jobId)
       .eq("project_id", projectId)
       .maybeSingle();
@@ -2787,6 +2947,11 @@ export class ProjectService {
       err.statusCode = 403;
       throw err;
     }
+
+    // An overdue job freezes everything under it, including the PIC's own
+    // deliverable/task edits. Only updateJob (leader-only, gated separately)
+    // can still run, because extending the job end_date is what clears this.
+    this.assertJobWritable(job);
 
     const isLeader = !!access.isLeader;
     const isPic = job.pic_uid === userId;
@@ -3385,7 +3550,7 @@ export class ProjectService {
     // 1. Fetch all jobs in this project
     const { data: jobs, error: jErr } = await this.supabaseClient
       .from("jobs")
-      .select("id, project_id, job_code, title, type, pic_uid, created_at, modified_at")
+      .select("id, project_id, job_code, title, type, pic_uid, end_date, created_at, modified_at")
       .eq("project_id", projectId)
       .order("job_code", { ascending: true });
 
@@ -3397,6 +3562,7 @@ export class ProjectService {
         totalTasks: 0,
         totalSubtasks: 0,
         completedSubtasks: 0,
+        lock: access.lock,
       };
     }
 
@@ -3416,6 +3582,7 @@ export class ProjectService {
         totalTasks: 0,
         totalSubtasks: 0,
         completedSubtasks: 0,
+        lock: access.lock,
       };
     }
 
@@ -3436,6 +3603,7 @@ export class ProjectService {
         totalTasks: 0,
         totalSubtasks: 0,
         completedSubtasks: 0,
+        lock: access.lock,
       };
     }
 
@@ -3478,6 +3646,7 @@ export class ProjectService {
     const tasksWithSubtasks: WorkspaceTask[] = userTasks.map((t: any) => ({
       ...t,
       hasClaimToday: claimedTaskIdsToday.has(t.id),
+      isOverdue: this.isPastDeadline(t.end_date),
       subtasks: subtasksMap[t.id] || [],
     }));
 
@@ -3513,6 +3682,8 @@ export class ProjectService {
           job_code: j.job_code,
           title: j.title,
           type: j.type || "quantitative",
+          end_date: j.end_date,
+          isOverdue: this.isPastDeadline(j.end_date),
           created_at: j.created_at,
           modified_at: j.modified_at,
           deliverables: deliverablesForJob,
@@ -3527,6 +3698,7 @@ export class ProjectService {
       totalTasks: userTasks.length,
       totalSubtasks,
       completedSubtasks,
+      lock: access.lock,
     };
   }
 
@@ -3546,9 +3718,11 @@ export class ProjectService {
       throw err;
     }
 
+    this.assertProjectWritable(access);
+
     const { data: task, error: tErr } = await this.supabaseClient
       .from("tasks")
-      .select("id, deliverable_id, status, assignee_uid")
+      .select("id, deliverable_id, status, assignee_uid, end_date")
       .eq("id", taskId)
       .maybeSingle();
 
@@ -3557,6 +3731,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    await this.assertTaskChainWritable(task);
 
     if (task.assignee_uid !== userId && !access.isLeader) {
       const err: any = new Error("Access denied. You can only manage subtasks for your own tasks.");
@@ -3616,9 +3792,11 @@ export class ProjectService {
       throw err;
     }
 
+    this.assertProjectWritable(access);
+
     const { data: task, error: tErr } = await this.supabaseClient
       .from("tasks")
-      .select("id, deliverable_id, status, assignee_uid")
+      .select("id, deliverable_id, status, assignee_uid, end_date")
       .eq("id", taskId)
       .maybeSingle();
 
@@ -3627,6 +3805,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    await this.assertTaskChainWritable(task);
 
     if (task.assignee_uid !== userId && !access.isLeader) {
       const err: any = new Error("Access denied. You can only manage subtasks for your own tasks.");
@@ -3700,9 +3880,11 @@ export class ProjectService {
       throw err;
     }
 
+    this.assertProjectWritable(access);
+
     const { data: task, error: tErr } = await this.supabaseClient
       .from("tasks")
-      .select("id, deliverable_id, status, assignee_uid")
+      .select("id, deliverable_id, status, assignee_uid, end_date")
       .eq("id", taskId)
       .maybeSingle();
 
@@ -3711,6 +3893,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    await this.assertTaskChainWritable(task);
 
     if (task.assignee_uid !== userId && !access.isLeader) {
       const err: any = new Error("Access denied. You can only delete subtasks for your own tasks.");
@@ -3753,9 +3937,11 @@ export class ProjectService {
       throw err;
     }
 
+    this.assertProjectWritable(access);
+
     const { data: task, error: tErr } = await this.supabaseClient
       .from("tasks")
-      .select("id, deliverable_id, task_code, name, progress, status, assignee_uid")
+      .select("id, deliverable_id, task_code, name, progress, status, assignee_uid, end_date")
       .eq("id", taskId)
       .maybeSingle();
 
@@ -3764,6 +3950,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    await this.assertTaskChainWritable(task);
 
     if (task.assignee_uid !== userId) {
       const err: any = new Error("Access denied. Only the assigned member can submit claims for this task.");
@@ -4286,6 +4474,7 @@ export class ProjectService {
         task_current_progress: task?.progress ?? 0,
         task_status: task?.status || "Unknown",
         job_title: job?.title || "Unknown Job",
+        isJobOverdue: this.isPastDeadline(job?.end_date),
       };
     });
 
@@ -4718,7 +4907,7 @@ export class ProjectService {
     // 1. Fetch all jobs in this project
     const { data: jobs } = await this.supabaseClient
       .from("jobs")
-      .select("id, project_id, job_code, title, pic_uid")
+      .select("id, project_id, job_code, title, pic_uid, end_date")
       .eq("project_id", projectId);
 
     const isPic = (jobs || []).some((j: any) => j.pic_uid === userId);
@@ -4836,6 +5025,7 @@ export class ProjectService {
       projectName,
       isUserPicInProject,
       isLeader: !!access.isLeader,
+      lock: access.lock,
       allValidations: enrichedValidations,
       myValidations,
     };
@@ -4861,6 +5051,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    this.assertProjectWritable(access);
 
     const { decision, revised_progress, reason } = input;
 
@@ -4901,14 +5093,18 @@ export class ProjectService {
           job_id,
           job:jobs (
             id,
-            pic_uid
+            pic_uid,
+            end_date
           )
         )
       `)
       .eq("id", valRecord.task_id)
       .maybeSingle();
 
-    const jobPicUid = (taskData?.deliverable as any)?.job?.pic_uid;
+    const parentJob = (taskData?.deliverable as any)?.job;
+    if (parentJob) this.assertJobWritable(parentJob);
+
+    const jobPicUid = parentJob?.pic_uid;
     const isAssignedValidator = valRecord.validator_uid === userId;
     const isJobPic = jobPicUid === userId;
     const isLeader = !!access.isLeader;

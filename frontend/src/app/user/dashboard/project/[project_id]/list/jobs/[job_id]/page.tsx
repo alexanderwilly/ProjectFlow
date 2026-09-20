@@ -25,6 +25,8 @@ import NewTaskModal from "@/components/NewTaskModal";
 import EditJobModal from "@/components/EditJobModal";
 import EditDeliverableModal from "@/components/EditDeliverableModal";
 import EditTaskModal from "@/components/EditTaskModal";
+import { useProjectLock } from "@/contexts/ProjectLockContext";
+import { lockTooltip, resolveLockReason } from "@/lib/locks";
 import styles from "./job-detail.module.css";
 
 export interface EnrichedDeliverableTask {
@@ -84,6 +86,7 @@ export interface JobDetailData {
   userRole?: string;
   deliverables: EnrichedJobDeliverable[];
   totalTasks: number;
+  isOverdue?: boolean;
 }
 
 export interface JobDetailResponse {
@@ -168,6 +171,13 @@ export default function JobDetailPage() {
   const isProjectLeader = !user?.is_admin && !!jobDetail?.isProjectLeader;
   const isJobPic = !user?.is_admin && !!jobDetail?.isJobPic;
   const canManageDeliverablesAndTasks = !user?.is_admin && !!jobDetail?.canManageDeliverablesAndTasks;
+
+  // Editing the job is how the leader extends an overdue job's deadline, so it
+  // answers to the project lock only. Everything under the job — deliverables
+  // and tasks — is additionally frozen once the job itself is past due.
+  const lock = useProjectLock();
+  const jobEditLockReason = resolveLockReason(lock);
+  const wbsLockReason = resolveLockReason(lock, { jobOverdue: !!jobDetail?.isOverdue });
 
   // Project end date and job end date constraint
   const projectEndDate = project?.end_date;
@@ -301,8 +311,9 @@ export default function JobDetailPage() {
             {isProjectLeader && (
               <button
                 type="button"
-                className={styles.actionBtn}
-                title="Edit Job Details"
+                className={`${styles.actionBtn} ${jobEditLockReason ? "lockedAction" : ""}`}
+                disabled={!!jobEditLockReason}
+                title={jobEditLockReason ? lockTooltip(jobEditLockReason) : "Edit Job Details"}
                 onClick={() => setIsEditJobModalOpen(true)}
               >
                 <Pencil size={15} />
@@ -488,12 +499,13 @@ export default function JobDetailPage() {
                       {canManageDeliverablesAndTasks && (
                         <button
                           type="button"
-                          className={styles.bannerEditBtn}
+                          className={`${styles.bannerEditBtn} ${wbsLockReason ? "lockedAction" : ""}`}
+                          disabled={!!wbsLockReason}
                           onClick={(e) => {
                             e.stopPropagation();
                             setEditingDeliverable(deliverable);
                           }}
-                          title="Edit Deliverable"
+                          title={wbsLockReason ? lockTooltip(wbsLockReason) : "Edit Deliverable"}
                           aria-label="Edit Deliverable"
                         >
                           <Pencil size={13} />
@@ -561,8 +573,9 @@ export default function JobDetailPage() {
                                   {canManageDeliverablesAndTasks && (
                                     <button
                                       type="button"
-                                      className={styles.taskEditBtn}
-                                      title="Edit Task"
+                                      className={`${styles.taskEditBtn} ${wbsLockReason ? "lockedAction" : ""}`}
+                                      disabled={!!wbsLockReason}
+                                      title={wbsLockReason ? lockTooltip(wbsLockReason) : "Edit Task"}
                                       aria-label="Edit Task"
                                       onClick={() => setEditingTask({ deliverable, task })}
                                     >
@@ -581,9 +594,10 @@ export default function JobDetailPage() {
                         <div className={styles.addTaskContainer}>
                           <button
                             type="button"
-                            className={styles.addTaskBtn}
+                            className={`${styles.addTaskBtn} ${wbsLockReason ? "lockedAction" : ""}`}
+                            disabled={!!wbsLockReason}
                             onClick={() => setActiveDeliverableForTask(deliverable)}
-                            title="Add New Task"
+                            title={wbsLockReason ? lockTooltip(wbsLockReason) : "Add New Task"}
                           >
                             <PlusCircle size={16} />
                             <span>Add New Task</span>
@@ -601,9 +615,10 @@ export default function JobDetailPage() {
           {canManageDeliverablesAndTasks && (
             <button
               type="button"
-              className={styles.addDeliverableBtn}
+              className={`${styles.addDeliverableBtn} ${wbsLockReason ? "lockedAction" : ""}`}
+              disabled={!!wbsLockReason}
               onClick={() => setIsNewDeliverableModalOpen(true)}
-              title="Add New Deliverable"
+              title={wbsLockReason ? lockTooltip(wbsLockReason) : "Add New Deliverable"}
             >
               <Plus size={18} />
               <span>Add New Deliverable</span>
@@ -651,6 +666,7 @@ export default function JobDetailPage() {
           projectName={jobDetail.projectName || project?.name || `Project ${projectId}`}
           projectStartDate={project?.start_date}
           projectEndDate={project?.end_date}
+          isJobOverdue={!!jobDetail.isOverdue}
           initialData={{
             job_code: jobDetail.job_code,
             title: jobDetail.title,

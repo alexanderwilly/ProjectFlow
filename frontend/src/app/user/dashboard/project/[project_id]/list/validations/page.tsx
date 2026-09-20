@@ -20,6 +20,8 @@ import ValidateTaskModal from "@/components/ValidateTaskModal";
 import ValidationDetailsModal from "@/components/ValidationDetailsModal";
 import { api } from "@/app/api/axios";
 import { useAuth } from "@/contexts/AuthContext";
+import { useProjectLock } from "@/contexts/ProjectLockContext";
+import { lockTooltip, resolveLockReason } from "@/lib/locks";
 import styles from "./validations.module.css";
 
 type StatusTabType = "pending" | "history" | "all";
@@ -53,6 +55,10 @@ export default function ValidationListPage() {
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Deciding a validation is a write, so it freezes with the project and with
+  // the job the task belongs to. "Details" stays clickable in every state.
+  const lock = useProjectLock();
 
   // Load validations from backend API
   const loadData = useCallback(async () => {
@@ -455,6 +461,10 @@ export default function ValidationListPage() {
                 <tbody>
                   {paginatedValidations.map((val) => {
                     const hierarchyCode = `${val.job_code}/${val.deliverable_code}/${val.task_code}`;
+                    const isValidateAction = statusTab === "pending" && !user?.is_admin;
+                    const validateLockReason = isValidateAction
+                      ? resolveLockReason(lock, { jobOverdue: !!val.isJobOverdue })
+                      : null;
 
                     return (
                       <tr key={val.id} className={styles.tr}>
@@ -549,11 +559,18 @@ export default function ValidationListPage() {
                           <div className={styles.actionsWrapper}>
                             <button
                               type="button"
-                              className={styles.viewDetailsBtn}
+                              className={`${styles.viewDetailsBtn} ${validateLockReason ? "lockedAction" : ""}`}
+                              disabled={!!validateLockReason}
                               onClick={() => handleOpenModal(val)}
-                              title={statusTab === "pending" && !user?.is_admin ? "Review & Validate Task" : "View Validation Details"}
+                              title={
+                                validateLockReason
+                                  ? lockTooltip(validateLockReason)
+                                  : isValidateAction
+                                  ? "Review & Validate Task"
+                                  : "View Validation Details"
+                              }
                             >
-                              <span>{statusTab === "pending" && !user?.is_admin ? "Validate" : "Details"}</span>
+                              <span>{isValidateAction ? "Validate" : "Details"}</span>
                               <ArrowRight size={14} />
                             </button>
                           </div>

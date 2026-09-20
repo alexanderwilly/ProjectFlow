@@ -11,6 +11,8 @@ import { api } from "@/app/api/axios";
 import { useAuth } from "@/contexts/AuthContext";
 import { TeamMemberWorkload } from "@/lib/data/team";
 import InviteMemberModal from "@/components/InviteMemberModal";
+import { useProjectLock } from "@/contexts/ProjectLockContext";
+import { lockTooltip, resolveLockReason } from "@/lib/locks";
 import styles from "./team.module.css";
 
 interface ProjectTeamData {
@@ -69,6 +71,10 @@ export default function TeamWorkloadPage() {
   const project = data?.project;
   const projectName = project ? project.name : `Project ${projectId}`;
   const isProjectLeader = !user?.is_admin && !!project?.isProjectLeader;
+
+  // Inviting changes project membership, so it follows the project lock.
+  const lock = useProjectLock();
+  const inviteLockReason = resolveLockReason(lock);
   const teamMembers = useMemo(() => data?.teamMembers || [], [data]);
 
   // Enrolled user IDs to filter out from invite modal
@@ -176,7 +182,9 @@ export default function TeamWorkloadPage() {
         {isProjectLeader && (
           <button
             type="button"
-            className={styles.inviteBtn}
+            className={`${styles.inviteBtn} ${inviteLockReason ? "lockedAction" : ""}`}
+            disabled={!!inviteLockReason}
+            title={inviteLockReason ? lockTooltip(inviteLockReason) : "Invite a member to this project"}
             onClick={() => setIsInviteModalOpen(true)}
           >
             Invite

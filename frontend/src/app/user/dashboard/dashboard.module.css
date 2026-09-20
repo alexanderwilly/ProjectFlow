@@ -526,4 +526,27 @@
 
 .emptyActionBtn:hover {
   background-color: #0b5ed7;
-}
+}
+
+.stateBadgeDisabled,
+.stateBadgeOverdue {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+
+.stateBadgeDisabled {
+  background-color: #e2e8f0;
+  color: #475569;
+}
+
+.stateBadgeOverdue {
+  background-color: #ffedd5;
+  color: #9a3412;
+}

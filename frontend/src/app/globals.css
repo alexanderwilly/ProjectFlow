@@ -36,11 +36,11 @@
   --workload-low: #10b981;
   --workload-low-bg: #d1fae5;
   --workload-low-border: #a7f3d0;
-  
+
   --workload-moderate: #f59e0b;
   --workload-moderate-bg: #fef3c7;
   --workload-moderate-border: #fde68a;
-  
+
   --workload-high: #ef4444;
   --workload-high-bg: #fee2e2;
   --workload-high-border: #fecaca;
@@ -94,4 +94,13 @@ a {
   html {
     color-scheme: dark;
   }
+}
+
+.lockedAction,
+.lockedAction:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.6);
+  box-shadow: none;
+  transform: none;
 }

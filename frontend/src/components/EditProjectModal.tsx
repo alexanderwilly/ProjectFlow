@@ -12,6 +12,7 @@ export interface EditProjectFormData {
   end_date: string;
   project_leader_uid?: string;
   reason?: string;
+  is_disabled?: boolean;
 }
 
 interface EditProjectModalProps {
@@ -24,6 +25,7 @@ interface EditProjectModalProps {
     end_date: string;
     project_leader_uid?: string;
     project_leader_name?: string;
+    is_disabled?: boolean;
   };
   onSuccess?: () => void | Promise<void>;
   onDeleteSuccess?: () => void | Promise<void>;
@@ -51,6 +53,7 @@ export default function EditProjectModal({
   const [endDate, setEndDate] = useState(initialData?.end_date || "");
   const [leaderUid, setLeaderUid] = useState(initialData?.project_leader_uid || "");
   const [reason, setReason] = useState("");
+  const [isDisabled, setIsDisabled] = useState(Boolean(initialData?.is_disabled));
   const [users, setUsers] = useState<SelectableUser[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -65,6 +68,7 @@ export default function EditProjectModal({
       setEndDate(initialData.end_date || "");
       setLeaderUid(initialData.project_leader_uid || "");
       setReason("");
+      setIsDisabled(Boolean(initialData.is_disabled));
       setIsSubmitting(false);
       setIsConfirmDeleteOpen(false);
       setIsDeleting(false);
@@ -123,6 +127,7 @@ export default function EditProjectModal({
     const updatedData: EditProjectFormData = {
       name: name.trim(),
       end_date: endDate,
+      is_disabled: isDisabled,
       ...(leaderUid && leaderUid !== initialData?.project_leader_uid
         ? { project_leader_uid: leaderUid, reason: reason.trim() || undefined }
         : {}),
@@ -310,6 +315,30 @@ export default function EditProjectModal({
                 required
               />
             </div>
+          </div>
+
+          {/* Project Status (Admin kill switch) */}
+          <div className={styles.formGroup}>
+            <label className={styles.label}>
+              <span>Project Status</span>
+            </label>
+            <label className={styles.toggleRow}>
+              <input
+                type="checkbox"
+                className={styles.toggleInput}
+                checked={!isDisabled}
+                onChange={(e) => setIsDisabled(!e.target.checked)}
+                disabled={isSubmitting || isDeleting}
+              />
+              <span className={styles.toggleText}>
+                <strong>{isDisabled ? "Disabled" : "Enabled"}</strong>
+                <span className={styles.toggleHint}>
+                  {isDisabled
+                    ? "The project is view-only for everyone. No jobs, tasks, claims or validations can be changed until it is re-enabled."
+                    : "Members can work on the project as normal. Disable it to make the whole project view-only."}
+                </span>
+              </span>
+            </label>
           </div>
 
           {/* Footer Actions */}

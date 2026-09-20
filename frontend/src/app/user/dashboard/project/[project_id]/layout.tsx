@@ -1,6 +1,9 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import LeftNavigationBar from "@/components/LeftNavigationBar";
+import ProjectReadOnlyBanner from "@/components/ProjectReadOnlyBanner";
+import { ProjectLockProvider } from "@/contexts/ProjectLockContext";
+import type { ProjectLock } from "@/lib/locks";
 import styles from "./layout.module.css";
 
 export default async function ProjectLayout({
@@ -24,6 +27,10 @@ export default async function ProjectLayout({
   // cookie by hand below. In production this is the Supabase Edge Function base.
   const backendUrl = process.env.BACKEND_INTERNAL_URL || "http://localhost:8000";
 
+  // Resolved from the same /access call that guards the route, so the lock can
+  // never drift from what the API will actually enforce on a write.
+  let lock: ProjectLock | null = null;
+
   try {
     const res = await fetch(`${backendUrl}/api/projects/${project_id}/access`, {
       headers: {
@@ -40,6 +47,9 @@ export default async function ProjectLayout({
       // 403 Forbidden or 404 Project Not Found -> redirect to forbidden page
       redirect("/user/forbidden");
     }
+
+    const body = await res.json();
+    lock = body?.data?.lock ?? null;
   } catch (error: any) {
     // Next.js redirection throws an error with digest starting with NEXT_REDIRECT
     if (error?.digest?.startsWith("NEXT_REDIRECT")) {
@@ -50,11 +60,14 @@ export default async function ProjectLayout({
   }
 
   return (
-    <div className={styles.projectLayout}>
-      <LeftNavigationBar />
-      <div className={styles.projectContent}>
-        {children}
+    <ProjectLockProvider lock={lock}>
+      <div className={styles.projectLayout}>
+        <LeftNavigationBar />
+        <div className={styles.projectContent}>
+          <ProjectReadOnlyBanner />
+          {children}
+        </div>
       </div>
-    </div>
+    </ProjectLockProvider>
   );
 }

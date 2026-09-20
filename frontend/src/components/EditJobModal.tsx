@@ -32,9 +32,11 @@ interface EditJobModalProps {
   onSuccess?: () => void | Promise<void>;
   onDeleteSuccess?: () => void | Promise<void>;
   onSubmit?: (data: EditJobFormData) => void | Promise<void>;
+  isJobOverdue?: boolean;
 }
 
 export default function EditJobModal({
+  isJobOverdue,
   isOpen,
   onClose,
   projectId,
@@ -461,10 +463,14 @@ export default function EditJobModal({
             {jobId && projectId && (
               <button
                 type="button"
-                className={styles.btnDelete}
+                className={`${styles.btnDelete} ${isJobOverdue ? "lockedAction" : ""}`}
                 onClick={() => setIsConfirmDeleteOpen(true)}
-                disabled={isSubmitting || isDeleting}
-                title="Delete Job"
+                disabled={isSubmitting || isDeleting || !!isJobOverdue}
+                title={
+                  isJobOverdue
+                    ? "This job passed its deadline — extend it first, or ask the project leader to."
+                    : "Delete Job"
+                }
               >
                 <Trash2 size={15} />
                 <span>Delete Job</span>

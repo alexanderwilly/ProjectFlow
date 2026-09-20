@@ -172,9 +172,8 @@ export default function SubmitClaimModal({
                 Work Description <span className={styles.helperText}>(Max 250 words)</span>
               </label>
               <span
-                className={`${styles.wordCounter} ${
-                  wordCount > 250 ? styles.wordCounterExceeded : ""
-                }`}
+                className={`${styles.wordCounter} ${wordCount > 250 ? styles.wordCounterExceeded : ""
+                  }`}
               >
                 {wordCount} / 250 words
               </span>

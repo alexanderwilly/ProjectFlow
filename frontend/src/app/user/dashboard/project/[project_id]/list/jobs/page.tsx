@@ -22,6 +22,8 @@ import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { useAuth } from "@/contexts/AuthContext";
 import NewJobModal, { NewJobFormData, ProjectEnrolledUser } from "@/components/NewJobModal";
+import { useProjectLock } from "@/contexts/ProjectLockContext";
+import { lockTooltip, resolveLockReason } from "@/lib/locks";
 import styles from "./jobs.module.css";
 
 export interface EnrichedJob {
@@ -108,6 +110,11 @@ export default function JobListPage() {
   }, [fetchJobs]);
 
   const isProjectLeader = !user?.is_admin && !!projectInfo?.isProjectLeader;
+
+  // A disabled or past-deadline project freezes job creation; only an admin can
+  // clear it. The button stays visible so the reason is discoverable.
+  const lock = useProjectLock();
+  const newJobLockReason = resolveLockReason(lock);
   const projectName = projectInfo ? projectInfo.name : `Project ${projectId}`;
 
   // Handle Create Job via backend API
@@ -314,7 +321,9 @@ export default function JobListPage() {
           {isProjectLeader && (
             <button
               type="button"
-              className={styles.newJobBtn}
+              className={`${styles.newJobBtn} ${newJobLockReason ? "lockedAction" : ""}`}
+              disabled={!!newJobLockReason}
+              title={newJobLockReason ? lockTooltip(newJobLockReason) : "Create a new job"}
               onClick={() => setIsNewJobModalOpen(true)}
             >
               <Plus size={18} />

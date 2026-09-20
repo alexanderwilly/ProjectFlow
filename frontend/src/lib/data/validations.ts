@@ -38,6 +38,7 @@ export interface EnrichedValidation extends Validation {
   assignee_name: string;
   validator_name: string;
   validator_email: string;
+  isJobOverdue?: boolean;
 }
 
 /**

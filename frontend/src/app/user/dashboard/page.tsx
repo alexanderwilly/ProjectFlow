@@ -32,6 +32,8 @@ interface DashboardProject {
   projectLeader: string;
   project_leader_uid?: string;
   role?: string;
+  isDisabled?: boolean;
+  isOverdue?: boolean;
 }
 
 const formatToIndonesianDate = (isoDateStr: string): string => {
@@ -101,6 +103,8 @@ export default function DashboardPage() {
         projectLeader: p.project_leader_name || 'Unassigned',
         project_leader_uid: p.project_leader_uid,
         role: p.role,
+        isDisabled: !!p.is_disabled,
+        isOverdue: !!p.isOverdue,
       }));
       setProjects(formatted);
     } catch (err: any) {
@@ -170,6 +174,10 @@ export default function DashboardPage() {
   // Sort Projects
   const sortedProjects = useMemo(() => {
     return [...filteredProjects].sort((a, b) => {
+      // Disabled projects are view-only, so they sink to the bottom regardless
+      // of the active sort. They stay listed: members keep their read access.
+      if (!!a.isDisabled !== !!b.isDisabled) return a.isDisabled ? 1 : -1;
+
       if (!sortField) return 0;
 
       if (sortField === 'startDate' || sortField === 'endDate') {
@@ -298,7 +306,14 @@ export default function DashboardPage() {
               className={styles.gridCard}
               onClick={() => handleProjectClick(project.id)}
             >
-              <h2 className={styles.cardTitle}>{project.title}</h2>
+              <h2 className={styles.cardTitle}>
+                {project.title}
+                {project.isDisabled ? (
+                  <span className={styles.stateBadgeDisabled}>Disabled</span>
+                ) : project.isOverdue ? (
+                  <span className={styles.stateBadgeOverdue}>Overdue</span>
+                ) : null}
+              </h2>
               <div className={styles.cardMeta}>
                 <Calendar size={16} className={styles.metaIcon} />
                 <span>{project.startDate} - {project.endDate}</span>
@@ -372,6 +387,11 @@ export default function DashboardPage() {
             >
               <div className={styles.colTitle}>
                 <span className={styles.itemTitle}>{project.title}</span>
+                {project.isDisabled ? (
+                  <span className={styles.stateBadgeDisabled}>Disabled</span>
+                ) : project.isOverdue ? (
+                  <span className={styles.stateBadgeOverdue}>Overdue</span>
+                ) : null}
               </div>
               <div className={styles.colLeader}>
                 <div className={styles.listLeaderInfo}>

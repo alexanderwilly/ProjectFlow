@@ -364,13 +364,14 @@ app.patch("/api/projects/:projectId", requireAuth, requireAdmin, async (req: Aut
   try {
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;
-    const { name, end_date, project_leader_uid, reason } = req.body;
+    const { name, end_date, project_leader_uid, reason, is_disabled } = req.body;
 
     const updated = await projectService.updateProject(userId, projectId, {
       name,
       end_date,
       project_leader_uid,
       reason,
+      is_disabled,
     });
 
     return res.status(200).json({
