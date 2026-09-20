@@ -89,8 +89,8 @@ export default function LeftNavigationBar() {
           path: `/user/dashboard/project/${projectId}/logs/validator`,
         },
         {
-          name: "Assignment Log",
-          path: `/user/dashboard/project/${projectId}/logs/assignment`,
+          name: "Change Log",
+          path: `/user/dashboard/project/${projectId}/logs/change`,
         },
       ],
     },

@@ -237,6 +237,30 @@ export interface ProjectJobsResponse {
   enrolledMembers: ProjectEnrolledUser[];
 }
 
+/** Mirrors public.log_type_enum. */
+export type LogType =
+  | "job_created"
+  | "job_updated"
+  | "job_deleted"
+  | "deliverable_created"
+  | "deliverable_updated"
+  | "deliverable_deleted"
+  | "task_created"
+  | "task_updated"
+  | "task_deleted"
+  | "pic_assigned"
+  | "task_assigned";
+
+export interface ChangeLogEntry {
+  logId: string;
+  transactionNumber: number;
+  logType: LogType;
+  changeLogText: string;
+  reason: string | null;
+  actorName: string;
+  createdAt: string;
+}
+
 export interface CreateJobInput {
   job_code: string;
   title: string;
@@ -249,6 +273,8 @@ export interface CreateJobInput {
 }
 
 export interface UpdateJobInput {
+  /** Required free-text justification; also applied to the PIC reallocation, if any. */
+  reason?: string;
   title: string;
   pic_uid: string;
   type: "quantitative" | "qualitative";
@@ -267,6 +293,8 @@ export interface CreateDeliverableInput {
 }
 
 export interface UpdateDeliverableInput {
+  /** Required free-text justification. */
+  reason?: string;
   name: string;
   workload_weight: number;
   start_date?: string;
@@ -283,6 +311,8 @@ export interface CreateTaskInput {
 }
 
 export interface UpdateTaskInput {
+  /** Required free-text justification; also applied to the assignee reallocation, if any. */
+  reason?: string;
   name: string;
   start_date: string;
   end_date: string;
@@ -1843,63 +1873,113 @@ export class ProjectService {
   }
 
   /**
-   * Helper to record an assignment change in assignment_history table.
+   * Append one row to the project change log.
+   *
+   * Everything needed to render the line is baked into `text` at write time, so
+   * the entry survives deletion of whatever it describes. Logging must never be
+   * able to fail the operation it is recording, hence the swallowed error — a
+   * lost log line is preferable to a job update that 500s after the row is
+   * already written.
    */
-  async recordAssignmentHistory(params: {
-    type: "pic" | "task";
+  private async recordLog(params: {
     projectId: string;
-    newUid: string;
-    jobId: string;
-    jobCode: string;
-    jobName: string;
-    jobLevel: number;
-    deliverableCode?: string | null;
-    taskId?: string | null;
-    taskCode?: string | null;
-    taskName?: string | null;
+    logType: LogType;
+    text: string;
+    actorUid: string;
+    reason?: string | null;
   }): Promise<void> {
     try {
-      // Get user name and skill level
-      const { data: userData } = await this.supabaseClient
+      const { data: actor } = await this.supabaseClient
         .from("users")
-        .select("full_name, skill_level")
-        .eq("id", params.newUid)
+        .select("full_name")
+        .eq("id", params.actorUid)
         .maybeSingle();
 
-      const userName = userData?.full_name || "Unknown User";
-      const userLevel = userData?.skill_level ?? 1;
-
-      const record: Record<string, any> = {
-        id: crypto.randomUUID(),
-        type: params.type,
+      const { error } = await this.supabaseClient.from("logs").insert({
         project_id: params.projectId,
-        new_uid: params.newUid,
-        user_name: userName,
-        user_level: userLevel,
-        job_code: params.jobCode,
-        job_name: params.jobName,
-        job_level: params.jobLevel,
-        job_id: params.jobId,
+        log_type: params.logType,
+        change_log_text: params.text,
+        reason: params.reason?.trim() || null,
+        actor_uid: params.actorUid,
+        actor_name: actor?.full_name || "Unknown User",
         created_at: new Date().toISOString(),
-      };
-
-      if (params.type === "task") {
-        record.deliverable_code = params.deliverableCode || null;
-        record.task_id = params.taskId || null;
-        record.task_code = params.taskCode || null;
-        record.task_name = params.taskName || null;
-      }
-
-      const { error } = await this.supabaseClient
-        .from("assignment_history")
-        .insert(record);
+      });
 
       if (error) {
-        console.error("Failed to record assignment history:", error);
+        console.error("Failed to record log:", error);
       }
     } catch (err) {
-      console.error("Error in recordAssignmentHistory:", err);
+      console.error("Error in recordLog:", err);
     }
+  }
+
+  /**
+   * "John Doe (Level 15)" — the level is inlined rather than kept as its own
+   * column, so the log stays a plain sentence.
+   */
+  private async describeUser(uid: string | null | undefined): Promise<string> {
+    if (!uid) return "Unassigned";
+    const { data } = await this.supabaseClient
+      .from("users")
+      .select("full_name, skill_level")
+      .eq("id", uid)
+      .maybeSingle();
+    if (!data) return "Unknown User";
+    return `${data.full_name} (Level ${data.skill_level ?? 1})`;
+  }
+
+  /** Job code for log text, e.g. "JOB1". Deliverable and task methods only carry a jobId. */
+  private async getJobCode(jobId: string): Promise<string> {
+    const { data } = await this.supabaseClient
+      .from("jobs")
+      .select("job_code")
+      .eq("id", jobId)
+      .maybeSingle();
+    return data?.job_code || "";
+  }
+
+  /** Name only, for the "(Previously: ...)" clause. */
+  private async getUserName(uid: string | null | undefined): Promise<string | null> {
+    if (!uid) return null;
+    const { data } = await this.supabaseClient
+      .from("users")
+      .select("full_name")
+      .eq("id", uid)
+      .maybeSingle();
+    return data?.full_name || "Unknown User";
+  }
+
+  /**
+   * Renders the changed fields of an edit as "Label: old → new; ...".
+   * Returns null when nothing actually changed, which is the caller's signal to
+   * skip the *_updated row entirely.
+   */
+  private describeChanges(
+    fields: Array<{ label: string; before: any; after: any }>
+  ): string | null {
+    const fmt = (v: any) =>
+      v === null || v === undefined || v === "" ? "(none)" : String(v);
+
+    const changed = fields
+      .filter((f) => {
+        const a = f.before === null || f.before === undefined ? "" : String(f.before);
+        const b = f.after === null || f.after === undefined ? "" : String(f.after);
+        return a !== b;
+      })
+      .map((f) => `${f.label}: ${fmt(f.before)} → ${fmt(f.after)}`);
+
+    return changed.length > 0 ? changed.join("; ") : null;
+  }
+
+  /** Rejects a blank reason on any edit. */
+  private requireReason(reason: string | undefined | null): string {
+    const trimmed = (reason || "").trim();
+    if (!trimmed) {
+      const err: any = new Error("A reason for this change is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+    return trimmed;
   }
 
   /**
@@ -2066,15 +2146,21 @@ export class ProjectService {
       throw new Error(jobError?.message || "Failed to create new job.");
     }
 
+    // Creation first, then the assignment it implies — the reader sees the job
+    // appear before it acquires a PIC.
+    await this.recordLog({
+      projectId,
+      logType: "job_created",
+      text: `Job ${newJob.job_code}: ${newJob.title} was created`,
+      actorUid: userId,
+    });
+
     if (newJob.pic_uid) {
-      await this.recordAssignmentHistory({
-        type: "pic",
+      await this.recordLog({
         projectId,
-        newUid: newJob.pic_uid,
-        jobId: newJob.id,
-        jobCode: newJob.job_code,
-        jobName: newJob.title,
-        jobLevel: newJob.minimal_job_level,
+        logType: "pic_assigned",
+        text: `The new PIC of ${newJob.job_code}: ${newJob.title} is ${await this.describeUser(newJob.pic_uid)}`,
+        actorUid: userId,
       });
     }
 
@@ -2473,7 +2559,8 @@ export class ProjectService {
     // Verify job exists in this project
     const { data: existingJob, error: findError } = await this.supabaseClient
       .from("jobs")
-      .select("id, job_code, pic_uid, title, minimal_job_level, start_date, end_date")
+      // type and estimated_hours are selected purely so the change log can diff them.
+      .select("id, job_code, pic_uid, title, type, minimal_job_level, estimated_hours, start_date, end_date")
       .eq("id", jobId)
       .eq("project_id", projectId)
       .maybeSingle();
@@ -2483,6 +2570,8 @@ export class ProjectService {
       err.statusCode = 403;
       throw err;
     }
+
+    const reason = this.requireReason(data.reason);
 
     // Fetch project bounds
     const { data: projectData } = await this.supabaseClient
@@ -2586,15 +2675,36 @@ export class ProjectService {
       throw new Error(updateError?.message || "Failed to update job.");
     }
 
-    if (existingJob.pic_uid !== data.pic_uid) {
-      await this.recordAssignmentHistory({
-        type: "pic",
+    const jobChanges = this.describeChanges([
+      { label: "Title", before: existingJob.title, after: updatedJob.title },
+      { label: "Type", before: existingJob.type, after: updatedJob.type },
+      { label: "Minimal job level", before: existingJob.minimal_job_level, after: updatedJob.minimal_job_level },
+      { label: "Estimated hours", before: existingJob.estimated_hours, after: updatedJob.estimated_hours },
+      { label: "Start date", before: existingJob.start_date, after: updatedJob.start_date },
+      { label: "End date", before: existingJob.end_date, after: updatedJob.end_date },
+    ]);
+
+    if (jobChanges) {
+      await this.recordLog({
         projectId,
-        newUid: data.pic_uid,
-        jobId: updatedJob.id,
-        jobCode: updatedJob.job_code,
-        jobName: updatedJob.title,
-        jobLevel: updatedJob.minimal_job_level,
+        logType: "job_updated",
+        text: `Job ${updatedJob.job_code}: ${updatedJob.title} was updated (${jobChanges})`,
+        actorUid: userId,
+        reason,
+      });
+    }
+
+    // The reallocation gets its own row, after the edit it arrived with, and
+    // carries the same reason.
+    if (existingJob.pic_uid !== data.pic_uid) {
+      const previousName = await this.getUserName(existingJob.pic_uid);
+      const suffix = previousName ? ` (Previously: ${previousName})` : "";
+      await this.recordLog({
+        projectId,
+        logType: "pic_assigned",
+        text: `The new PIC of ${updatedJob.job_code}: ${updatedJob.title} is ${await this.describeUser(data.pic_uid)}${suffix}`,
+        actorUid: userId,
+        reason,
       });
     }
 
@@ -2684,6 +2794,13 @@ export class ProjectService {
     if (deleteError) {
       throw new Error(deleteError.message || "Failed to delete job.");
     }
+
+    await this.recordLog({
+      projectId,
+      logType: "job_deleted",
+      text: `Job ${existingJob.job_code}: ${existingJob.title} was deleted, along with all of its deliverables and tasks`,
+      actorUid: userId,
+    });
 
     return {
       id: jobId,
@@ -3083,6 +3200,13 @@ export class ProjectService {
       throw new Error(insertError?.message || "Failed to create deliverable.");
     }
 
+    await this.recordLog({
+      projectId,
+      logType: "deliverable_created",
+      text: `Deliverable ${await this.getJobCode(jobId)}/${newDeliv.deliverable_code}: ${newDeliv.name} was created`,
+      actorUid: userId,
+    });
+
     return newDeliv;
   }
 
@@ -3099,10 +3223,11 @@ export class ProjectService {
   ): Promise<any> {
     await this.verifyJobManagerAccess(userId, projectId, jobId);
 
-    // Verify deliverable exists under this job
+    // Verify deliverable exists under this job. The extra columns are selected
+    // so the change log can diff them.
     const { data: existing, error: findError } = await this.supabaseClient
       .from("deliverables")
-      .select("id")
+      .select("id, deliverable_code, name, workload_weight, start_date, end_date")
       .eq("id", deliverableId)
       .eq("job_id", jobId)
       .maybeSingle();
@@ -3112,6 +3237,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    const reason = this.requireReason(input.reason);
 
     const name = input.name?.trim();
     const workload_weight = Number(input.workload_weight);
@@ -3146,6 +3273,23 @@ export class ProjectService {
       throw new Error(updateError?.message || "Failed to update deliverable.");
     }
 
+    const delivChanges = this.describeChanges([
+      { label: "Name", before: existing.name, after: updated.name },
+      { label: "Workload weight", before: existing.workload_weight, after: updated.workload_weight },
+      { label: "Start date", before: existing.start_date, after: updated.start_date },
+      { label: "End date", before: existing.end_date, after: updated.end_date },
+    ]);
+
+    if (delivChanges) {
+      await this.recordLog({
+        projectId,
+        logType: "deliverable_updated",
+        text: `Deliverable ${await this.getJobCode(jobId)}/${updated.deliverable_code}: ${updated.name} was updated (${delivChanges})`,
+        actorUid: userId,
+        reason,
+      });
+    }
+
     return updated;
   }
 
@@ -3161,10 +3305,11 @@ export class ProjectService {
   ): Promise<any> {
     await this.verifyJobManagerAccess(userId, projectId, jobId);
 
-    // Verify deliverable exists under this job
+    // Verify deliverable exists under this job. Code and name are read before
+    // the delete so the log line can still name what went.
     const { data: existing, error: findError } = await this.supabaseClient
       .from("deliverables")
-      .select("id")
+      .select("id, deliverable_code, name")
       .eq("id", deliverableId)
       .eq("job_id", jobId)
       .maybeSingle();
@@ -3174,6 +3319,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    const jobCode = await this.getJobCode(jobId);
 
     // 1. Find all child tasks for this deliverable
     const { data: childTasks } = await this.supabaseClient
@@ -3207,6 +3354,13 @@ export class ProjectService {
     if (deleteError) {
       throw new Error(deleteError.message || "Failed to delete deliverable.");
     }
+
+    await this.recordLog({
+      projectId,
+      logType: "deliverable_deleted",
+      text: `Deliverable ${jobCode}/${existing.deliverable_code}: ${existing.name} was deleted, along with all of its tasks`,
+      actorUid: userId,
+    });
 
     return { message: "Deliverable deleted successfully" };
   }
@@ -3346,20 +3500,22 @@ export class ProjectService {
       throw new Error(insertError?.message || "Failed to create task.");
     }
 
+    const createdJob: any = deliverable.job;
+    const taskPath = `${createdJob?.job_code || ""}/${deliverable.deliverable_code}/${newTask.task_code}`;
+
+    await this.recordLog({
+      projectId,
+      logType: "task_created",
+      text: `Task ${taskPath}: ${newTask.name} was created`,
+      actorUid: userId,
+    });
+
     if (newTask.assignee_uid) {
-      const job: any = deliverable.job;
-      await this.recordAssignmentHistory({
-        type: "task",
+      await this.recordLog({
         projectId,
-        newUid: newTask.assignee_uid,
-        jobId: job?.id || jobId,
-        jobCode: job?.job_code || "",
-        jobName: job?.title || "",
-        jobLevel: job?.minimal_job_level || 1,
-        deliverableCode: deliverable.deliverable_code,
-        taskId: newTask.id,
-        taskCode: newTask.task_code,
-        taskName: newTask.name,
+        logType: "task_assigned",
+        text: `The new assignee of ${taskPath}: ${newTask.name} is ${await this.describeUser(newTask.assignee_uid)}`,
+        actorUid: userId,
       });
     }
 
@@ -3383,12 +3539,16 @@ export class ProjectService {
     // Verify task exists under this deliverable
     const { data: existingTask, error: findError } = await this.supabaseClient
       .from("tasks")
+      // start_date, end_date and weight are selected so the change log can diff them.
       .select(`
         id,
         deliverable_id,
         assignee_uid,
         task_code,
         name,
+        start_date,
+        end_date,
+        weight,
         deliverable:deliverables (
           id,
           deliverable_code,
@@ -3409,6 +3569,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    const reason = this.requireReason(input.reason);
 
     const name = input.name?.trim();
     const start_date = input.start_date?.trim();
@@ -3507,21 +3669,36 @@ export class ProjectService {
       throw new Error(updateError?.message || "Failed to update task.");
     }
 
-    if (existingTask.assignee_uid !== assignee_uid) {
-      const deliv: any = existingTask.deliverable;
-      const job: any = deliv?.job;
-      await this.recordAssignmentHistory({
-        type: "task",
+    const existingDeliv: any = existingTask.deliverable;
+    const existingJob: any = existingDeliv?.job;
+    const updatedTaskPath = `${existingJob?.job_code || ""}/${existingDeliv?.deliverable_code || ""}/${updated.task_code}`;
+
+    const taskChanges = this.describeChanges([
+      { label: "Name", before: existingTask.name, after: updated.name },
+      { label: "Start date", before: existingTask.start_date, after: updated.start_date },
+      { label: "End date", before: existingTask.end_date, after: updated.end_date },
+      { label: "Weight", before: existingTask.weight, after: updated.weight },
+    ]);
+
+    if (taskChanges) {
+      await this.recordLog({
         projectId,
-        newUid: assignee_uid,
-        jobId: job?.id || jobId,
-        jobCode: job?.job_code || "",
-        jobName: job?.title || "",
-        jobLevel: job?.minimal_job_level || 1,
-        deliverableCode: deliv?.deliverable_code || null,
-        taskId: updated.id,
-        taskCode: updated.task_code,
-        taskName: updated.name,
+        logType: "task_updated",
+        text: `Task ${updatedTaskPath}: ${updated.name} was updated (${taskChanges})`,
+        actorUid: userId,
+        reason,
+      });
+    }
+
+    if (existingTask.assignee_uid !== assignee_uid) {
+      const previousName = await this.getUserName(existingTask.assignee_uid);
+      const suffix = previousName ? ` (Previously: ${previousName})` : "";
+      await this.recordLog({
+        projectId,
+        logType: "task_assigned",
+        text: `The new assignee of ${updatedTaskPath}: ${updated.name} is ${await this.describeUser(assignee_uid)}${suffix}`,
+        actorUid: userId,
+        reason,
       });
     }
 
@@ -3541,10 +3718,18 @@ export class ProjectService {
   ): Promise<any> {
     await this.verifyJobManagerAccess(userId, projectId, jobId);
 
-    // Verify task exists under this deliverable
+    // Verify task exists under this deliverable. Code, name and the parent
+    // deliverable are read before the delete so the log line can still name it.
     const { data: existingTask, error: findError } = await this.supabaseClient
       .from("tasks")
-      .select("id")
+      .select(`
+        id,
+        task_code,
+        name,
+        deliverable:deliverables (
+          deliverable_code
+        )
+      `)
       .eq("id", taskId)
       .eq("deliverable_id", deliverableId)
       .maybeSingle();
@@ -3554,6 +3739,8 @@ export class ProjectService {
       err.statusCode = 404;
       throw err;
     }
+
+    const deletedTaskPath = `${await this.getJobCode(jobId)}/${(existingTask.deliverable as any)?.deliverable_code || ""}/${existingTask.task_code}`;
 
     // 1. Delete linked subtasks
     await this.supabaseClient
@@ -3583,6 +3770,13 @@ export class ProjectService {
     if (deleteError) {
       throw new Error(deleteError.message || "Failed to delete task.");
     }
+
+    await this.recordLog({
+      projectId,
+      logType: "task_deleted",
+      text: `Task ${deletedTaskPath}: ${existingTask.name} was deleted`,
+      actorUid: userId,
+    });
 
     return { message: "Task deleted successfully" };
   }
@@ -4994,10 +5188,19 @@ export class ProjectService {
   }
 
   /**
-   * Fetch all assignment history records for a project (PIC and Task).
-   * Access: Enrolled project members (Leader or Member).
+   * Fetch the project's change log: job/deliverable/task create, update and
+   * delete entries plus PIC and task-assignee allocations, newest first.
+   *
+   * Nothing is enriched or joined — each row already carries the sentence it
+   * should display, which is what lets entries for deleted jobs and tasks
+   * still read correctly.
+   *
+   * Access: enrolled project members (Leader or Member).
    */
-  async getAssignmentLogs(userId: string, projectId: string): Promise<any> {
+  async getChangeLogs(userId: string, projectId: string): Promise<{
+    projectName: string;
+    logs: ChangeLogEntry[];
+  }> {
     const access = await this.checkProjectAccess(userId, projectId);
     if (!access.projectExists || !access.hasAccess) {
       const err: any = new Error("Project not found.");
@@ -5007,131 +5210,31 @@ export class ProjectService {
 
     const projectName = access.project?.name || `Project ${projectId}`;
 
-    // 1. Fetch assignment history records directly for this project
-    const { data: allHistory, error: histErr } = await this.supabaseClient
-      .from("assignment_history")
-      .select("*")
+    // Ordered by transaction_number, not created_at: a creation and the
+    // assignment written with it share a timestamp, and the creation must
+    // come first.
+    const { data, error } = await this.supabaseClient
+      .from("logs")
+      .select("log_id, transaction_number, log_type, change_log_text, reason, actor_name, created_at")
       .eq("project_id", projectId)
-      .order("created_at", { ascending: false });
+      .order("transaction_number", { ascending: false });
 
-    if (histErr) {
-      console.error("Failed to fetch assignment history:", histErr);
-      throw new Error(histErr.message || "Failed to fetch assignment history.");
+    if (error) {
+      console.error("Failed to fetch change logs:", error);
+      throw new Error(error.message || "Failed to fetch change logs.");
     }
 
-    const records = allHistory || [];
-    if (records.length === 0) {
-      return {
-        projectName,
-        assignments: [],
-      };
-    }
+    const logs: ChangeLogEntry[] = (data || []).map((row: any) => ({
+      logId: row.log_id,
+      transactionNumber: row.transaction_number,
+      logType: row.log_type,
+      changeLogText: row.change_log_text,
+      reason: row.reason ?? null,
+      actorName: row.actor_name,
+      createdAt: row.created_at,
+    }));
 
-    // 4. Enrich records with user emails and current entities
-    const allUserIds = Array.from(new Set(records.map((r: any) => r.new_uid).filter(Boolean)));
-    const allJobIds = Array.from(new Set(records.map((r: any) => r.job_id).filter(Boolean)));
-    const allTaskIds = Array.from(new Set(records.map((r: any) => r.task_id).filter(Boolean)));
-
-    const [usersRes, jobsRes, tasksRes] = await Promise.all([
-      allUserIds.length > 0
-        ? this.supabaseClient.from("users").select("id, full_name, email, skill_level").in("id", allUserIds)
-        : Promise.resolve({ data: [] }),
-      allJobIds.length > 0
-        ? this.supabaseClient.from("jobs").select("id, job_code, title, type, minimal_job_level").in("id", allJobIds)
-        : Promise.resolve({ data: [] }),
-      allTaskIds.length > 0
-        ? this.supabaseClient.from("tasks").select("id, deliverable_id, task_code, name, weight").in("id", allTaskIds)
-        : Promise.resolve({ data: [] }),
-    ]);
-
-    const usersMap = new Map((usersRes.data || []).map((u: any) => [u.id, u]));
-    const jobsMap = new Map((jobsRes.data || []).map((j: any) => [j.id, j]));
-    const tasksMap = new Map((tasksRes.data || []).map((t: any) => [t.id, t]));
-
-    // Deliverables for tasks
-    const deliverableIds = Array.from(
-      new Set(
-        (tasksRes.data || []).map((t: any) => t.deliverable_id).filter(Boolean)
-      )
-    );
-    let deliverablesMap = new Map();
-    if (deliverableIds.length > 0) {
-      const { data: dels } = await this.supabaseClient
-        .from("deliverables")
-        .select("id, deliverable_code, name")
-        .in("id", deliverableIds);
-      deliverablesMap = new Map((dels || []).map((d: any) => [d.id, d]));
-    }
-
-    // 5. Construct EnrichedAssignmentHistory
-    const enrichedList = records.map((record: any) => {
-      const user = usersMap.get(record.new_uid);
-      const userName = user ? user.full_name : (record.user_name || "Unknown User");
-      const userEmail = user ? user.email : "";
-      const userSkillLevel = user ? user.skill_level : (record.user_level ?? 1);
-
-      const job = record.job_id ? jobsMap.get(record.job_id) : null;
-      const jobId = job ? job.id : (record.job_id || null);
-      const jobCode = job ? job.job_code : (record.job_code || null);
-      const jobTitle = job ? job.title : (record.job_name || null);
-      const jobType = job ? job.type : null;
-      const jobMinimalLevel = job ? job.minimal_job_level : (record.job_level ?? 1);
-
-      const task = record.task_id ? tasksMap.get(record.task_id) : null;
-      const taskId = task ? task.id : (record.task_id || null);
-      const taskCode = task ? task.task_code : (record.task_code || null);
-      const taskName = task ? task.name : (record.task_name || null);
-      const taskWeight = task ? task.weight : null;
-
-      const deliv = task ? deliverablesMap.get(task.deliverable_id) : null;
-      const deliverableId = deliv ? deliv.id : null;
-      const deliverableCode = deliv ? deliv.deliverable_code : (record.deliverable_code || null);
-      const deliverableName = deliv ? deliv.name : null;
-
-      const minLevel = jobMinimalLevel ?? 1;
-      const isCompatible = userSkillLevel >= minLevel;
-      const diff = userSkillLevel - minLevel;
-      const compatibilityStatus = isCompatible
-        ? `Compatible (Level ${userSkillLevel} >= ${minLevel})`
-        : `Underqualified (Level ${userSkillLevel} < ${minLevel})`;
-
-      return {
-        id: record.id,
-        type: record.type,
-        newUid: record.new_uid,
-        userName,
-        userEmail,
-        userSkillLevel,
-        jobId,
-        jobCode,
-        jobTitle,
-        jobType,
-        jobMinimalLevel,
-        taskId,
-        taskCode,
-        taskName,
-        taskWeight,
-        deliverableId,
-        deliverableCode,
-        deliverableName,
-        projectId,
-        projectName,
-        isCompatible,
-        compatibilityLevelDiff: diff,
-        compatibilityStatus,
-        createdAt: record.created_at,
-      };
-    });
-
-    // Sort newest first
-    enrichedList.sort(
-      (a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-
-    return {
-      projectName,
-      assignments: enrichedList,
-    };
+    return { projectName, logs };
   }
 
   /**

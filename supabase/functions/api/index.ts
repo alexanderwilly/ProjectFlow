@@ -524,9 +524,10 @@ app.patch("/api/projects/:projectId/jobs/:jobId", requireAuth, async (req: Authe
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;
     const jobId = req.params.jobId as string;
-    const { title, pic_uid, type, minimal_job_level, estimated_hours, start_date, end_date } = req.body;
+    const { title, pic_uid, type, minimal_job_level, estimated_hours, start_date, end_date, reason } = req.body;
 
     const updatedJob = await projectService.updateJob(userId, projectId, jobId, {
+      reason,
       title,
       pic_uid,
       type,
@@ -664,9 +665,10 @@ app.patch("/api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId", re
     const projectId = req.params.projectId as string;
     const jobId = req.params.jobId as string;
     const deliverableId = req.params.deliverableId as string;
-    const { name, workload_weight, start_date, end_date } = req.body;
+    const { name, workload_weight, start_date, end_date, reason } = req.body;
 
     const updated = await projectService.updateDeliverable(userId, projectId, jobId, deliverableId, {
+      reason,
       name,
       workload_weight,
       start_date,
@@ -753,9 +755,10 @@ app.patch("/api/projects/:projectId/jobs/:jobId/deliverables/:deliverableId/task
     const jobId = req.params.jobId as string;
     const deliverableId = req.params.deliverableId as string;
     const taskId = req.params.taskId as string;
-    const { name, start_date, end_date, weight, assignee_uid, progress, status: taskStatus } = req.body;
+    const { name, start_date, end_date, weight, assignee_uid, progress, status: taskStatus, reason } = req.body;
 
     const updatedTask = await projectService.updateTask(userId, projectId, jobId, deliverableId, taskId, {
+      reason,
       name,
       start_date,
       end_date,
@@ -1017,20 +1020,21 @@ app.get("/api/projects/:projectId/logs/validator", requireAuth, async (req: Auth
 });
 
 /**
- * GET /api/projects/:projectId/logs/assignment
- * Returns audit history of PIC and task assignments for the project.
+ * GET /api/projects/:projectId/logs/change
+ * Returns the project change log: job, deliverable and task create/update/delete
+ * entries plus PIC and task-assignee allocations.
  */
-app.get("/api/projects/:projectId/logs/assignment", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+app.get("/api/projects/:projectId/logs/change", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
   try {
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;
 
-    const data = await projectService.getAssignmentLogs(userId, projectId);
+    const data = await projectService.getChangeLogs(userId, projectId);
     return res.status(200).json({ data });
   } catch (error: any) {
     const status = error.statusCode || 500;
     return res.status(status).json({
-      message: error.message || "Failed to fetch assignment logs",
+      message: error.message || "Failed to fetch change logs",
     });
   }
 });

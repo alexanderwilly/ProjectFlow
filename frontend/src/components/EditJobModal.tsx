@@ -66,6 +66,7 @@ export default function EditJobModal({
   );
   const [startDate, setStartDate] = useState(initialData?.start_date || "");
   const [endDate, setEndDate] = useState(initialData?.end_date || "");
+  const [reason, setReason] = useState("");
 
   // Dynamic project members state
   const [members, setMembers] = useState<ProjectEnrolledUser[]>(enrolledUsers || []);
@@ -111,6 +112,7 @@ export default function EditJobModal({
       setEstimatedHours(initialData.estimated_hours ?? 40);
       setStartDate(initialData.start_date || "");
       setEndDate(initialData.end_date || "");
+      setReason("");
       setIsSubmitting(false);
       setIsConfirmDeleteOpen(false);
       setIsDeleting(false);
@@ -193,6 +195,11 @@ export default function EditJobModal({
       return;
     }
 
+    if (!reason.trim()) {
+      toast.error("Please provide a reason for this change.");
+      return;
+    }
+
     const updatedJob: EditJobFormData = {
       job_code: jobCode,
       title: title.trim(),
@@ -217,6 +224,7 @@ export default function EditJobModal({
           estimated_hours: updatedJob.estimated_hours,
           start_date: updatedJob.start_date,
           end_date: updatedJob.end_date,
+          reason: reason.trim(),
         });
       }
 
@@ -467,6 +475,21 @@ export default function EditJobModal({
                   {durationDays} {durationDays === 1 ? "day" : "days"} timeline
                 </span>
               </div>
+            </div>
+
+            {/* Reason for Change — spans both grid columns */}
+            <div className={`${styles.formGroup} ${styles.formGroupFull}`}>
+              <label className={styles.label}>
+                Reason for Change <span className={styles.requiredStar}>*</span>
+              </label>
+              <textarea
+                className={styles.textarea}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Reassigned to balance workload after Ali went on leave"
+                required
+                disabled={isSubmitting || isDeleting}
+              />
             </div>
           </div>
 

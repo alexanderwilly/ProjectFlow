@@ -63,6 +63,7 @@ export default function EditTaskModal({
   const [endDate, setEndDate] = useState(initialData?.end_date || "");
   const [weight, setWeight] = useState<NumericFieldValue>(initialData?.weight ?? 5);
   const [assigneeUid, setAssigneeUid] = useState(initialData?.assignee_uid || "");
+  const [reason, setReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -76,6 +77,7 @@ export default function EditTaskModal({
       setEndDate(initialData.end_date);
       setWeight(initialData.weight ?? 5);
       setAssigneeUid(initialData.assignee_uid);
+      setReason("");
       setIsSubmitting(false);
       setIsDeleting(false);
       setIsConfirmDeleteOpen(false);
@@ -130,12 +132,18 @@ export default function EditTaskModal({
       return;
     }
 
+    if (!reason.trim()) {
+      toast.error("Please provide a reason for this change.");
+      return;
+    }
+
     const payload = {
       name: name.trim(),
       start_date: startDate,
       end_date: endDate,
       weight: parsedWeight,
       assignee_uid: assigneeUid,
+      reason: reason.trim(),
     };
 
     if (projectId && jobId && deliverableId) {
@@ -344,6 +352,21 @@ export default function EditTaskModal({
                   ))
                 )}
               </select>
+            </div>
+
+            {/* Reason for Change — spans both grid columns */}
+            <div className={`${styles.formGroup} ${styles.formGroupFull}`}>
+              <label className={styles.label}>
+                Reason for Change <span className={styles.requiredStar}>*</span>
+              </label>
+              <textarea
+                className={styles.textarea}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Reassigned to Siti while Ahmad is on leave"
+                required
+                disabled={isSubmitting || isDeleting}
+              />
             </div>
           </div>
 

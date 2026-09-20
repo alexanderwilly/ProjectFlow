@@ -50,6 +50,7 @@ export default function EditDeliverableModal({
   const [workloadWeight, setWorkloadWeight] = useState<NumericFieldValue>(
     initialData?.workload_weight ?? ""
   );
+  const [reason, setReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -60,6 +61,7 @@ export default function EditDeliverableModal({
       setDeliverableCode(initialData.deliverable_code);
       setName(initialData.name);
       setWorkloadWeight(initialData.workload_weight ?? "");
+      setReason("");
       setIsSubmitting(false);
       setIsDeleting(false);
       setIsConfirmDeleteOpen(false);
@@ -87,9 +89,15 @@ export default function EditDeliverableModal({
       return;
     }
 
+    if (!reason.trim()) {
+      toast.error("Please provide a reason for this change.");
+      return;
+    }
+
     const payload = {
       name: name.trim(),
       workload_weight: weightNum,
+      reason: reason.trim(),
     };
 
     if (projectId && jobId) {
@@ -231,6 +239,21 @@ export default function EditDeliverableModal({
               />
               <span className={styles.suffix}>%</span>
             </div>
+          </div>
+
+          {/* Reason for Change */}
+          <div className={styles.formGroup}>
+            <label className={styles.label}>
+              Reason for Change <span className={styles.requiredStar}>*</span>
+            </label>
+            <textarea
+              className={styles.textarea}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Scope reduced after client review, workload reweighted accordingly"
+              required
+              disabled={isSubmitting || isDeleting}
+            />
           </div>
 
           {/* Footer Actions */}
