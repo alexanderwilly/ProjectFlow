@@ -506,6 +506,7 @@
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
@@ -516,6 +517,7 @@
     opacity: 0;
     transform: translateY(12px) scale(0.98);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -526,4 +528,92 @@
   .decisionGrid {
     grid-template-columns: 1fr;
   }
+}
+
+.claimEmpty {
+  margin: 0;
+  font-size: 12px;
+  font-style: italic;
+  color: #94a3b8;
+}
+
+.claimList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.claimCard {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background-color: #f8fafc;
+}
+
+.claimCardHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.claimNoBadge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: #e0e7ff;
+  color: #3730a3;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.claimProgressBadge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: #dcfce7;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.claimDuration {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.claimDate {
+  margin-left: auto;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.claimNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #1e293b;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.claimProofLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #0d6efd;
+  text-decoration: none;
+}
+
+.claimProofLink:hover {
+  text-decoration: underline;
 }

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { X, Eye, EyeOff } from "lucide-react";
 import { toast } from "react-toastify";
+import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
 import styles from "./AddUserModal.module.css";
 
 export interface AddUserFormData {
@@ -27,7 +28,7 @@ export default function AddUserModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [skillLevel, setSkillLevel] = useState<number>(10);
+  const [skillLevel, setSkillLevel] = useState<NumericFieldValue>(10);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -61,7 +62,12 @@ export default function AddUserModal({
       return;
     }
 
-    if (isNaN(skillLevel) || skillLevel < 1 || skillLevel > 20) {
+    const parsedSkillLevel = parseIntegerField(skillLevel);
+    if (parsedSkillLevel === null) {
+      toast.error("Please enter a Skill Level.");
+      return;
+    }
+    if (parsedSkillLevel < 1 || parsedSkillLevel > 20) {
       toast.error("Skill level must be an integer between 1 and 20.");
       return;
     }
@@ -70,7 +76,7 @@ export default function AddUserModal({
       full_name: fullName.trim(),
       email: email.trim().toLowerCase(),
       password,
-      skill_level: Math.round(skillLevel),
+      skill_level: parsedSkillLevel,
     };
 
     try {
@@ -194,7 +200,7 @@ export default function AddUserModal({
               className={styles.input}
               placeholder="10"
               value={skillLevel}
-              onChange={(e) => setSkillLevel(parseInt(e.target.value, 10))}
+              onChange={(e) => setSkillLevel(e.target.value)}
               disabled={isSubmitting}
               required
             />

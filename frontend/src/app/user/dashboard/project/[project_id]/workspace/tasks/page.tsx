@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
-import SubmitClaimModal from "@/components/SubmitClaimModal";
+import SubmitClaimModal, { SubmitClaimPayload } from "@/components/SubmitClaimModal";
+import { uploadClaimAttachments } from "@/lib/attachments";
 import { useProjectLock } from "@/contexts/ProjectLockContext";
 import { lockTooltip, resolveLockReason } from "@/lib/locks";
 import styles from "./tasks.module.css";
@@ -468,17 +469,25 @@ export default function MyTasksWorkspacePage() {
   };
 
   // Handle Submit Claim
-  const handleSubmitClaim = async (
-    taskId: string,
-    durationMinutes: number,
-    description?: string
-  ) => {
+  const handleSubmitClaim = async ({
+    taskId,
+    durationMinutes,
+    description,
+    proofLink,
+    files,
+  }: SubmitClaimPayload) => {
     try {
       const isHundredClaim = (claimModalState.currentProgress >= 100);
+
+      const { claim_no, attachments } = await uploadClaimAttachments(projectId, taskId, files);
+
       const res = await api.post(`/projects/${projectId}/tasks/${taskId}/claims`, {
         durationMinutes,
         description,
         claimed_progress: claimModalState.currentProgress,
+        proof_link: proofLink,
+        claim_no,
+        attachments,
       });
 
       const updatedTaskData = res.data?.data?.task;
@@ -498,8 +507,8 @@ export default function MyTasksWorkspacePage() {
                   (isHundredClaim
                     ? "Pending Validation"
                     : task.status === "Pending Start"
-                    ? "In Progress"
-                    : task.status);
+                      ? "In Progress"
+                      : task.status);
                 const nextProgress =
                   updatedTaskData?.progress ??
                   (isHundredClaim ? 100 : task.progress);
@@ -520,7 +529,7 @@ export default function MyTasksWorkspacePage() {
       handleCloseClaimModal();
     } catch (err: any) {
       console.error("Failed to submit claim:", err);
-      toast.error(err.response?.data?.message || "Failed to submit claim.");
+      toast.error(err.response?.data?.message || err.message || "Failed to submit claim.");
     }
   };
 
@@ -633,9 +642,8 @@ export default function MyTasksWorkspacePage() {
                     <div className={styles.jobHeaderLeft}>
                       <ChevronRight
                         size={18}
-                        className={`${styles.chevronIcon} ${
-                          !isJobCollapsed ? styles.chevronExpanded : ""
-                        }`}
+                        className={`${styles.chevronIcon} ${!isJobCollapsed ? styles.chevronExpanded : ""
+                          }`}
                       />
                       <Briefcase size={17} color="#38bdf8" />
                       <span className={styles.jobCodePill}>{job.job_code}</span>
@@ -644,11 +652,10 @@ export default function MyTasksWorkspacePage() {
 
                     <div className={styles.jobHeaderRight}>
                       <span
-                        className={`${styles.jobTypePill} ${
-                          job.type === "qualitative"
+                        className={`${styles.jobTypePill} ${job.type === "qualitative"
                             ? styles.jobTypeQualitative
                             : styles.jobTypeQuantitative
-                        }`}
+                          }`}
                       >
                         {jobTypeDisplay}
                       </span>
@@ -679,9 +686,8 @@ export default function MyTasksWorkspacePage() {
                               <div className={styles.deliverableHeaderLeft}>
                                 <ChevronRight
                                   size={17}
-                                  className={`${styles.chevronIcon} ${
-                                    !isDelivCollapsed ? styles.chevronExpanded : ""
-                                  }`}
+                                  className={`${styles.chevronIcon} ${!isDelivCollapsed ? styles.chevronExpanded : ""
+                                    }`}
                                 />
                                 <Layers size={16} />
                                 <span className={styles.deliverableCodePill}>
@@ -729,8 +735,8 @@ export default function MyTasksWorkspacePage() {
                                     taskLockReason
                                       ? lockTooltip(taskLockReason)
                                       : isTaskCompleted
-                                      ? "Task is completed"
-                                      : "Task is pending validation";
+                                        ? "Task is completed"
+                                        : "Task is pending validation";
                                   const effectiveClaimedProgress = task.progress;
                                   const hasClaimToday = Boolean(task.hasClaimToday);
                                   const hasNoSubtasks = totalCount === 0;
@@ -746,9 +752,8 @@ export default function MyTasksWorkspacePage() {
                                     <div key={task.id} className={styles.taskCard}>
                                       {/* Task Header */}
                                       <div
-                                        className={`${styles.taskHeader} ${
-                                          !isTaskCollapsed ? styles.taskHeaderExpanded : ""
-                                        }`}
+                                        className={`${styles.taskHeader} ${!isTaskCollapsed ? styles.taskHeaderExpanded : ""
+                                          }`}
                                         onClick={() => toggleTask(task.id)}
                                         title={
                                           isTaskCollapsed
@@ -759,9 +764,8 @@ export default function MyTasksWorkspacePage() {
                                         <div className={styles.taskHeaderLeft}>
                                           <ChevronRight
                                             size={16}
-                                            className={`${styles.chevronIcon} ${
-                                              !isTaskCollapsed ? styles.chevronExpanded : ""
-                                            }`}
+                                            className={`${styles.chevronIcon} ${!isTaskCollapsed ? styles.chevronExpanded : ""
+                                              }`}
                                           />
                                           <span className={styles.taskCodePill}>
                                             {task.task_code}
@@ -794,15 +798,15 @@ export default function MyTasksWorkspacePage() {
                                               taskLockReason
                                                 ? lockTooltip(taskLockReason)
                                                 : hasNoSubtasks
-                                                ? "Cannot submit claim: no subtasks defined"
-                                                : hasClaimToday
-                                                ? "Claim has already been submitted for this task today"
-                                                : isTaskCompleted
-                                                ? "Task is completed"
-                                                : effectiveStatus === "Pending Validation" ||
-                                                  effectiveStatus === "Pending Review"
-                                                ? "Task is currently pending validation"
-                                                : "Submit progress claim for this task"
+                                                  ? "Cannot submit claim: no subtasks defined"
+                                                  : hasClaimToday
+                                                    ? "Claim has already been submitted for this task today"
+                                                    : isTaskCompleted
+                                                      ? "Task is completed"
+                                                      : effectiveStatus === "Pending Validation" ||
+                                                        effectiveStatus === "Pending Review"
+                                                        ? "Task is currently pending validation"
+                                                        : "Submit progress claim for this task"
                                             }
                                           >
                                             <Send size={12} />
@@ -871,11 +875,10 @@ export default function MyTasksWorkspacePage() {
                                                 return (
                                                   <div
                                                     key={st.id}
-                                                    className={`${styles.subtaskRow} ${
-                                                      currentSubtask.is_completed
+                                                    className={`${styles.subtaskRow} ${currentSubtask.is_completed
                                                         ? styles.subtaskRowCompleted
                                                         : ""
-                                                    }`}
+                                                      }`}
                                                   >
                                                     <div className={styles.subtaskLeft}>
                                                       {!isEditing && (
@@ -892,8 +895,8 @@ export default function MyTasksWorkspacePage() {
                                                             isChecklistDisabled
                                                               ? disabledChecklistTooltip
                                                               : currentSubtask.is_completed
-                                                              ? "Mark as incomplete"
-                                                              : "Mark as completed"
+                                                                ? "Mark as incomplete"
+                                                                : "Mark as completed"
                                                           }
                                                         />
                                                       )}
@@ -917,11 +920,10 @@ export default function MyTasksWorkspacePage() {
                                                         />
                                                       ) : (
                                                         <span
-                                                          className={`${styles.subtaskText} ${
-                                                            currentSubtask.is_completed
+                                                          className={`${styles.subtaskText} ${currentSubtask.is_completed
                                                               ? styles.subtaskTextCompleted
                                                               : ""
-                                                          }`}
+                                                            }`}
                                                         >
                                                           {currentSubtask.name}
                                                         </span>

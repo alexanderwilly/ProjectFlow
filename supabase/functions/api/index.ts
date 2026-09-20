@@ -913,12 +913,15 @@ app.post("/api/projects/:projectId/tasks/:taskId/claims", requireAuth, async (re
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;
     const taskId = req.params.taskId as string;
-    const { durationMinutes, description, claimed_progress, progress } = req.body;
+    const { durationMinutes, description, claimed_progress, progress, proof_link, claim_no, attachments } = req.body;
 
     const result = await projectService.submitTaskClaim(userId, projectId, taskId, {
       durationMinutes,
       description,
       claimed_progress: claimed_progress !== undefined ? claimed_progress : progress,
+      proof_link,
+      claim_no,
+      attachments,
     });
 
     return res.status(201).json({
@@ -1059,17 +1062,96 @@ app.get("/api/projects/:projectId/validations", requireAuth, async (req: Authent
  * POST /api/projects/:projectId/validations/:validationId/decision
  * Submits approval or rejection decision for a task validation.
  */
+/**
+ * POST /api/projects/:projectId/tasks/:taskId/claims/upload-url
+ * Step 1 of attaching evidence to a claim: authorises the upload, reserves the
+ * claim number, and returns signed URLs the browser uploads to directly. File
+ * bytes never pass through this API.
+ */
+app.post("/api/projects/:projectId/tasks/:taskId/claims/upload-url", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const taskId = req.params.taskId as string;
+    const { files } = req.body;
+
+    const result = await projectService.prepareClaimUpload(userId, projectId, taskId, files);
+
+    return res.status(200).json({
+      message: "Upload authorised",
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to prepare the upload",
+    });
+  }
+});
+
+/**
+ * POST /api/projects/:projectId/validations/:validationId/upload-url
+ * Same as above for validator-note evidence. No number is reserved: the
+ * validation row already carries its validation_no.
+ */
+app.post("/api/projects/:projectId/validations/:validationId/upload-url", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const validationId = req.params.validationId as string;
+    const { files } = req.body;
+
+    const result = await projectService.prepareValidationUpload(userId, projectId, validationId, files);
+
+    return res.status(200).json({
+      message: "Upload authorised",
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to prepare the upload",
+    });
+  }
+});
+
+/**
+ * GET /api/projects/:projectId/attachments/:attachmentId/url
+ * Short-lived signed read URL. The bucket is private, so this is the only way
+ * to open evidence.
+ */
+app.get("/api/projects/:projectId/attachments/:attachmentId/url", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const userId = req.user!.id;
+    const projectId = req.params.projectId as string;
+    const attachmentId = req.params.attachmentId as string;
+
+    const result = await projectService.getAttachmentDownloadUrl(userId, projectId, attachmentId);
+
+    return res.status(200).json({
+      message: "Attachment link created",
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to open this attachment",
+    });
+  }
+});
+
 app.post("/api/projects/:projectId/validations/:validationId/decision", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
   try {
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;
     const validationId = req.params.validationId as string;
-    const { decision, revised_progress, reason } = req.body;
+    const { decision, revised_progress, reason, attachments } = req.body;
 
     const result = await projectService.submitValidationDecision(userId, projectId, validationId, {
       decision,
       revised_progress,
       reason,
+      attachments,
     });
 
     return res.status(200).json({

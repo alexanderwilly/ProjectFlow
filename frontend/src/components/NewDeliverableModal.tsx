@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
+import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
 import styles from "./NewDeliverableModal.module.css";
 
 export interface NewDeliverableFormData {
@@ -37,7 +38,7 @@ export default function NewDeliverableModal({
 }: NewDeliverableModalProps) {
   const [deliverableCode, setDeliverableCode] = useState(defaultDeliverableCode);
   const [name, setName] = useState("");
-  const [workloadWeight, setWorkloadWeight] = useState<number | string>(20);
+  const [workloadWeight, setWorkloadWeight] = useState<NumericFieldValue>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset form when modal opens
@@ -45,7 +46,7 @@ export default function NewDeliverableModal({
     if (isOpen) {
       setDeliverableCode(defaultDeliverableCode);
       setName("");
-      setWorkloadWeight(20);
+      setWorkloadWeight("");
       setIsSubmitting(false);
     }
   }, [isOpen, defaultDeliverableCode]);
@@ -66,8 +67,12 @@ export default function NewDeliverableModal({
       return;
     }
 
-    const weightNum = Number(workloadWeight);
-    if (isNaN(weightNum) || weightNum <= 0 || weightNum > 100) {
+    const weightNum = parseIntegerField(workloadWeight);
+    if (weightNum === null) {
+      toast.error("Please enter a Workload Weight.");
+      return;
+    }
+    if (weightNum <= 0 || weightNum > 100) {
       toast.error("Please enter a valid workload weight percentage between 1 and 100.");
       return;
     }

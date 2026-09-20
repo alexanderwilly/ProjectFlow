@@ -5,6 +5,7 @@ import { X, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
+import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
 import styles from "./EditDeliverableModal.module.css";
 
 export interface EditDeliverableFormData {
@@ -46,8 +47,8 @@ export default function EditDeliverableModal({
     initialData?.deliverable_code || ""
   );
   const [name, setName] = useState(initialData?.name || "");
-  const [workloadWeight, setWorkloadWeight] = useState<number | string>(
-    initialData?.workload_weight ?? 0
+  const [workloadWeight, setWorkloadWeight] = useState<NumericFieldValue>(
+    initialData?.workload_weight ?? ""
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -58,7 +59,7 @@ export default function EditDeliverableModal({
     if (isOpen && initialData) {
       setDeliverableCode(initialData.deliverable_code);
       setName(initialData.name);
-      setWorkloadWeight(initialData.workload_weight ?? 0);
+      setWorkloadWeight(initialData.workload_weight ?? "");
       setIsSubmitting(false);
       setIsDeleting(false);
       setIsConfirmDeleteOpen(false);
@@ -76,8 +77,12 @@ export default function EditDeliverableModal({
       return;
     }
 
-    const weightNum = Number(workloadWeight);
-    if (isNaN(weightNum) || weightNum <= 0 || weightNum > 100) {
+    const weightNum = parseIntegerField(workloadWeight);
+    if (weightNum === null) {
+      toast.error("Please enter a Workload Weight.");
+      return;
+    }
+    if (weightNum <= 0 || weightNum > 100) {
       toast.error("Please enter a valid workload weight percentage between 1 and 100.");
       return;
     }

@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
 import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
+import { parseIntegerField, parseNumericField, type NumericFieldValue } from "@/lib/forms";
 import styles from "./EditJobModal.module.css";
 
 export interface EditJobFormData {
@@ -57,10 +58,10 @@ export default function EditJobModal({
   const [type, setType] = useState<"quantitative" | "qualitative">(
     initialData?.type || "quantitative"
   );
-  const [minimalJobLevel, setMinimalJobLevel] = useState<number>(
+  const [minimalJobLevel, setMinimalJobLevel] = useState<NumericFieldValue>(
     initialData?.minimal_job_level ?? 10
   );
-  const [estimatedHours, setEstimatedHours] = useState<number>(
+  const [estimatedHours, setEstimatedHours] = useState<NumericFieldValue>(
     initialData?.estimated_hours ?? 40
   );
   const [startDate, setStartDate] = useState(initialData?.start_date || "");
@@ -121,7 +122,7 @@ export default function EditJobModal({
   // Selected PIC info for warning check
   const selectedPic = members.find((u) => u.id === picUid);
   const isPicBelowMinLevel = selectedPic
-    ? selectedPic.skill_level < minimalJobLevel
+    ? selectedPic.skill_level < (parseIntegerField(minimalJobLevel) ?? 0)
     : false;
 
   // Duration in calendar days from start and end dates
@@ -147,12 +148,28 @@ export default function EditJobModal({
       toast.error("Please select a Person in Charge (PIC).");
       return;
     }
-    if (minimalJobLevel < 1 || minimalJobLevel > 20) {
+    const parsedMinimalJobLevel = parseIntegerField(minimalJobLevel);
+    if (parsedMinimalJobLevel === null) {
+      toast.error("Please enter a Minimal Job Level.");
+      return;
+    }
+    if (parsedMinimalJobLevel < 1 || parsedMinimalJobLevel > 20) {
       toast.error("Minimal Job Level must be between 1 and 20.");
       return;
     }
-    if (estimatedHours <= 0) {
+    const parsedEstimatedHours = parseNumericField(estimatedHours);
+    if (parsedEstimatedHours === null) {
+      toast.error("Please enter the Billable Hours.");
+      return;
+    }
+    if (parsedEstimatedHours <= 0) {
       toast.error("Billable Hours must be greater than 0.");
+      return;
+    }
+    if (isPicBelowMinLevel) {
+      toast.error(
+        `${selectedPic?.full_name} is level ${selectedPic?.skill_level} and cannot be the PIC of a level ${parsedMinimalJobLevel} job.`
+      );
       return;
     }
     if (!startDate) {
@@ -181,8 +198,8 @@ export default function EditJobModal({
       title: title.trim(),
       pic_uid: picUid,
       type,
-      minimal_job_level: minimalJobLevel,
-      estimated_hours: Number(estimatedHours),
+      minimal_job_level: parsedMinimalJobLevel,
+      estimated_hours: parsedEstimatedHours,
       start_date: startDate,
       end_date: endDate,
     };
@@ -362,7 +379,9 @@ export default function EditJobModal({
                 <div className={styles.warningNote}>
                   <AlertCircle size={14} />
                   <span>
-                    Selected PIC (Level {selectedPic?.skill_level}) is below the Minimal Job Level ({minimalJobLevel}).
+                    {selectedPic?.full_name} is level {selectedPic?.skill_level}, below this
+                    job&apos;s minimal level of {minimalJobLevel}. Pick a PIC at level{" "}
+                    {minimalJobLevel} or above, or lower the minimal job level.
                   </span>
                 </div>
               )}
@@ -379,11 +398,8 @@ export default function EditJobModal({
                 max={20}
                 className={styles.input}
                 value={minimalJobLevel}
-                onChange={(e) =>
-                  setMinimalJobLevel(
-                    Math.max(1, Math.min(20, parseInt(e.target.value) || 1))
-                  )
-                }
+                placeholder="e.g. 10"
+                onChange={(e) => setMinimalJobLevel(e.target.value)}
                 disabled={isSubmitting}
                 required
               />
@@ -400,11 +416,7 @@ export default function EditJobModal({
                 step={0.5}
                 className={styles.input}
                 value={estimatedHours}
-                onChange={(e) =>
-                  setEstimatedHours(
-                    Math.max(1, parseFloat(e.target.value) || 1)
-                  )
-                }
+                onChange={(e) => setEstimatedHours(e.target.value)}
                 disabled={isSubmitting}
                 placeholder="e.g. 40"
                 required
@@ -488,7 +500,12 @@ export default function EditJobModal({
             <button
               type="submit"
               className={styles.btnSubmit}
-              disabled={isSubmitting || isDeleting}
+              disabled={isSubmitting || isDeleting || isPicBelowMinLevel}
+              title={
+                isPicBelowMinLevel
+                  ? "The selected PIC is below this job's minimal level"
+                  : undefined
+              }
             >
               {isSubmitting ? (
                 <>

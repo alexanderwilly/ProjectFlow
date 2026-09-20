@@ -1,4 +1,10 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import EvidenceService, {
+  AttachmentInput,
+  AttachmentRecord,
+  UploadRequestFile,
+  UploadTarget,
+} from "./evidence_service.ts";
 
 export interface ProjectResponse {
   id: string;
@@ -495,9 +501,11 @@ export interface ProjectGanttData {
 
 export class ProjectService {
   private supabaseClient: SupabaseClient;
+  private evidence: EvidenceService;
 
   constructor(supabaseClient: SupabaseClient) {
     this.supabaseClient = supabaseClient;
+    this.evidence = new EvidenceService(supabaseClient);
   }
 
   /**
@@ -1895,6 +1903,63 @@ export class ProjectService {
   }
 
   /**
+   * Everything a user must satisfy to be a job's Person in Charge:
+   * they exist, they are not a global admin, they are enrolled in the project,
+   * and their skill level meets the job's minimum.
+   *
+   * The level rule applies to PICs only — a PIC owns the job, so they have to
+   * be qualified for it. Task assignees are deliberately NOT level-gated: a
+   * member of any level may be given a task inside the job.
+   */
+  private async assertPicEligible(
+    projectId: string,
+    picUid: string,
+    minimalJobLevel: number
+  ): Promise<{ id: string; full_name: string; skill_level: number }> {
+    const { data: pic, error: picError } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, skill_level, is_admin")
+      .eq("id", picUid)
+      .maybeSingle();
+
+    if (picError || !pic) {
+      const err: any = new Error("Selected PIC does not exist.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (pic.is_admin) {
+      const err: any = new Error("Administrators cannot be assigned as a job PIC.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const { data: enrollment, error: enrollError } = await this.supabaseClient
+      .from("project_enrollments")
+      .select("user_id")
+      .eq("project_id", projectId)
+      .eq("user_id", picUid)
+      .maybeSingle();
+
+    if (enrollError || !enrollment) {
+      const err: any = new Error("Selected PIC is not enrolled in this project.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const skillLevel = pic.skill_level ?? 1;
+    if (skillLevel < minimalJobLevel) {
+      const err: any = new Error(
+        `${pic.full_name} is level ${skillLevel} and cannot be the PIC of a level ${minimalJobLevel} job. Choose someone at level ${minimalJobLevel} or above, or lower the minimal job level.`
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+
+    return { id: pic.id, full_name: pic.full_name, skill_level: skillLevel };
+  }
+
+  /**
    * Create a new job in a project - Project Leader only.
    */
   async createJob(
@@ -1939,6 +2004,8 @@ export class ProjectService {
     if (estimated_hours <= 0) {
       throw new Error("Estimated hours must be greater than 0.");
     }
+
+    await this.assertPicEligible(projectId, pic_uid, minimal_job_level);
 
     // Fetch project date bounds
     const { data: projectData } = await this.supabaseClient
@@ -2455,19 +2522,7 @@ export class ProjectService {
       throw err;
     }
 
-    // Verify selected PIC is enrolled in the project
-    const { data: enrollment, error: enrollError } = await this.supabaseClient
-      .from("project_enrollments")
-      .select("user_id")
-      .eq("project_id", projectId)
-      .eq("user_id", data.pic_uid)
-      .maybeSingle();
-
-    if (enrollError || !enrollment) {
-      const err: any = new Error("Selected PIC is not enrolled in this project.");
-      err.statusCode = 400;
-      throw err;
-    }
+    await this.assertPicEligible(projectId, data.pic_uid, data.minimal_job_level);
 
     const updates: any = {
       title: data.title.trim(),
@@ -2864,13 +2919,22 @@ export class ProjectService {
     // Verify user exists in users table
     const { data: user, error: userError } = await this.supabaseClient
       .from("users")
-      .select("id, full_name, email")
+      .select("id, full_name, email, is_admin")
       .eq("id", memberUserId)
       .maybeSingle();
 
     if (userError || !user) {
       const err: any = new Error("User not found.");
       err.statusCode = 404;
+      throw err;
+    }
+
+    // Admins sit outside the project role model: they already have read access
+    // to every project and must stay unenrollable, the same way they cannot be
+    // made project leaders (see createProject / updateProject).
+    if (user.is_admin) {
+      const err: any = new Error("Administrators cannot be invited to a project.");
+      err.statusCode = 400;
       throw err;
     }
 
@@ -3922,14 +3986,38 @@ export class ProjectService {
   }
 
   /**
-   * Submit a progress claim for a task
+   * Latest validation per task. Validations are append-only — one row per
+   * submission cycle — so callers that want "the current state of this task"
+   * must take the most recently submitted row, not an arbitrary one.
    */
-  async submitTaskClaim(
+  private static latestValidationByTask(validations: any[]): Map<string, any> {
+    const byTask = new Map<string, any>();
+    for (const validation of validations || []) {
+      if (!validation?.task_id) continue;
+      const current = byTask.get(validation.task_id);
+      const candidateAt = new Date(validation.submitted_at || 0).getTime();
+      const currentAt = current ? new Date(current.submitted_at || 0).getTime() : -Infinity;
+      if (!current || candidateAt >= currentAt) {
+        byTask.set(validation.task_id, validation);
+      }
+    }
+    return byTask;
+  }
+
+  /**
+   * Resolve a task together with its deliverable and job, applying every write
+   * guard on the way: project access, the project/job/task deadline locks, and
+   * (when asked) the assignee check.
+   *
+   * Both the claim write and the claim upload-url endpoint go through this, so
+   * a client can never obtain an upload URL for something it may not write to.
+   */
+  private async resolveTaskForWrite(
     userId: string,
     projectId: string,
     taskId: string,
-    input: { durationMinutes: number; description?: string; claimed_progress?: number }
-  ): Promise<any> {
+    opts: { requireAssignee?: boolean } = {}
+  ): Promise<{ access: ProjectAccessResult; task: any; deliverable: any; job: any }> {
     const access = await this.checkProjectAccess(userId, projectId);
     if (!access.projectExists || !access.hasAccess) {
       const err: any = new Error("Project not found.");
@@ -3953,11 +4041,137 @@ export class ProjectService {
 
     await this.assertTaskChainWritable(task);
 
-    if (task.assignee_uid !== userId) {
+    if (opts.requireAssignee && task.assignee_uid !== userId) {
       const err: any = new Error("Access denied. Only the assigned member can submit claims for this task.");
       err.statusCode = 403;
       throw err;
     }
+
+    const { data: deliverable } = await this.supabaseClient
+      .from("deliverables")
+      .select("id, job_id, deliverable_code, name")
+      .eq("id", task.deliverable_id)
+      .maybeSingle();
+
+    const { data: job } = await this.supabaseClient
+      .from("jobs")
+      .select("id, job_code, title, pic_uid, project_id")
+      .eq("id", deliverable?.job_id)
+      .maybeSingle();
+
+    if (!deliverable || !job || job.project_id !== projectId) {
+      const err: any = new Error("Task does not belong to this project.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    return { access, task, deliverable, job };
+  }
+
+  /**
+   * Step 1 of the claim upload: authorise, reserve the claim number, and hand
+   * back signed URLs the browser uploads to directly. The reserved number is
+   * passed back in with the claim itself.
+   */
+  async prepareClaimUpload(
+    userId: string,
+    projectId: string,
+    taskId: string,
+    files: UploadRequestFile[]
+  ): Promise<{ claim_no: number; uploads: UploadTarget[] }> {
+    const { job } = await this.resolveTaskForWrite(userId, projectId, taskId, {
+      requireAssignee: true,
+    });
+
+    this.evidence.assertFilesAllowed(files);
+
+    const claimNo = await this.evidence.nextCounter(projectId, "claim");
+    const prefix = EvidenceService.claimPrefix(projectId, job.id, taskId, claimNo);
+    const uploads = await this.evidence.createUploadTargets(prefix, files);
+
+    return { claim_no: claimNo, uploads };
+  }
+
+  /**
+   * Step 1 of the validator-note upload. No number is reserved here: the
+   * validation row — and its validation_no — already exists, created when the
+   * 100% claim was submitted.
+   */
+  async prepareValidationUpload(
+    userId: string,
+    projectId: string,
+    validationId: string,
+    files: UploadRequestFile[]
+  ): Promise<{ validation_no: number; uploads: UploadTarget[] }> {
+    const { validation, job } = await this.resolveValidationForDecision(userId, projectId, validationId);
+
+    this.evidence.assertFilesAllowed(files);
+
+    const prefix = EvidenceService.validationPrefix(
+      projectId,
+      job.id,
+      validation.task_id,
+      validation.validation_no
+    );
+    const uploads = await this.evidence.createUploadTargets(prefix, files);
+
+    return { validation_no: validation.validation_no, uploads };
+  }
+
+  /**
+   * Issue a short-lived read URL for one attachment. The bucket is private, so
+   * this is the only way to view evidence; access is scoped to the project the
+   * attachment belongs to.
+   */
+  async getAttachmentDownloadUrl(
+    userId: string,
+    projectId: string,
+    attachmentId: string
+  ): Promise<{ url: string; file_name: string; mime_type: string }> {
+    const access = await this.checkProjectAccess(userId, projectId);
+    if (!access.projectExists || !access.hasAccess) {
+      const err: any = new Error("Project not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const { data: attachment } = await this.supabaseClient
+      .from("attachments")
+      .select("id, project_id, storage_path, file_name, mime_type")
+      .eq("id", attachmentId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    if (!attachment) {
+      const err: any = new Error("Attachment not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const url = await this.evidence.createDownloadUrl(attachment.storage_path);
+
+    return { url, file_name: attachment.file_name, mime_type: attachment.mime_type };
+  }
+
+  /**
+   * Submit a progress claim for a task
+   */
+  async submitTaskClaim(
+    userId: string,
+    projectId: string,
+    taskId: string,
+    input: {
+      durationMinutes: number;
+      description?: string;
+      claimed_progress?: number;
+      proof_link?: string;
+      claim_no?: number;
+      attachments?: AttachmentInput[];
+    }
+  ): Promise<any> {
+    const { task, deliverable, job } = await this.resolveTaskForWrite(userId, projectId, taskId, {
+      requireAssignee: true,
+    });
 
     if (task.status === "Completed" || task.status === "Pending Validation" || task.status === "Pending Review") {
       const err: any = new Error("Cannot submit claim for a completed or pending validation task.");
@@ -4020,18 +4234,29 @@ export class ProjectService {
       currentProgress = Math.min(100, Math.max(0, Number(input.claimed_progress)));
     }
 
-    // Fetch deliverable, job, and user profile
-    const { data: deliverable } = await this.supabaseClient
-      .from("deliverables")
-      .select("id, job_id, deliverable_code, name")
-      .eq("id", task.deliverable_id)
-      .single();
+    const proofLink = EvidenceService.normalizeProofLink(input.proof_link);
 
-    const { data: job } = await this.supabaseClient
-      .from("jobs")
-      .select("id, job_code, pic_uid")
-      .eq("id", deliverable?.job_id)
-      .single();
+    // Evidence the browser has already uploaded. The paths must sit under the
+    // prefix we derive here from server-side data, so a tampered request cannot
+    // attach a file belonging to another task.
+    const attachments = Array.isArray(input.attachments) ? input.attachments : [];
+    if (attachments.length > 0) {
+      this.evidence.assertFilesAllowed(attachments);
+    }
+
+    // The number was reserved when the upload URLs were issued; reserve one now
+    // for a claim submitted without attachments.
+    const claimNo =
+      attachments.length > 0 && Number(input.claim_no) > 0
+        ? Number(input.claim_no)
+        : await this.evidence.nextCounter(projectId, "claim");
+
+    if (attachments.length > 0) {
+      this.evidence.assertPathsWithinPrefix(
+        EvidenceService.claimPrefix(projectId, job.id, taskId, claimNo),
+        attachments
+      );
+    }
 
     const { data: userProfile } = await this.supabaseClient
       .from("users")
@@ -4055,9 +4280,11 @@ export class ProjectService {
         task_name: task.name,
         assignee_name: userProfile?.full_name || "Assignee",
         task_id: taskId,
+        claim_no: claimNo,
         claimed_progress: currentProgress,
         claimed_duration: duration,
         description: desc,
+        proof_link: proofLink,
         created_at: now,
         modified_at: now,
       })
@@ -4065,8 +4292,17 @@ export class ProjectService {
       .single();
 
     if (cErr) {
+      // Nothing references the uploaded files yet, so drop them.
+      await this.evidence.removeObjects(attachments.map((a) => a.path));
       throw new Error(cErr.message || "Failed to create claim record.");
     }
+
+    await this.evidence.recordAttachments({
+      projectId,
+      claimId,
+      uploadedBy: userId,
+      attachments,
+    });
 
     // 2. Update task progress and status
     let nextDbStatus = task.status;
@@ -4104,59 +4340,36 @@ export class ProjectService {
         }
       }
 
-      // Create or update validation record for the validator
-      const { data: existingVal } = await this.supabaseClient
+      // Validations are append-only: every 100% claim opens a NEW row. Upserting
+      // a single row per task used to overwrite the previous cycle, leaving
+      // stale reason/validated_at behind and destroying the rejection history
+      // (and the evidence attached to it).
+      const validationNo = await this.evidence.nextCounter(projectId, "validation");
+
+      const { error: vInsertErr } = await this.supabaseClient
         .from("validations")
-        .select("id")
-        .eq("task_id", taskId)
-        .maybeSingle();
+        .insert({
+          id: crypto.randomUUID(),
+          project_id: projectId,
+          job_code: job?.job_code || "",
+          deliverable_code: deliverable?.deliverable_code || "",
+          deliverable_name: deliverable?.name || "",
+          task_code: task.task_code,
+          task_name: task.name,
+          assignee_name: userProfile?.full_name || "Assignee",
+          validator_name: validatorName,
+          task_id: taskId,
+          claim_id: claimId,
+          validation_no: validationNo,
+          status: "pending",
+          validator_uid: validatorUid,
+          submitted_at: now,
+          modified_at: now,
+        });
 
-      if (existingVal) {
-        const { error: vUpdateErr } = await this.supabaseClient
-          .from("validations")
-          .update({
-            status: "pending",
-            validator_uid: validatorUid,
-            validator_name: validatorName,
-            assignee_name: userProfile?.full_name || "Assignee",
-            task_name: task.name,
-            task_code: task.task_code,
-            deliverable_name: deliverable?.name || "",
-            deliverable_code: deliverable?.deliverable_code || "",
-            job_code: job?.job_code || "",
-            submitted_at: now,
-            modified_at: now,
-          })
-          .eq("id", existingVal.id);
-
-        if (vUpdateErr) {
-          console.error("Failed to update validation record:", vUpdateErr);
-          throw new Error(vUpdateErr.message || "Failed to update validation record.");
-        }
-      } else {
-        const { error: vInsertErr } = await this.supabaseClient
-          .from("validations")
-          .insert({
-            id: crypto.randomUUID(),
-            project_id: projectId,
-            job_code: job?.job_code || "",
-            deliverable_code: deliverable?.deliverable_code || "",
-            deliverable_name: deliverable?.name || "",
-            task_code: task.task_code,
-            task_name: task.name,
-            assignee_name: userProfile?.full_name || "Assignee",
-            validator_name: validatorName,
-            task_id: taskId,
-            status: "pending",
-            validator_uid: validatorUid,
-            submitted_at: now,
-            modified_at: now,
-          });
-
-        if (vInsertErr) {
-          console.error("Failed to insert validation record:", vInsertErr);
-          throw new Error(vInsertErr.message || "Failed to create validation record.");
-        }
+      if (vInsertErr) {
+        console.error("Failed to insert validation record:", vInsertErr);
+        throw new Error(vInsertErr.message || "Failed to create validation record.");
       }
     } else {
       if (task.status === "Pending Start") {
@@ -4281,11 +4494,13 @@ export class ProjectService {
     // 5. Fetch validations for these tasks to determine approval status
     const { data: validations } = await this.supabaseClient
       .from("validations")
-      .select("id, task_id, status, revised_progress, reason")
+      .select("id, task_id, status, revised_progress, reason, submitted_at")
       .eq("project_id", projectId)
       .in("task_id", taskIds);
 
-    const validationMap = new Map((validations || []).map((v: any) => [v.task_id, v]));
+    const validationMap = ProjectService.latestValidationByTask(validations || []);
+
+    const attachmentsByClaim = await this.evidence.mapByClaimIds(rawClaims.map((c: any) => c.id));
 
     // 6. Fetch validator (Job PIC) users info
     const validatorUids = Array.from(new Set(jobs.map((j: any) => j.pic_uid).filter(Boolean)));
@@ -4339,6 +4554,9 @@ export class ProjectService {
         validator_id: job?.pic_uid || "",
         validator_name: validatorUser?.full_name || "Unassigned",
         validator_email: validatorUser?.email || "",
+        claim_no: claim.claim_no ?? null,
+        proof_link: claim.proof_link || null,
+        attachments: attachmentsByClaim.get(claim.id) || [],
       };
     });
 
@@ -4444,7 +4662,13 @@ export class ProjectService {
 
     const validatorMap = new Map((validatorUsers || []).map((u: any) => [u.id, u]));
 
-    // 6. Enrich validations
+    // 6. Enrich validations — including the claim trail and the evidence from
+    // both sides, so the assignee sees exactly what the reviewer saw.
+    const [claimHistoryByValidation, attachmentsByValidation] = await Promise.all([
+      this.getClaimHistoryForValidations(projectId, rawValidations),
+      this.evidence.mapByValidationIds(rawValidations.map((v: any) => v.id)),
+    ]);
+
     const enrichedValidations: WorkspaceValidationItem[] = rawValidations.map((val: any) => {
       const task = taskMap.get(val.task_id);
       const deliv = deliverableMap.get(task?.deliverable_id);
@@ -4475,6 +4699,10 @@ export class ProjectService {
         task_status: task?.status || "Unknown",
         job_title: job?.title || "Unknown Job",
         isJobOverdue: this.isPastDeadline(job?.end_date),
+        validation_no: val.validation_no ?? null,
+        claim_id: val.claim_id ?? null,
+        attachments: attachmentsByValidation.get(val.id) || [],
+        claimHistory: claimHistoryByValidation.get(val.id) || [],
       };
     });
 
@@ -4554,9 +4782,9 @@ export class ProjectService {
     if (taskIds.length > 0) {
       const { data: validations } = await this.supabaseClient
         .from("validations")
-        .select("id, task_id, status, revised_progress, reason, validated_at")
+        .select("id, task_id, status, revised_progress, reason, validated_at, submitted_at")
         .in("task_id", taskIds);
-      validationMap = new Map((validations || []).map((v: any) => [v.task_id, v]));
+      validationMap = ProjectService.latestValidationByTask(validations || []);
     }
 
     // 6. Fetch users (assignees + validators)
@@ -4573,6 +4801,8 @@ export class ProjectService {
         .in("id", userIdsList);
       userMap = new Map((users || []).map((u: any) => [u.id, u]));
     }
+
+    const attachmentsByClaim = await this.evidence.mapByClaimIds(rawClaims.map((c: any) => c.id));
 
     // 7. Enrich claims
     const enrichedClaims = rawClaims.map((claim: any) => {
@@ -4619,6 +4849,9 @@ export class ProjectService {
         validator_id: job?.pic_uid || "",
         validator_name: validatorUser?.full_name || "Unassigned",
         validator_email: validatorUser?.email || "",
+        claim_no: claim.claim_no ?? null,
+        proof_link: claim.proof_link || null,
+        attachments: attachmentsByClaim.get(claim.id) || [],
       };
     });
 
@@ -4709,7 +4942,14 @@ export class ProjectService {
       userMap = new Map((users || []).map((u: any) => [u.id, u]));
     }
 
-    // 6. Enrich validations
+    // 6. Enrich validations — with the claim trail for the current attempt and
+    // the evidence attached to either side, so a reviewer never has to leave
+    // the modal to see what was actually done.
+    const [claimHistoryByValidation, attachmentsByValidation] = await Promise.all([
+      this.getClaimHistoryForValidations(projectId, rawValidations),
+      this.evidence.mapByValidationIds(rawValidations.map((v: any) => v.id)),
+    ]);
+
     const enrichedValidations = rawValidations.map((val: any) => {
       const task = taskMap.get(val.task_id);
       const deliv = deliverableMap.get(task?.deliverable_id);
@@ -4740,6 +4980,10 @@ export class ProjectService {
         task_current_progress: task?.progress ?? 0,
         task_status: task?.status || "Unknown",
         job_title: job?.title || "Unknown Job",
+        validation_no: val.validation_no ?? null,
+        claim_id: val.claim_id ?? null,
+        attachments: attachmentsByValidation.get(val.id) || [],
+        claimHistory: claimHistoryByValidation.get(val.id) || [],
       };
     });
 
@@ -4976,7 +5220,14 @@ export class ProjectService {
       userMap = new Map((users || []).map((u: any) => [u.id, u]));
     }
 
-    // 6. Enrich validations
+    // 6. Enrich validations — with the claim trail for the current attempt and
+    // the evidence attached to either side, so a reviewer never has to leave
+    // the modal to see what was actually done.
+    const [claimHistoryByValidation, attachmentsByValidation] = await Promise.all([
+      this.getClaimHistoryForValidations(projectId, rawValidations),
+      this.evidence.mapByValidationIds(rawValidations.map((v: any) => v.id)),
+    ]);
+
     const enrichedValidations = rawValidations.map((val: any) => {
       const task = taskMap.get(val.task_id);
       const deliv = deliverableMap.get(task?.deliverable_id);
@@ -5007,6 +5258,11 @@ export class ProjectService {
         task_current_progress: task?.progress ?? 0,
         task_status: task?.status || "Unknown",
         job_title: job?.title || "Unknown Job",
+        isJobOverdue: this.isPastDeadline(job?.end_date),
+        validation_no: val.validation_no ?? null,
+        claim_id: val.claim_id ?? null,
+        attachments: attachmentsByValidation.get(val.id) || [],
+        claimHistory: claimHistoryByValidation.get(val.id) || [],
       };
     });
 
@@ -5035,16 +5291,16 @@ export class ProjectService {
    * Submit approval or rejection decision for a task validation.
    * Access: Assigned validator, Job PIC, or Project Leader.
    */
-  async submitValidationDecision(
+  /**
+   * Shared gate for acting on a validation: project access, the project and job
+   * deadline locks, and the validator/PIC/leader check. Used both by the
+   * decision itself and by the validator-note upload endpoint.
+   */
+  private async resolveValidationForDecision(
     userId: string,
     projectId: string,
-    validationId: string,
-    input: {
-      decision: "approved" | "rejected";
-      revised_progress?: number;
-      reason?: string;
-    }
-  ): Promise<any> {
+    validationId: string
+  ): Promise<{ access: ProjectAccessResult; validation: any; job: any }> {
     const access = await this.checkProjectAccess(userId, projectId);
     if (!access.projectExists || !access.hasAccess) {
       const err: any = new Error("Project not found.");
@@ -5054,35 +5310,19 @@ export class ProjectService {
 
     this.assertProjectWritable(access);
 
-    const { decision, revised_progress, reason } = input;
-
-    if (!decision || (decision !== "approved" && decision !== "rejected")) {
-      const err: any = new Error("Validation decision must be 'approved' or 'rejected'.");
-      err.statusCode = 400;
-      throw err;
-    }
-
-    if (decision === "rejected" && (!reason || !reason.trim())) {
-      const err: any = new Error("Please provide a validator note explaining the reason for rejection.");
-      err.statusCode = 400;
-      throw err;
-    }
-
-    // 1. Fetch the existing validation record
-    const { data: valRecord, error: valFindErr } = await this.supabaseClient
+    const { data: validation, error: valFindErr } = await this.supabaseClient
       .from("validations")
       .select("*")
       .eq("id", validationId)
       .eq("project_id", projectId)
       .maybeSingle();
 
-    if (valFindErr || !valRecord) {
+    if (valFindErr || !validation) {
       const err: any = new Error("Validation record not found.");
       err.statusCode = 404;
       throw err;
     }
 
-    // 2. Fetch task and job to verify authorization
     const { data: taskData } = await this.supabaseClient
       .from("tasks")
       .select(`
@@ -5098,21 +5338,153 @@ export class ProjectService {
           )
         )
       `)
-      .eq("id", valRecord.task_id)
+      .eq("id", validation.task_id)
       .maybeSingle();
 
-    const parentJob = (taskData?.deliverable as any)?.job;
-    if (parentJob) this.assertJobWritable(parentJob);
+    const rawJob: any = (taskData?.deliverable as any)?.job;
+    const job = Array.isArray(rawJob) ? rawJob[0] : rawJob;
 
-    const jobPicUid = parentJob?.pic_uid;
-    const isAssignedValidator = valRecord.validator_uid === userId;
-    const isJobPic = jobPicUid === userId;
+    if (job) this.assertJobWritable(job);
+
+    const isAssignedValidator = validation.validator_uid === userId;
+    const isJobPic = job?.pic_uid === userId;
     const isLeader = !!access.isLeader;
 
     if (!isAssignedValidator && !isJobPic && !isLeader) {
       const err: any = new Error("Access denied. Only the assigned validator, Job PIC, or Project Leader can submit a validation decision.");
       err.statusCode = 403;
       throw err;
+    }
+
+    if (!job) {
+      const err: any = new Error("Validation record not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    return { access, validation, job };
+  }
+
+  /**
+   * The claims a reviewer needs to see for one validation: everything the
+   * assignee logged during the *current* attempt.
+   *
+   * The window opens at the previous rejection for that task (validations are
+   * append-only, so that row still exists) and closes at this validation's own
+   * submitted_at. With no prior rejection it runs from the beginning.
+   */
+  async getClaimHistoryForValidations(
+    projectId: string,
+    validations: Array<{ id: string; task_id: string | null; submitted_at?: string | null }>
+  ): Promise<Map<string, any[]>> {
+    const byValidation = new Map<string, any[]>();
+    const taskIds = Array.from(new Set(validations.map((v) => v.task_id).filter(Boolean))) as string[];
+    if (taskIds.length === 0) return byValidation;
+
+    const [{ data: claims }, { data: priorRejections }] = await Promise.all([
+      this.supabaseClient
+        .from("claims")
+        .select("id, task_id, claim_no, claimed_progress, claimed_duration, description, proof_link, assignee_name, created_at")
+        .eq("project_id", projectId)
+        .in("task_id", taskIds)
+        .order("created_at", { ascending: true }),
+      this.supabaseClient
+        .from("validations")
+        .select("id, task_id, validated_at")
+        .eq("project_id", projectId)
+        .eq("status", "rejected")
+        .in("task_id", taskIds)
+        .order("validated_at", { ascending: true }),
+    ]);
+
+    const attachmentsByClaim = await this.evidence.mapByClaimIds((claims || []).map((c: any) => c.id));
+
+    for (const validation of validations) {
+      if (!validation.task_id) {
+        byValidation.set(validation.id, []);
+        continue;
+      }
+
+      const closesAt = validation.submitted_at ? new Date(validation.submitted_at).getTime() : Infinity;
+
+      // Latest rejection on this task that was decided before this attempt began.
+      let opensAt = -Infinity;
+      for (const rejection of priorRejections || []) {
+        if (rejection.task_id !== validation.task_id || !rejection.validated_at) continue;
+        const rejectedAt = new Date(rejection.validated_at).getTime();
+        if (rejectedAt < closesAt && rejectedAt > opensAt) {
+          opensAt = rejectedAt;
+        }
+      }
+
+      const window = (claims || [])
+        .filter((claim: any) => {
+          if (claim.task_id !== validation.task_id) return false;
+          const createdAt = new Date(claim.created_at).getTime();
+          return createdAt > opensAt && createdAt <= closesAt;
+        })
+        .map((claim: any) => ({
+          id: claim.id,
+          claim_no: claim.claim_no,
+          claimed_progress: Number(claim.claimed_progress) || 0,
+          claimed_duration: Number(claim.claimed_duration) || 0,
+          description: claim.description || "",
+          proof_link: claim.proof_link || null,
+          assignee_name: claim.assignee_name || "",
+          created_at: claim.created_at,
+          attachments: attachmentsByClaim.get(claim.id) || [],
+        }));
+
+      byValidation.set(validation.id, window);
+    }
+
+    return byValidation;
+  }
+
+  async submitValidationDecision(
+    userId: string,
+    projectId: string,
+    validationId: string,
+    input: {
+      decision: "approved" | "rejected";
+      revised_progress?: number;
+      reason?: string;
+      attachments?: AttachmentInput[];
+    }
+  ): Promise<any> {
+
+    const { decision, revised_progress, reason } = input;
+
+    if (!decision || (decision !== "approved" && decision !== "rejected")) {
+      const err: any = new Error("Validation decision must be 'approved' or 'rejected'.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (decision === "rejected" && (!reason || !reason.trim())) {
+      const err: any = new Error("Please provide a validator note explaining the reason for rejection.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const { validation: valRecord, job: parentJob } = await this.resolveValidationForDecision(
+      userId,
+      projectId,
+      validationId
+    );
+
+    const attachments = Array.isArray(input.attachments) ? input.attachments : [];
+    if (attachments.length > 0) {
+      this.evidence.assertFilesAllowed(attachments);
+      this.evidence.assertPathsWithinPrefix(
+        EvidenceService.validationPrefix(
+          projectId,
+          parentJob.id,
+          valRecord.task_id,
+          valRecord.validation_no
+        ),
+        attachments
+      );
     }
 
     const now = new Date().toISOString();
@@ -5135,8 +5507,16 @@ export class ProjectService {
 
     if (valUpdateErr || !updatedVal) {
       console.error("Failed to update validation record:", valUpdateErr);
+      await this.evidence.removeObjects(attachments.map((a) => a.path));
       throw new Error(valUpdateErr?.message || "Failed to update validation record.");
     }
+
+    await this.evidence.recordAttachments({
+      projectId,
+      validationId,
+      uploadedBy: userId,
+      attachments,
+    });
 
     // 4. Update tasks table
     let nextTaskStatus: string;
@@ -5557,6 +5937,9 @@ export interface WorkspaceClaimItem {
   validator_id: string;
   validator_name: string;
   validator_email: string;
+  claim_no?: number | null;
+  proof_link?: string | null;
+  attachments: AttachmentRecord[];
 }
 
 export interface WorkspaceClaimsResponse {
@@ -5592,6 +5975,11 @@ export interface WorkspaceValidationItem {
   task_current_progress: number;
   task_status: string;
   job_title: string;
+  isJobOverdue?: boolean;
+  validation_no?: number | null;
+  claim_id?: string | null;
+  attachments: AttachmentRecord[];
+  claimHistory: any[];
 }
 
 export interface WorkspaceValidationsResponse {

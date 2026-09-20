@@ -3,6 +3,7 @@ import tasksData from "@/db/tasks.json";
 import deliverablesData from "@/db/deliverables.json";
 import jobsData from "@/db/jobs.json";
 import usersData from "@/db/users.json";
+import type { AttachmentRecord } from "@/lib/attachments";
 
 export interface Claim {
   id: string;
@@ -18,6 +19,9 @@ export interface Claim {
   claimed_duration: number;
   description: string;
   status?: "pending" | "approved" | "rejected";
+  claim_no?: number | null;
+  proof_link?: string | null;
+  attachments?: AttachmentRecord[];
   created_at: string;
   modified_at: string;
 }

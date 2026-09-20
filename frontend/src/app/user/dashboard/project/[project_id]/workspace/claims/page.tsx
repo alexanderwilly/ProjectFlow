@@ -347,6 +347,7 @@ export default function MyClaimsWorkspacePage() {
 
       {/* Claim Details Modal */}
       <ClaimDetailsModal
+        projectId={projectId}
         isOpen={isDetailsModalOpen}
         onClose={() => setIsDetailsModalOpen(false)}
         claim={selectedClaim}

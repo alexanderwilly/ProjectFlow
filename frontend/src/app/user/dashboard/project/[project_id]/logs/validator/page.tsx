@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowRight,
+  Paperclip,
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
@@ -275,9 +276,8 @@ export default function ValidatorLogPage() {
           >
             <span>Pending Validations</span>
             <span
-              className={`${styles.tabBadge} ${
-                statusTab === "pending" ? styles.tabBadgePendingActive : ""
-              }`}
+              className={`${styles.tabBadge} ${statusTab === "pending" ? styles.tabBadgePendingActive : ""
+                }`}
             >
               {pendingCount}
             </span>
@@ -290,9 +290,8 @@ export default function ValidatorLogPage() {
           >
             <span>Validation History</span>
             <span
-              className={`${styles.tabBadge} ${
-                statusTab === "history" ? styles.tabBadgeActive : ""
-              }`}
+              className={`${styles.tabBadge} ${statusTab === "history" ? styles.tabBadgeActive : ""
+                }`}
             >
               {historyCount}
             </span>
@@ -323,191 +322,210 @@ export default function ValidatorLogPage() {
               </h3>
               <p className={styles.emptySubtitle}>
                 {searchQuery
-                ? "No validations match your search criteria."
-                : statusTab === "pending"
-                ? "There are no pending validations awaiting review across the project."
-                : "There are no validation history records found for this project."}
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className={styles.tableScroll}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th className={`${styles.th} ${styles.thHierarchy}`}>Code Hierarchy</th>
-                    <th className={`${styles.th} ${styles.thTaskName}`}>Task Name</th>
-                    <th className={`${styles.th} ${styles.thStatus}`}>Status</th>
-                    <th className={`${styles.th} ${styles.thValidator}`}>Validator (PIC)</th>
-                    <th className={`${styles.th} ${styles.thAssignee}`}>Assignee</th>
+                  ? "No validations match your search criteria."
+                  : statusTab === "pending"
+                    ? "There are no pending validations awaiting review across the project."
+                    : "There are no validation history records found for this project."}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className={styles.tableScroll}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th className={`${styles.th} ${styles.thHierarchy}`}>Code Hierarchy</th>
+                      <th className={`${styles.th} ${styles.thTaskName}`}>Task Name</th>
+                      <th className={`${styles.th} ${styles.thStatus}`}>Status</th>
+                      <th className={`${styles.th} ${styles.thValidator}`}>Validator (PIC)</th>
+                      <th className={`${styles.th} ${styles.thAssignee}`}>Assignee</th>
 
-                    {/* Date Column: "Submitted At" for Pending tab, "Validated At" for History tab */}
-                    <th
-                      className={`${styles.th} ${isHistoryTab ? styles.thValidated : styles.thSubmitted} ${styles.thSortable}`}
-                      onClick={handleSortToggle}
-                      title={`Click to sort by date ${isHistoryTab ? "validated" : "submitted"} (${sortOrder === "asc" ? "Oldest first" : "Latest first"})`}
-                    >
-                      <div className={styles.thSortContent}>
-                        <span>{isHistoryTab ? "Validated At" : "Submitted At"}</span>
-                        {sortOrder === "asc" ? (
-                          <ArrowUp size={13} className={styles.sortIconActive} />
-                        ) : (
-                          <ArrowDown size={13} className={styles.sortIconActive} />
-                        )}
-                      </div>
-                    </th>
+                      {/* Date Column: "Submitted At" for Pending tab, "Validated At" for History tab */}
+                      <th
+                        className={`${styles.th} ${isHistoryTab ? styles.thValidated : styles.thSubmitted} ${styles.thSortable}`}
+                        onClick={handleSortToggle}
+                        title={`Click to sort by date ${isHistoryTab ? "validated" : "submitted"} (${sortOrder === "asc" ? "Oldest first" : "Latest first"})`}
+                      >
+                        <div className={styles.thSortContent}>
+                          <span>{isHistoryTab ? "Validated At" : "Submitted At"}</span>
+                          {sortOrder === "asc" ? (
+                            <ArrowUp size={13} className={styles.sortIconActive} />
+                          ) : (
+                            <ArrowDown size={13} className={styles.sortIconActive} />
+                          )}
+                        </div>
+                      </th>
 
-                    <th className={`${styles.th} ${styles.thActions}`}>View Details</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedValidations.map((val) => {
-                    const hierarchyCode = `${val.job_code}/${val.deliverable_code}/${val.task_code}`;
+                      <th className={`${styles.th} ${styles.thActions}`}>View Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedValidations.map((val) => {
+                      const hierarchyCode = `${val.job_code}/${val.deliverable_code}/${val.task_code}`;
+                      const evidenceCount =
+                        (val.attachments?.length ?? 0) +
+                        (val.claimHistory || []).reduce(
+                          (sum, claim) =>
+                            sum + (claim.attachments?.length ?? 0) + (claim.proof_link ? 1 : 0),
+                          0
+                        );
+
+                      return (
+                        <tr key={val.id} className={styles.tr}>
+                          {/* 1. Code Hierarchy */}
+                          <td className={styles.td}>
+                            <span className={styles.codeHierarchyBadge} title="Job / Deliverable / Task Code">
+                              {hierarchyCode}
+                            </span>
+                          </td>
+
+                          {/* 2. Task Name */}
+                          <td className={styles.td}>
+                            <div className={styles.taskCell}>
+                              <span className={styles.taskName}>
+                                {val.task_name}
+                                {evidenceCount > 0 && (
+                                  <span
+                                    className={styles.evidenceBadge}
+                                    title={`${evidenceCount} piece(s) of supporting evidence`}
+                                  >
+                                    <Paperclip size={11} />
+                                    <span>{evidenceCount}</span>
+                                  </span>
+                                )}
+                              </span>
+                              <span className={styles.taskContext}>{val.deliverable_name}</span>
+                            </div>
+                          </td>
+
+                          {/* 3. Status */}
+                          <td className={styles.td}>
+                            {renderStatusBadge(val.status)}
+                          </td>
+
+                          {/* 4. Validator (PIC) Name */}
+                          <td className={styles.td}>
+                            <div className={styles.validatorCell}>
+                              <div className={styles.validatorAvatar}>
+                                {val.validator_name
+                                  .split(" ")
+                                  .map((n) => n[0])
+                                  .slice(0, 2)
+                                  .join("")}
+                              </div>
+                              <span className={styles.validatorName}>{val.validator_name}</span>
+                            </div>
+                          </td>
+
+                          {/* 5. Assignee Name */}
+                          <td className={styles.td}>
+                            <div className={styles.assigneeCell}>
+                              <div className={styles.assigneeAvatar}>
+                                {val.assignee_name
+                                  .split(" ")
+                                  .map((n) => n[0])
+                                  .slice(0, 2)
+                                  .join("")}
+                              </div>
+                              <span className={styles.assigneeName}>{val.assignee_name}</span>
+                            </div>
+                          </td>
+
+                          {/* 6. Date Column: Validated At (History) or Submitted At (Pending) */}
+                          <td className={styles.td}>
+                            <span className={styles.dateText}>
+                              {formatDateTime(isHistoryTab ? val.validated_at : val.submitted_at)}
+                            </span>
+                          </td>
+
+                          {/* 7. View Details Button */}
+                          <td className={styles.td}>
+                            <div className={styles.actionsWrapper}>
+                              <button
+                                type="button"
+                                className={styles.viewDetailsBtn}
+                                onClick={() => handleOpenDetailsModal(val)}
+                                title="View Validation Details"
+                              >
+                                <span>Details</span>
+                                <ArrowRight size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Controls */}
+              <div className={styles.paginationContainer}>
+                <div className={styles.paginationInfo}>
+                  Showing <span className={styles.paginationHighlight}>{startIndex + 1}</span> to{" "}
+                  <span className={styles.paginationHighlight}>{endIndex}</span> of{" "}
+                  <span className={styles.paginationHighlight}>{filteredValidations.length}</span> validations
+                </div>
+
+                <div className={styles.paginationControls}>
+                  {/* Previous Page Button */}
+                  <button
+                    type="button"
+                    className={styles.pageBtn}
+                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                    disabled={safeCurrentPage === 1}
+                    aria-label="Previous Page"
+                    title="Previous Page"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+
+                  {/* Page Number Buttons */}
+                  {getPaginationItems(safeCurrentPage, totalPages).map((item, idx) => {
+                    if (item === "...") {
+                      return (
+                        <span key={`ellipsis-${idx}`} className={styles.pageEllipsis}>
+                          ...
+                        </span>
+                      );
+                    }
+
+                    const pageNum = item as number;
+                    const isActive = pageNum === safeCurrentPage;
 
                     return (
-                      <tr key={val.id} className={styles.tr}>
-                        {/* 1. Code Hierarchy */}
-                        <td className={styles.td}>
-                          <span className={styles.codeHierarchyBadge} title="Job / Deliverable / Task Code">
-                            {hierarchyCode}
-                          </span>
-                        </td>
-
-                        {/* 2. Task Name */}
-                        <td className={styles.td}>
-                          <div className={styles.taskCell}>
-                            <span className={styles.taskName}>{val.task_name}</span>
-                            <span className={styles.taskContext}>{val.deliverable_name}</span>
-                          </div>
-                        </td>
-
-                        {/* 3. Status */}
-                        <td className={styles.td}>
-                          {renderStatusBadge(val.status)}
-                        </td>
-
-                        {/* 4. Validator (PIC) Name */}
-                        <td className={styles.td}>
-                          <div className={styles.validatorCell}>
-                            <div className={styles.validatorAvatar}>
-                              {val.validator_name
-                                .split(" ")
-                                .map((n) => n[0])
-                                .slice(0, 2)
-                                .join("")}
-                            </div>
-                            <span className={styles.validatorName}>{val.validator_name}</span>
-                          </div>
-                        </td>
-
-                        {/* 5. Assignee Name */}
-                        <td className={styles.td}>
-                          <div className={styles.assigneeCell}>
-                            <div className={styles.assigneeAvatar}>
-                              {val.assignee_name
-                                .split(" ")
-                                .map((n) => n[0])
-                                .slice(0, 2)
-                                .join("")}
-                            </div>
-                            <span className={styles.assigneeName}>{val.assignee_name}</span>
-                          </div>
-                        </td>
-
-                        {/* 6. Date Column: Validated At (History) or Submitted At (Pending) */}
-                        <td className={styles.td}>
-                          <span className={styles.dateText}>
-                            {formatDateTime(isHistoryTab ? val.validated_at : val.submitted_at)}
-                          </span>
-                        </td>
-
-                        {/* 7. View Details Button */}
-                        <td className={styles.td}>
-                          <div className={styles.actionsWrapper}>
-                            <button
-                              type="button"
-                              className={styles.viewDetailsBtn}
-                              onClick={() => handleOpenDetailsModal(val)}
-                              title="View Validation Details"
-                            >
-                              <span>Details</span>
-                              <ArrowRight size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
+                      <button
+                        key={`page-${pageNum}`}
+                        type="button"
+                        className={`${styles.pageNumberBtn} ${isActive ? styles.pageNumberActive : ""}`}
+                        onClick={() => setCurrentPage(pageNum)}
+                      >
+                        {pageNum}
+                      </button>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
 
-            {/* Pagination Controls */}
-            <div className={styles.paginationContainer}>
-              <div className={styles.paginationInfo}>
-                Showing <span className={styles.paginationHighlight}>{startIndex + 1}</span> to{" "}
-                <span className={styles.paginationHighlight}>{endIndex}</span> of{" "}
-                <span className={styles.paginationHighlight}>{filteredValidations.length}</span> validations
+                  {/* Next Page Button */}
+                  <button
+                    type="button"
+                    className={styles.pageBtn}
+                    onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                    disabled={safeCurrentPage === totalPages}
+                    aria-label="Next Page"
+                    title="Next Page"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
               </div>
-
-              <div className={styles.paginationControls}>
-                {/* Previous Page Button */}
-                <button
-                  type="button"
-                  className={styles.pageBtn}
-                  onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                  disabled={safeCurrentPage === 1}
-                  aria-label="Previous Page"
-                  title="Previous Page"
-                >
-                  <ChevronLeft size={16} />
-                </button>
-
-                {/* Page Number Buttons */}
-                {getPaginationItems(safeCurrentPage, totalPages).map((item, idx) => {
-                  if (item === "...") {
-                    return (
-                      <span key={`ellipsis-${idx}`} className={styles.pageEllipsis}>
-                        ...
-                      </span>
-                    );
-                  }
-
-                  const pageNum = item as number;
-                  const isActive = pageNum === safeCurrentPage;
-
-                  return (
-                    <button
-                      key={`page-${pageNum}`}
-                      type="button"
-                      className={`${styles.pageNumberBtn} ${isActive ? styles.pageNumberActive : ""}`}
-                      onClick={() => setCurrentPage(pageNum)}
-                    >
-                      {pageNum}
-                    </button>
-                  );
-                })}
-
-                {/* Next Page Button */}
-                <button
-                  type="button"
-                  className={styles.pageBtn}
-                  onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                  disabled={safeCurrentPage === totalPages}
-                  aria-label="Next Page"
-                  title="Next Page"
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
+            </>
+          )}
+        </div>
       )}
 
       {/* Read-Only Validation Details Modal */}
       <ValidationDetailsModal
+        projectId={projectId}
         isOpen={isDetailsModalOpen}
         onClose={() => setIsDetailsModalOpen(false)}
         validation={selectedValidation}

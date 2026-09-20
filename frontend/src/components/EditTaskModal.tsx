@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
 import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
+import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
 import styles from "./EditTaskModal.module.css";
 
 export interface EditTaskFormData {
@@ -60,7 +61,7 @@ export default function EditTaskModal({
   const [name, setName] = useState(initialData?.name || "");
   const [startDate, setStartDate] = useState(initialData?.start_date || "");
   const [endDate, setEndDate] = useState(initialData?.end_date || "");
-  const [weight, setWeight] = useState<number>(initialData?.weight ?? 5);
+  const [weight, setWeight] = useState<NumericFieldValue>(initialData?.weight ?? 5);
   const [assigneeUid, setAssigneeUid] = useState(initialData?.assignee_uid || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -114,7 +115,12 @@ export default function EditTaskModal({
       return;
     }
 
-    if (weight < 1 || weight > 10) {
+    const parsedWeight = parseIntegerField(weight);
+    if (parsedWeight === null) {
+      toast.error("Please enter a Task Weight.");
+      return;
+    }
+    if (parsedWeight < 1 || parsedWeight > 10) {
       toast.error("Task weight must be an integer between 1 and 10.");
       return;
     }
@@ -128,7 +134,7 @@ export default function EditTaskModal({
       name: name.trim(),
       start_date: startDate,
       end_date: endDate,
-      weight: Math.round(weight),
+      weight: parsedWeight,
       assignee_uid: assigneeUid,
     };
 
@@ -155,7 +161,7 @@ export default function EditTaskModal({
         name: name.trim(),
         start_date: startDate,
         end_date: endDate,
-        weight: Math.round(weight),
+        weight: parsedWeight,
         assignee_uid: assigneeUid,
       };
       toast.success(`Task "${taskCode}" updated successfully!`);
@@ -253,11 +259,7 @@ export default function EditTaskModal({
                 step={1}
                 className={styles.input}
                 value={weight}
-                onChange={(e) =>
-                  setWeight(
-                    Math.max(1, Math.min(10, parseInt(e.target.value) || 1))
-                  )
-                }
+                onChange={(e) => setWeight(e.target.value)}
                 required
                 disabled={isSubmitting || isDeleting}
               />

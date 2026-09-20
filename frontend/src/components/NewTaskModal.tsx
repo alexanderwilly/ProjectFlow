@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
+import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
 import styles from "./NewTaskModal.module.css";
 
 export interface NewTaskFormData {
@@ -64,7 +65,7 @@ export default function NewTaskModal({
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(defaultEndDateStr);
-  const [weight, setWeight] = useState<number>(5);
+  const [weight, setWeight] = useState<NumericFieldValue>("");
   const [assigneeUid, setAssigneeUid] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -75,13 +76,10 @@ export default function NewTaskModal({
       setName("");
       setStartDate(todayStr);
       setEndDate(defaultEndDateStr);
-      setWeight(5);
+      setWeight("");
       setIsSubmitting(false);
-      if (enrolledUsers.length > 0) {
-        setAssigneeUid(enrolledUsers[0].id);
-      } else {
-        setAssigneeUid("");
-      }
+      // No preselected assignee: choosing who does the work is deliberate.
+      setAssigneeUid("");
     }
   }, [isOpen, defaultTaskCode, todayStr, defaultEndDateStr, enrolledUsers]);
 
@@ -126,7 +124,12 @@ export default function NewTaskModal({
       return;
     }
 
-    if (weight < 1 || weight > 10) {
+    const parsedWeight = parseIntegerField(weight);
+    if (parsedWeight === null) {
+      toast.error("Please enter a Task Weight.");
+      return;
+    }
+    if (parsedWeight < 1 || parsedWeight > 10) {
       toast.error("Task weight must be an integer between 1 and 10.");
       return;
     }
@@ -141,7 +144,7 @@ export default function NewTaskModal({
       name: name.trim(),
       start_date: startDate,
       end_date: endDate,
-      weight: Math.round(weight),
+      weight: parsedWeight,
       assignee_uid: assigneeUid,
     };
 
@@ -228,9 +231,8 @@ export default function NewTaskModal({
                 step={1}
                 className={styles.input}
                 value={weight}
-                onChange={(e) =>
-                  setWeight(Math.max(1, Math.min(10, parseInt(e.target.value) || 1)))
-                }
+                placeholder="e.g. 5"
+                onChange={(e) => setWeight(e.target.value)}
                 required
               />
             </div>
@@ -299,17 +301,19 @@ export default function NewTaskModal({
                 onChange={(e) => setAssigneeUid(e.target.value)}
                 required
               >
-                {enrolledUsers.length === 0 ? (
-                  <option value="" disabled>
-                    No assigned users found in this project
+                {/* Always present, so an unselected assignee shows as
+                    unselected rather than the browser falling back to the
+                    first member in the list. */}
+                <option value="" disabled>
+                  {enrolledUsers.length === 0
+                    ? "No assigned users found in this project"
+                    : "-- Select an Assignee --"}
+                </option>
+                {enrolledUsers.map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.full_name} - (Level {user.skill_level})
                   </option>
-                ) : (
-                  enrolledUsers.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.full_name} - (Level {user.skill_level})
-                    </option>
-                  ))
-                )}
+                ))}
               </select>
             </div>
           </div>

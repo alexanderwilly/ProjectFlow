@@ -419,6 +419,7 @@ export default function MyValidationsWorkspacePage() {
 
       {/* Validation Details Modal */}
       <ValidationDetailsModal
+        projectId={projectId}
         isOpen={isDetailsModalOpen}
         onClose={() => setIsDetailsModalOpen(false)}
         validation={selectedValidation}

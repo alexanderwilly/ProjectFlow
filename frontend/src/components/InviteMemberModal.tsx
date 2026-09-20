@@ -11,6 +11,7 @@ export interface User {
   full_name: string;
   email: string;
   skill_level: number;
+  is_admin?: boolean;
 }
 
 export interface InviteMemberFormData {
@@ -67,10 +68,12 @@ export default function InviteMemberModal({
     }
   }, [isOpen]);
 
-  // Filter out already enrolled users
+  // Filter out already enrolled users, and administrators — admins sit outside
+  // the project role model and are rejected by the API (the same way they
+  // cannot be made project leaders).
   const availableUsers = useMemo(() => {
     const enrolledSet = new Set(enrolledUserIds);
-    return allUsers.filter((u) => !enrolledSet.has(u.id));
+    return allUsers.filter((u) => !enrolledSet.has(u.id) && !u.is_admin);
   }, [allUsers, enrolledUserIds]);
 
   // Reset selection when modal opens or availableUsers change
@@ -170,7 +173,7 @@ export default function InviteMemberModal({
             </div>
           ) : availableUsers.length === 0 ? (
             <div className={styles.emptyAlert}>
-              All registered users in the workspace are already enrolled in this project.
+              Every eligible user in the workspace is already enrolled in this project.
             </div>
           ) : (
             <div className={styles.formGroup}>

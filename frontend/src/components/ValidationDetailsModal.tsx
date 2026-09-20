@@ -10,20 +10,25 @@ import {
   Clock,
   XCircle,
   MessageSquareQuote,
-  UserCheck,
+  ClipboardList,
+  Paperclip,
+  Link2,
 } from "lucide-react";
 import { EnrichedValidation } from "@/lib/data/validations";
+import AttachmentList from "@/components/AttachmentList";
 import styles from "./ValidationDetailsModal.module.css";
 
 interface ValidationDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  projectId: string;
   validation: EnrichedValidation | null;
 }
 
 export default function ValidationDetailsModal({
   isOpen,
   onClose,
+  projectId,
   validation,
 }: ValidationDetailsModalProps) {
   // Close on Escape key press
@@ -56,6 +61,7 @@ export default function ValidationDetailsModal({
     }
   };
 
+  const claimHistory = validation.claimHistory || [];
   const hierarchyCode = `${validation.job_code}/${validation.deliverable_code}/${validation.task_code}`;
   const isPending = validation.status?.toLowerCase() === "pending";
   const isApproved = validation.status?.toLowerCase() === "approved";
@@ -250,6 +256,52 @@ export default function ValidationDetailsModal({
             </div>
           </div>
 
+          {/* The assignee's side of the story: every claim logged during this
+              attempt, with the evidence each one carried. */}
+          <div className={styles.reasonSection}>
+            <div className={styles.sectionHeader}>
+              <ClipboardList size={15} color="#475569" />
+              <span className={styles.sectionTitle}>
+                Claim History{claimHistory.length > 0 ? ` (${claimHistory.length})` : ""}
+              </span>
+            </div>
+
+            {claimHistory.length === 0 ? (
+              <p className={styles.emptyText}>No claims recorded for this attempt.</p>
+            ) : (
+              <div className={styles.claimList}>
+                {claimHistory.map((claim) => (
+                  <div key={claim.id} className={styles.claimCard}>
+                    <div className={styles.claimCardHeader}>
+                      <span className={styles.claimNoBadge}>Claim #{claim.claim_no ?? "-"}</span>
+                      <span className={styles.claimProgressBadge}>{claim.claimed_progress}%</span>
+                      <span className={styles.claimDuration}>{claim.claimed_duration} min</span>
+                      <span className={styles.claimDate}>{formatDateTime(claim.created_at)}</span>
+                    </div>
+
+                    <p className={styles.claimNote}>
+                      {claim.description || "No work description provided."}
+                    </p>
+
+                    {claim.proof_link && (
+                      <a
+                        className={styles.proofLink}
+                        href={claim.proof_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <Link2 size={13} />
+                        <span>{claim.proof_link}</span>
+                      </a>
+                    )}
+
+                    <AttachmentList projectId={projectId} attachments={claim.attachments} compact />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Validator Note (Shown only if NOT pending and reason exists) */}
           {!isPending && validation.reason && (
             <div className={styles.reasonSection}>
@@ -260,6 +312,17 @@ export default function ValidationDetailsModal({
               <div className={styles.reasonBox}>
                 <p className={styles.reasonText}>{validation.reason}</p>
               </div>
+            </div>
+          )}
+
+          {/* Evidence the validator attached to their decision */}
+          {!isPending && (validation.attachments?.length ?? 0) > 0 && (
+            <div className={styles.reasonSection}>
+              <div className={styles.sectionHeader}>
+                <Paperclip size={15} color="#475569" />
+                <span className={styles.sectionTitle}>Validator Evidence</span>
+              </div>
+              <AttachmentList projectId={projectId} attachments={validation.attachments} />
             </div>
           )}
         </div>

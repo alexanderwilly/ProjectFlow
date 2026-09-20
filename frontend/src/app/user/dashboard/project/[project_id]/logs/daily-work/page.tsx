@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowRight,
+  Paperclip,
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
@@ -249,6 +250,8 @@ export default function DailyWorkLogPage() {
                 <tbody>
                   {paginatedClaims.map((claim) => {
                     const hierarchyCode = `${claim.job_code}/${claim.deliverable_code}/${claim.task_code}`;
+                    const evidenceCount =
+                      (claim.attachments?.length ?? 0) + (claim.proof_link ? 1 : 0);
 
                     return (
                       <tr key={claim.id} className={styles.tr}>
@@ -262,7 +265,18 @@ export default function DailyWorkLogPage() {
                         {/* 2. Task Name & Deliverable */}
                         <td className={styles.td}>
                           <div className={styles.taskCell}>
-                            <span className={styles.taskName}>{claim.task_name}</span>
+                            <span className={styles.taskName}>
+                              {claim.task_name}
+                              {evidenceCount > 0 && (
+                                <span
+                                  className={styles.evidenceBadge}
+                                  title={`${evidenceCount} piece(s) of supporting evidence`}
+                                >
+                                  <Paperclip size={11} />
+                                  <span>{evidenceCount}</span>
+                                </span>
+                              )}
+                            </span>
                             <span className={styles.taskContext}>{claim.deliverable_name}</span>
                           </div>
                         </td>
@@ -391,6 +405,7 @@ export default function DailyWorkLogPage() {
 
       {/* Claim Details Modal */}
       <ClaimDetailsModal
+        projectId={projectId}
         isOpen={isDetailsModalOpen}
         onClose={() => setIsDetailsModalOpen(false)}
         claim={selectedClaim}

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { X, AlertCircle, Calendar } from "lucide-react";
 import { toast } from "react-toastify";
+import { parseIntegerField, parseNumericField, type NumericFieldValue } from "@/lib/forms";
 import styles from "./NewJobModal.module.css";
 
 export interface ProjectEnrolledUser {
@@ -74,8 +75,10 @@ export default function NewJobModal({
   const [title, setTitle] = useState("");
   const [picUid, setPicUid] = useState("");
   const [type, setType] = useState<"quantitative" | "qualitative">("quantitative");
-  const [minimalJobLevel, setMinimalJobLevel] = useState<number>(10);
-  const [estimatedHours, setEstimatedHours] = useState<number>(40);
+  // Empty by default and held as raw input, so the box can be cleared instead
+  // of snapping to a number the user never chose.
+  const [minimalJobLevel, setMinimalJobLevel] = useState<NumericFieldValue>("");
+  const [estimatedHours, setEstimatedHours] = useState<NumericFieldValue>("");
   const [startDate, setStartDate] = useState(defaultStartDate);
   const [endDate, setEndDate] = useState(defaultEndDate);
 
@@ -85,16 +88,13 @@ export default function NewJobModal({
       setJobCode(defaultJobCode);
       setTitle("");
       setType("quantitative");
-      setMinimalJobLevel(10);
-      setEstimatedHours(40);
+      setMinimalJobLevel("");
+      setEstimatedHours("");
       setStartDate(defaultStartDate);
       setEndDate(defaultEndDate);
-
-      if (enrolledUsers.length > 0) {
-        setPicUid(enrolledUsers[0].id);
-      } else {
-        setPicUid("");
-      }
+      // No preselected PIC: picking one is a deliberate choice, and the level
+      // rule means the first member in the list is often not eligible anyway.
+      setPicUid("");
     }
   }, [isOpen, defaultJobCode, defaultStartDate, defaultEndDate, enrolledUsers]);
 
@@ -103,9 +103,11 @@ export default function NewJobModal({
 
   // Selected PIC info for warning check
   const selectedPic = enrolledUsers.find((u) => u.id === picUid);
-  const isPicBelowMinLevel = selectedPic
-    ? selectedPic.skill_level < minimalJobLevel
-    : false;
+  const parsedMinimalJobLevel = parseIntegerField(minimalJobLevel);
+  const isPicBelowMinLevel =
+    selectedPic && parsedMinimalJobLevel !== null
+      ? selectedPic.skill_level < parsedMinimalJobLevel
+      : false;
 
   // Duration in calendar days from start and end dates
   const durationDays = (() => {
@@ -132,12 +134,29 @@ export default function NewJobModal({
       toast.error("Please select a Person in Charge (PIC).");
       return;
     }
-    if (minimalJobLevel < 1 || minimalJobLevel > 20) {
+    if (parsedMinimalJobLevel === null) {
+      toast.error("Please enter a Minimal Job Level.");
+      return;
+    }
+    if (parsedMinimalJobLevel < 1 || parsedMinimalJobLevel > 20) {
       toast.error("Minimal Job Level must be between 1 and 20.");
       return;
     }
-    if (estimatedHours <= 0) {
+    const parsedEstimatedHours = parseNumericField(estimatedHours);
+    if (parsedEstimatedHours === null) {
+      toast.error("Please enter the Billable Hours.");
+      return;
+    }
+    if (parsedEstimatedHours <= 0) {
       toast.error("Billable Hours must be greater than 0.");
+      return;
+    }
+    // The PIC owns the job, so they must be qualified for it. Task assignees
+    // inside the job are not level-gated.
+    if (isPicBelowMinLevel) {
+      toast.error(
+        `${selectedPic?.full_name} is level ${selectedPic?.skill_level} and cannot be the PIC of a level ${parsedMinimalJobLevel} job.`
+      );
       return;
     }
     if (!startDate) {
@@ -166,16 +185,14 @@ export default function NewJobModal({
       title: title.trim(),
       pic_uid: picUid,
       type,
-      minimal_job_level: minimalJobLevel,
-      estimated_hours: Number(estimatedHours),
+      minimal_job_level: parsedMinimalJobLevel,
+      estimated_hours: parsedEstimatedHours,
       start_date: startDate,
       end_date: endDate,
     };
 
-    // Trigger Toastify notification
-    toast.success(`Job "${jobCode.trim()}" created successfully!`);
-
-    // Submit and close
+    // No success toast here: the caller reports the real outcome once the API
+    // has answered, so announcing it now would lie whenever the request fails.
     onSubmit(newJob);
     onClose();
   };
@@ -273,23 +290,26 @@ export default function NewJobModal({
                 onChange={(e) => setPicUid(e.target.value)}
                 required
               >
-                {enrolledUsers.length === 0 ? (
-                  <option value="" disabled>
-                    No assigned users found in this project
+                {/* Always present, so an unselected PIC shows as unselected
+                    rather than the browser falling back to the first member. */}
+                <option value="" disabled>
+                  {enrolledUsers.length === 0
+                    ? "No assigned users found in this project"
+                    : "-- Select a Person in Charge --"}
+                </option>
+                {enrolledUsers.map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.full_name} - (Level {user.skill_level})
                   </option>
-                ) : (
-                  enrolledUsers.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.full_name} - (Level {user.skill_level})
-                    </option>
-                  ))
-                )}
+                ))}
               </select>
               {isPicBelowMinLevel && (
                 <div className={styles.warningNote}>
                   <AlertCircle size={14} />
                   <span>
-                    Selected PIC (Level {selectedPic?.skill_level}) is below the Minimal Job Level ({minimalJobLevel}).
+                    {selectedPic?.full_name} is level {selectedPic?.skill_level}, below this
+                    job&apos;s minimal level of {parsedMinimalJobLevel}. Pick a PIC at level{" "}
+                    {parsedMinimalJobLevel} or above, or lower the minimal job level.
                   </span>
                 </div>
               )}
@@ -306,11 +326,8 @@ export default function NewJobModal({
                 max={20}
                 className={styles.input}
                 value={minimalJobLevel}
-                onChange={(e) =>
-                  setMinimalJobLevel(
-                    Math.max(1, Math.min(20, parseInt(e.target.value) || 1))
-                  )
-                }
+                placeholder="e.g. 10"
+                onChange={(e) => setMinimalJobLevel(e.target.value)}
                 required
               />
             </div>
@@ -326,11 +343,7 @@ export default function NewJobModal({
                 step={0.5}
                 className={styles.input}
                 value={estimatedHours}
-                onChange={(e) =>
-                  setEstimatedHours(
-                    Math.max(1, parseFloat(e.target.value) || 1)
-                  )
-                }
+                onChange={(e) => setEstimatedHours(e.target.value)}
                 placeholder="e.g. 40"
                 required
               />
@@ -390,7 +403,16 @@ export default function NewJobModal({
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isPicBelowMinLevel}
+              title={
+                isPicBelowMinLevel
+                  ? "The selected PIC is below this job's minimal level"
+                  : "Create Job"
+              }
+            >
               Create Job
             </button>
           </div>
