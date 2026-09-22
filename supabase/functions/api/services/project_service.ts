@@ -1,10 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import EvidenceService, {
-  AttachmentInput,
-  AttachmentRecord,
-  UploadRequestFile,
-  UploadTarget,
-} from "./evidence_service.ts";
+import EvidenceService, { AttachmentInput, AttachmentRecord, UploadRequestFile, UploadTarget } from "./evidence_service.ts";
 
 export interface ProjectResponse {
   id: string;
