@@ -16,10 +16,17 @@ import {
   UserX,
   Clock,
   AlertCircle,
+  Upload,
+  Download,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import AddUserModal, { AddUserFormData } from "@/components/AddUserModal";
+import BulkUploadUsersModal from "@/components/BulkUploadUsersModal";
+import EditUserModal, { EditableUser } from "@/components/EditUserModal";
+import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
 import styles from "./admin-panel.module.css";
 
 export type WorkloadLevel = "low" | "moderate" | "high";
@@ -42,6 +49,7 @@ export interface AdminUserWithWorkload {
   full_name: string;
   email: string;
   skill_level: number;
+  is_admin?: boolean;
   workload: UserOverallWorkload;
 }
 
@@ -65,7 +73,13 @@ export default function AdminPanelPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<SortField>("full_name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const currentUserId = user?.id;
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
+  const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+  const [editingUser, setEditingUser] = useState<EditableUser | null>(null);
+  const [deletingUser, setDeletingUser] = useState<AdminUserWithWorkload | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Route guard: if authenticated user is not an admin, redirect to forbidden
   useEffect(() => {
@@ -109,6 +123,40 @@ export default function AdminPanelPage() {
         "Failed to create user. Please try again.";
       toast.error(msg);
       throw err;
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    if (isDownloadingTemplate) return;
+    setIsDownloadingTemplate(true);
+    try {
+      const res = await api.get("/users/template-url");
+      const url = res.data?.data?.url;
+      if (!url) throw new Error("No download link was returned.");
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err: unknown) {
+      const apiMessage = (err as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message;
+      toast.error(apiMessage || (err as Error)?.message || "Failed to download the template.");
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  };
+
+  const handleDeleteUser = async () => {
+    if (!deletingUser || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await api.delete(`/users/${deletingUser.id}`);
+      toast.success(`User "${deletingUser.full_name}" deleted successfully!`);
+      setDeletingUser(null);
+      await fetchUsers();
+    } catch (err: unknown) {
+      const apiMessage = (err as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message;
+      toast.error(apiMessage || (err as Error)?.message || "Failed to delete user.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -251,6 +299,27 @@ export default function AdminPanelPage() {
         <div className={styles.toolbarRight}>
           <button
             type="button"
+            className={styles.secondaryBtn}
+            onClick={handleDownloadTemplate}
+            disabled={isDownloadingTemplate}
+            title="Download the bulk-upload spreadsheet template"
+          >
+            <Download size={16} />
+            <span>{isDownloadingTemplate ? "Preparing..." : "Download Template"}</span>
+          </button>
+
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => setIsBulkUploadOpen(true)}
+            title="Import users from a filled-in template"
+          >
+            <Upload size={16} />
+            <span>Bulk Upload</span>
+          </button>
+
+          <button
+            type="button"
             className={styles.addUserBtn}
             onClick={() => setIsAddUserModalOpen(true)}
           >
@@ -327,13 +396,18 @@ export default function AdminPanelPage() {
                   {renderSortIcon("remaining_hours")}
                 </div>
               </th>
+
+              {/* Actions */}
+              <th className={styles.th} style={{ width: "150px", textAlign: "right" }}>
+                <span>Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody className={styles.tableBody}>
             {isLoading ? (
               /* Loading Buffer State */
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <div className={styles.loadingContainer}>
                     <div className={styles.loadingSpinner} />
                     <p className={styles.loadingText}>
@@ -345,7 +419,7 @@ export default function AdminPanelPage() {
             ) : error ? (
               /* Error State */
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <div className={styles.errorContainer}>
                     <AlertCircle size={32} color="#dc2626" />
                     <p className={styles.errorText}>{error}</p>
@@ -362,7 +436,7 @@ export default function AdminPanelPage() {
             ) : filteredAndSortedUsers.length === 0 ? (
               /* Empty State */
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <div className={styles.emptyState}>
                     <UserX size={36} className={styles.emptyIcon} />
                     <p className={styles.emptyTitle}>No users found</p>
@@ -444,6 +518,43 @@ export default function AdminPanelPage() {
                         </span>
                       </div>
                     </td>
+
+                    {/* Actions */}
+                    <td className={styles.td} style={{ textAlign: "right" }}>
+                      <div className={styles.rowActions}>
+                        <button
+                          type="button"
+                          className={styles.rowEditBtn}
+                          onClick={() =>
+                            setEditingUser({
+                              id: user.id,
+                              full_name: user.full_name,
+                              email: user.email,
+                              skill_level: user.skill_level,
+                              is_admin: user.is_admin,
+                            })
+                          }
+                          title="Edit this user"
+                        >
+                          <Pencil size={13} />
+                          <span>Edit</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className={styles.rowDeleteBtn}
+                          onClick={() => setDeletingUser(user)}
+                          disabled={user.id === currentUserId}
+                          title={
+                            user.id === currentUserId
+                              ? "You cannot delete your own account"
+                              : "Delete this user"
+                          }
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 );
               })
@@ -457,6 +568,36 @@ export default function AdminPanelPage() {
         isOpen={isAddUserModalOpen}
         onClose={() => setIsAddUserModalOpen(false)}
         onSubmit={handleAddUser}
+      />
+
+      {/* Bulk Upload Modal */}
+      <BulkUploadUsersModal
+        isOpen={isBulkUploadOpen}
+        onClose={() => setIsBulkUploadOpen(false)}
+        onImported={fetchUsers}
+      />
+
+      {/* Edit User Modal */}
+      <EditUserModal
+        isOpen={!!editingUser}
+        onClose={() => setEditingUser(null)}
+        user={editingUser}
+        isSelf={!!editingUser && editingUser.id === currentUserId}
+        onSuccess={fetchUsers}
+      />
+
+      {/* Delete confirmation. The API refuses the delete while the user still
+          holds live work, and surfaces exactly what is in the way. */}
+      <ConfirmDeleteModal
+        isOpen={!!deletingUser}
+        onClose={() => setDeletingUser(null)}
+        onConfirm={handleDeleteUser}
+        title="Delete User"
+        itemType="user"
+        itemCode={deletingUser?.email || ""}
+        itemName={deletingUser?.full_name || ""}
+        confirmBtnText="Delete User"
+        isDeleting={isDeleting}
       />
     </div>
   );

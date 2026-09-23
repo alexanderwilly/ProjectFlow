@@ -32,6 +32,49 @@ export interface CreateUserInput {
   is_admin?: boolean;
 }
 
+export interface UpdateUserInput {
+  full_name?: string;
+  email?: string;
+  skill_level?: number;
+  password?: string;
+  is_admin?: boolean;
+}
+
+/** One spreadsheet row, straight from the parser and not yet trusted. */
+export interface BulkUserRow {
+  full_name?: string;
+  email?: string;
+  password?: string;
+  skill_level?: number | string;
+  is_admin?: boolean | string;
+}
+
+export interface BulkUploadResult {
+  created: Array<{ row: number; email: string; full_name: string; is_admin: boolean }>;
+  skipped: Array<{ row: number; email: string; reason: string }>;
+}
+
+/**
+ * The five template column headers, in order.
+ *
+ * These mirror templates/template-users.xlsx exactly — that workbook is the
+ * source of truth, and scripts/upload-user-template.mjs refuses to publish it
+ * if the two ever drift apart. The uploader demands exactly this set: a
+ * missing or extra column fails the whole file rather than importing half.
+ */
+export const USER_TEMPLATE_HEADERS = [
+  "fullname",
+  "email",
+  "password",
+  "skill_level",
+  "is_admin",
+] as const;
+
+/** Where the template lives in the private "projectflow" bucket. */
+export const USER_TEMPLATE_PATH = "templates/users/template-users.xlsx";
+
+export const MIN_PASSWORD_LENGTH = 6;
+
 /**
  * Calculate total calendar days (inclusive) between two ISO date strings (e.g. YYYY-MM-DD).
  */
@@ -183,6 +226,17 @@ export class UserService {
       throw new Error("Skill level must be an integer between 1 and 20.");
     }
 
+    // Required, not defaulted. This used to fall back to a hard-coded shared
+    // password, which meant a row with a blank password silently produced an
+    // account whose credentials everyone knows.
+    const password = input.password ?? "";
+    if (!password) {
+      throw new Error("Please provide a Password for this user.");
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+    }
+
     // Check if user with email already exists in public.users
     const { data: existingUser } = await this.supabaseClient
       .from("users")
@@ -195,11 +249,10 @@ export class UserService {
     }
 
     // 1. Provision user via Supabase Auth Admin API
-    const tempPassword = input.password || "ProjectFlow@2026!";
     const { data: authData, error: authError } =
       await this.supabaseClient.auth.admin.createUser({
         email,
-        password: tempPassword,
+        password,
         email_confirm: true,
         user_metadata: {
           full_name: fullName,
@@ -257,6 +310,344 @@ export class UserService {
         workloadLabel: "Low Load",
       },
     };
+  }
+
+  /**
+   * Create many users from parsed spreadsheet rows.
+   *
+   * Every row is validated and created independently: one bad row does not
+   * cost the rest of the file. The caller gets back what was created and what
+   * was skipped, with a reason per skip.
+   */
+  async createUsersBulk(rows: BulkUserRow[]): Promise<BulkUploadResult> {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      throw new Error("The file contains no data rows.");
+    }
+
+    if (rows.length > 500) {
+      throw new Error("Please upload at most 500 rows at a time.");
+    }
+
+    const result: BulkUploadResult = { created: [], skipped: [] };
+
+    // Catches the same address twice in one file, which the per-row existence
+    // check cannot see (the first copy is not committed when the second is read).
+    const seenEmails = new Set<string>();
+
+    for (let i = 0; i < rows.length; i++) {
+      // +2 so the number matches the spreadsheet: row 1 is the header.
+      const rowNumber = i + 2;
+      const row = rows[i] || {};
+      const email = String(row.email ?? "").trim().toLowerCase();
+
+      try {
+        const isAdmin = UserService.parseAdminFlag(row.is_admin);
+
+        if (seenEmails.has(email)) {
+          throw new Error("Duplicate email within the uploaded file.");
+        }
+
+        const created = await this.createUser({
+          full_name: String(row.full_name ?? ""),
+          email,
+          password: String(row.password ?? ""),
+          skill_level: Number(row.skill_level),
+          is_admin: isAdmin,
+        });
+
+        seenEmails.add(email);
+        result.created.push({
+          row: rowNumber,
+          email: created.email,
+          full_name: created.full_name,
+          is_admin: !!created.is_admin,
+        });
+      } catch (error: any) {
+        result.skipped.push({
+          row: rowNumber,
+          email: email || "(blank)",
+          reason: error?.message || "Could not create this user.",
+        });
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * "Y"/"N" from the template, plus the values a spreadsheet is likely to turn
+   * them into. Anything else is a typo, not a default — better to reject the
+   * row than to quietly create a non-admin the file asked to be an admin.
+   */
+  private static parseAdminFlag(value: unknown): boolean {
+    if (typeof value === "boolean") return value;
+
+    const normalized = String(value ?? "").trim().toLowerCase();
+    if (["y", "yes", "true", "1"].includes(normalized)) return true;
+    if (["n", "no", "false", "0", ""].includes(normalized)) return false;
+
+    throw new Error(`"${value}" is not valid for Is Admin (Y/N). Use Y or N.`);
+  }
+
+  /**
+   * Update a user's profile, and mirror email/password changes into Supabase
+   * Auth. Editing only public.users would leave sign-in and the directory
+   * disagreeing about the address.
+   */
+  async updateUser(
+    actorUserId: string,
+    userId: string,
+    input: UpdateUserInput
+  ): Promise<AdminUserWithWorkload> {
+    const { data: existing } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, email, skill_level, is_admin")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!existing) {
+      const err: any = new Error("User not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const updates: Record<string, any> = {};
+    const authUpdates: Record<string, any> = {};
+
+    if (input.full_name !== undefined) {
+      const fullName = input.full_name.trim();
+      if (!fullName) throw new Error("Please provide the user's Full Name.");
+      updates.full_name = fullName;
+    }
+
+    if (input.email !== undefined) {
+      const email = input.email.trim().toLowerCase();
+      if (!email || !email.includes("@")) {
+        throw new Error("Please provide a valid Email Address.");
+      }
+
+      if (email !== existing.email) {
+        const { data: clash } = await this.supabaseClient
+          .from("users")
+          .select("id")
+          .eq("email", email)
+          .neq("id", userId)
+          .maybeSingle();
+
+        if (clash) throw new Error(`A user with email "${email}" already exists.`);
+
+        updates.email = email;
+        authUpdates.email = email;
+      }
+    }
+
+    if (input.skill_level !== undefined) {
+      const skillLevel = Math.round(Number(input.skill_level));
+      if (isNaN(skillLevel) || skillLevel < 1 || skillLevel > 20) {
+        throw new Error("Skill level must be an integer between 1 and 20.");
+      }
+      updates.skill_level = skillLevel;
+    }
+
+    // Blank means "leave the password alone", so only a filled field resets it.
+    if (input.password !== undefined && input.password !== "") {
+      if (input.password.length < MIN_PASSWORD_LENGTH) {
+        throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+      }
+      authUpdates.password = input.password;
+    }
+
+    if (input.is_admin !== undefined && !!input.is_admin !== !!existing.is_admin) {
+      await this.assertAdminFlagChangeAllowed(actorUserId, userId, !!input.is_admin);
+      updates.is_admin = !!input.is_admin;
+    }
+
+    if (Object.keys(updates).length === 0 && Object.keys(authUpdates).length === 0) {
+      throw new Error("No changes to save.");
+    }
+
+    // Auth first: if it fails the profile is untouched, which is the recoverable
+    // direction. The reverse would leave a directory row pointing at an address
+    // the user cannot sign in with.
+    if (Object.keys(authUpdates).length > 0) {
+      const { error: authError } = await this.supabaseClient.auth.admin.updateUserById(
+        userId,
+        authUpdates
+      );
+      if (authError) {
+        throw new Error(authError.message || "Failed to update the sign-in account.");
+      }
+    }
+
+    if (Object.keys(updates).length > 0) {
+      const { error: updateError } = await this.supabaseClient
+        .from("users")
+        .update(updates)
+        .eq("id", userId);
+
+      if (updateError) {
+        throw new Error(updateError.message || "Failed to update the user profile.");
+      }
+    }
+
+    const all = await this.getAllUsersWithWorkload();
+    const updated = all.find((u) => u.id === userId);
+    if (!updated) throw new Error("Failed to reload the updated user.");
+    return updated;
+  }
+
+  /**
+   * Admins sit outside the project role model: they cannot be project leaders,
+   * job PICs or members. Promoting someone who already holds a role would
+   * create exactly the state those rules exist to prevent, so it is refused
+   * until the role is handed over.
+   */
+  private async assertAdminFlagChangeAllowed(
+    actorUserId: string,
+    userId: string,
+    nextIsAdmin: boolean
+  ): Promise<void> {
+    if (actorUserId === userId) {
+      throw new Error("You cannot change your own administrator access.");
+    }
+
+    if (nextIsAdmin) {
+      const blockers = await this.describeProjectCommitments(userId);
+      if (blockers.length > 0) {
+        throw new Error(
+          `This user cannot be made an administrator while they ${blockers.join(", ")}. Hand that over first.`
+        );
+      }
+      return;
+    }
+
+    const { count } = await this.supabaseClient
+      .from("users")
+      .select("id", { count: "exact", head: true })
+      .eq("is_admin", true);
+
+    if ((count ?? 0) <= 1) {
+      throw new Error("This is the only administrator left — promote someone else first.");
+    }
+  }
+
+  /** Human-readable list of the project roles a user currently holds. */
+  private async describeProjectCommitments(userId: string): Promise<string[]> {
+    const [leads, pics, enrollments] = await Promise.all([
+      this.supabaseClient.from("projects").select("name").eq("project_leader_uid", userId),
+      this.supabaseClient.from("jobs").select("job_code").eq("pic_uid", userId),
+      this.supabaseClient.from("project_enrollments").select("project_id").eq("user_id", userId),
+    ]);
+
+    const blockers: string[] = [];
+    const leadNames = (leads.data || []).map((p: any) => p.name);
+    const picCodes = (pics.data || []).map((j: any) => j.job_code);
+
+    if (leadNames.length > 0) blockers.push(`lead ${leadNames.join(", ")}`);
+    if (picCodes.length > 0) blockers.push(`are PIC of ${picCodes.join(", ")}`);
+    if ((enrollments.data || []).length > 0) {
+      blockers.push(`are enrolled in ${(enrollments.data || []).length} project(s)`);
+    }
+
+    return blockers;
+  }
+
+  /**
+   * Permanently delete a user, but only once they hold no live commitments.
+   *
+   * Deleting someone mid-flight silently damages the project: jobs.pic_uid and
+   * tasks.assignee_uid are ON DELETE SET NULL, so a job would lose the person
+   * who validates its claims and open tasks would become unowned. Completed
+   * work is fine to leave behind — logs, claims, validations and
+   * tasks.assignee_name all keep the person's name.
+   */
+  async deleteUser(actorUserId: string, userId: string): Promise<{ id: string; message: string }> {
+    const { data: existing } = await this.supabaseClient
+      .from("users")
+      .select("id, full_name, is_admin")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!existing) {
+      const err: any = new Error("User not found.");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (actorUserId === userId) {
+      throw new Error("You cannot delete your own account.");
+    }
+
+    if (existing.is_admin) {
+      const { count } = await this.supabaseClient
+        .from("users")
+        .select("id", { count: "exact", head: true })
+        .eq("is_admin", true);
+
+      if ((count ?? 0) <= 1) {
+        throw new Error("This is the only administrator left — promote someone else first.");
+      }
+    }
+
+    const blockers = await this.describeDeletionBlockers(userId);
+    if (blockers.length > 0) {
+      throw new Error(
+        `${existing.full_name} still ${blockers.join("; ")}. Reassign that work before deleting the account.`
+      );
+    }
+
+    // Deleting the auth user cascades public.users (users.id references
+    // auth.users ON DELETE CASCADE), which in turn cascades their enrollments.
+    const { error } = await this.supabaseClient.auth.admin.deleteUser(userId);
+    if (error) {
+      throw new Error(error.message || "Failed to delete the user account.");
+    }
+
+    return { id: userId, message: `User "${existing.full_name}" deleted successfully` };
+  }
+
+  /**
+   * Live commitments that must be handed over before an account can go.
+   * Completed tasks are deliberately absent: that history is meant to survive.
+   */
+  private async describeDeletionBlockers(userId: string): Promise<string[]> {
+    const [leads, pics, openTasks, pendingValidations] = await Promise.all([
+      this.supabaseClient.from("projects").select("name").eq("project_leader_uid", userId),
+      this.supabaseClient.from("jobs").select("job_code").eq("pic_uid", userId),
+      this.supabaseClient
+        .from("tasks")
+        .select("task_code")
+        .eq("assignee_uid", userId)
+        .neq("status", "Completed"),
+      this.supabaseClient
+        .from("validations")
+        .select("task_code")
+        .eq("validator_uid", userId)
+        .eq("status", "pending"),
+    ]);
+
+    const blockers: string[] = [];
+    const leadNames = (leads.data || []).map((p: any) => p.name);
+    const picCodes = (pics.data || []).map((j: any) => j.job_code);
+    const taskCodes = (openTasks.data || []).map((t: any) => t.task_code);
+    const validationCodes = (pendingValidations.data || []).map((v: any) => v.task_code);
+
+    if (leadNames.length > 0) {
+      blockers.push(`leads ${leadNames.length} project(s): ${leadNames.join(", ")}`);
+    }
+    if (picCodes.length > 0) {
+      blockers.push(`is PIC of ${picCodes.length} job(s): ${picCodes.join(", ")}`);
+    }
+    if (taskCodes.length > 0) {
+      blockers.push(`is assigned ${taskCodes.length} unfinished task(s): ${taskCodes.join(", ")}`);
+    }
+    if (validationCodes.length > 0) {
+      blockers.push(
+        `is the validator on ${validationCodes.length} pending validation(s): ${validationCodes.join(", ")}`
+      );
+    }
+
+    return blockers;
   }
 }
 

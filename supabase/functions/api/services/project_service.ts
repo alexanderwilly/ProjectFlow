@@ -1743,7 +1743,7 @@ export class ProjectService {
     if (deliverableIds.length > 0) {
       const { data: rawTasks } = await this.supabaseClient
         .from("tasks")
-        .select("id, deliverable_id, task_code, name, weight, progress, status, start_date, end_date, assignee_uid")
+        .select("id, deliverable_id, task_code, name, weight, progress, status, start_date, end_date, assignee_uid, assignee_name")
         .in("deliverable_id", deliverableIds);
       tasks = rawTasks || [];
     }
@@ -2264,6 +2264,7 @@ export class ProjectService {
           progress,
           status,
           assignee_uid,
+          assignee_name,
           created_at,
           modified_at,
           assignee:users (
@@ -2338,7 +2339,9 @@ export class ProjectService {
             }
           : {
               id: t.assignee_uid || "",
-              full_name: "Unassigned",
+              // The account may have been deleted; the snapshot still names who
+              // did the work, which matters most on completed tasks.
+              full_name: t.assignee_name || "Unassigned",
               email: "",
               skill_level: 0,
             },
@@ -3466,6 +3469,9 @@ export class ProjectService {
         progress: 0,
         status: "Pending Start",
         assignee_uid,
+        // Snapshot of who was assigned. assignee_uid is ON DELETE SET NULL, so
+        // this is what keeps completed work attributable after the account goes.
+        assignee_name: await this.getUserName(assignee_uid),
         created_at: now,
         modified_at: now,
       })
@@ -3623,6 +3629,7 @@ export class ProjectService {
       end_date,
       weight,
       assignee_uid,
+      assignee_name: await this.getUserName(assignee_uid),
       modified_at: new Date().toISOString(),
     };
 

@@ -5,7 +5,8 @@ import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { supabaseClient } from "./db/supabase.ts";
 import AuthService from "./services/auth_service.ts";
-import UserService from "./services/user_service.ts";
+import UserService, { USER_TEMPLATE_PATH } from "./services/user_service.ts";
+import EvidenceService from "./services/evidence_service.ts";
 import ProjectService from "./services/project_service.ts";
 import { requireAuth, requireProjectLeader, requireAdmin, AuthenticatedRequest } from "./middleware/auth_middleware.ts";
 
@@ -37,6 +38,7 @@ app.use(cookieParser());
 const authService = new AuthService(supabaseClient);
 const userService = new UserService(supabaseClient);
 const projectService = new ProjectService(supabaseClient);
+const evidenceService = new EvidenceService(supabaseClient);
 
 // ==============================================================================
 // Authentication Routes
@@ -74,8 +76,9 @@ app.post("/api/auth/login", async (req: Request, res: Response): Promise<any> =>
       data: user,
     });
   } catch (error: any) {
+    console.error("Login failed:", error?.message);
     return res.status(401).json({
-      message: error.message || "Authentication failed",
+      message: "Invalid email or password.",
     });
   }
 });
@@ -197,6 +200,117 @@ const handleCreateUser = async (req: AuthenticatedRequest, res: Response): Promi
 
 app.post("/api/users", requireAuth, requireAdmin, handleCreateUser);
 app.post("/api/admin/users", requireAuth, requireAdmin, handleCreateUser);
+
+/**
+ * POST /api/admin/users/bulk
+ * Creates many users from spreadsheet rows parsed in the browser. Every field
+ * is validated again here, per row, and a bad row is skipped rather than
+ * failing the batch.
+ */
+const handleBulkCreateUsers = async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const { rows } = req.body;
+
+    const result = await userService.createUsersBulk(rows);
+
+    return res.status(200).json({
+      message: `${result.created.length} user(s) created, ${result.skipped.length} skipped`,
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to import users",
+    });
+  }
+};
+
+app.post("/api/users/bulk", requireAuth, requireAdmin, handleBulkCreateUsers);
+app.post("/api/admin/users/bulk", requireAuth, requireAdmin, handleBulkCreateUsers);
+
+/**
+ * GET /api/admin/users/template-url
+ * Short-lived signed URL for the bulk-upload template. The bucket is private,
+ * so this is the only way to hand the file to a browser.
+ */
+const handleGetUserTemplateUrl = async (_req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const url = await evidenceService.createDownloadUrl(USER_TEMPLATE_PATH, 300);
+
+    return res.status(200).json({
+      message: "Template link created",
+      data: { url, file_name: "template-users.xlsx" },
+    });
+  } catch (error: any) {
+    return res.status(404).json({
+      message:
+        "The user template has not been published yet. Run scripts/upload-user-template.mjs to upload templates/template-users.xlsx.",
+    });
+  }
+};
+
+app.get("/api/users/template-url", requireAuth, requireAdmin, handleGetUserTemplateUrl);
+app.get("/api/admin/users/template-url", requireAuth, requireAdmin, handleGetUserTemplateUrl);
+
+/**
+ * PATCH /api/admin/users/:userId
+ * Edit name, email, skill level, administrator access, and reset the password.
+ */
+const handleUpdateUser = async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const actorUserId = req.user!.id;
+    const userId = req.params.userId as string;
+    const { full_name, email, skill_level, password, is_admin } = req.body;
+
+    const updated = await userService.updateUser(actorUserId, userId, {
+      full_name,
+      email,
+      skill_level,
+      password,
+      is_admin,
+    });
+
+    return res.status(200).json({
+      message: `User "${updated.full_name}" updated successfully`,
+      data: updated,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to update user",
+    });
+  }
+};
+
+app.patch("/api/users/:userId", requireAuth, requireAdmin, handleUpdateUser);
+app.patch("/api/admin/users/:userId", requireAuth, requireAdmin, handleUpdateUser);
+
+/**
+ * DELETE /api/admin/users/:userId
+ * Permanent. Refused while the user still holds live commitments — see
+ * UserService.deleteUser for the exact conditions and why each one blocks.
+ */
+const handleDeleteUser = async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+  try {
+    const actorUserId = req.user!.id;
+    const userId = req.params.userId as string;
+
+    const result = await userService.deleteUser(actorUserId, userId);
+
+    return res.status(200).json({
+      message: result.message,
+      data: result,
+    });
+  } catch (error: any) {
+    const status = error.statusCode || 400;
+    return res.status(status).json({
+      message: error.message || "Failed to delete user",
+    });
+  }
+};
+
+app.delete("/api/users/:userId", requireAuth, requireAdmin, handleDeleteUser);
+app.delete("/api/admin/users/:userId", requireAuth, requireAdmin, handleDeleteUser);
 
 // ==============================================================================
 // Project Routes
