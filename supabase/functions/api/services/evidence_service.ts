@@ -11,8 +11,13 @@ import { SupabaseClient } from "@supabase/supabase-js";
  * Layout in the private "projectflow" bucket (IDs only — names live in the
  * database, so renaming a project/job/task never orphans a file):
  *
- *   {project_id}/{job_id}/{task_id}/claims/ClaimNo{n}/{uuid}-{file}
- *   {project_id}/{job_id}/{task_id}/validator_notes/ValidationNo{n}/{uuid}-{file}
+ *   projects/{project_id}/{job_id}/{task_id}/claims/ClaimNo{n}/{uuid}-{file}
+ *   projects/{project_id}/{job_id}/{task_id}/validator_notes/ValidationNo{n}/{uuid}-{file}
+ *
+ * The leading "projects/" keeps the bucket root a set of named namespaces
+ * rather than a pile of raw project UUIDs sitting next to "templates/". It also
+ * gives anything added later (exports, avatars) an obvious home, and gives a
+ * stable prefix to write storage policies against.
  */
 
 export const EVIDENCE_BUCKET = "projectflow";
@@ -102,12 +107,19 @@ export class EvidenceService {
     return cleaned || "file";
   }
 
+  /** Everything belonging to a project lives under this one namespace. */
+  static readonly EVIDENCE_ROOT = "projects";
+
+  private static taskPrefix(projectId: string, jobId: string, taskId: string): string {
+    return `${EvidenceService.EVIDENCE_ROOT}/${projectId}/${jobId}/${taskId}`;
+  }
+
   static claimPrefix(projectId: string, jobId: string, taskId: string, claimNo: number): string {
-    return `${projectId}/${jobId}/${taskId}/claims/ClaimNo${claimNo}`;
+    return `${EvidenceService.taskPrefix(projectId, jobId, taskId)}/claims/ClaimNo${claimNo}`;
   }
 
   static validationPrefix(projectId: string, jobId: string, taskId: string, validationNo: number): string {
-    return `${projectId}/${jobId}/${taskId}/validator_notes/ValidationNo${validationNo}`;
+    return `${EvidenceService.taskPrefix(projectId, jobId, taskId)}/validator_notes/ValidationNo${validationNo}`;
   }
 
   // ---------------------------------------------------------------------------
