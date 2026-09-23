@@ -428,6 +428,27 @@
   }
 }
 
+/* Tablet and below. The three toolbar actions need ~437px on their own, so
+   keeping them on the same row as the search starts starving it here. Give the
+   search the full first row and let the actions sit beneath it, right-aligned. */
+@media (max-width: 768px) {
+  .toolbar {
+    flex-wrap: wrap;
+    align-items: stretch;
+    row-gap: 0.6rem;
+  }
+
+  .toolbarLeft {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .toolbarRight {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 @media (max-width: 640px) {
   .container {
     padding: 1.25rem 1rem;
@@ -439,14 +460,15 @@
   }
 
   .toolbar {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.5rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
     width: 100%;
   }
 
   .toolbarLeft {
-    flex: 1;
+    flex: 1 1 auto;
+    width: 100%;
     min-width: 0;
     max-width: none;
   }
@@ -463,10 +485,21 @@
   }
 
   .toolbarRight {
-    flex-shrink: 0;
+    width: 100%;
+    gap: 0.5rem;
+    justify-content: stretch;
   }
 
-  .addUserBtn {
+  /* Share the row evenly and wrap onto a second line rather than overflowing.
+     min-width keeps each label intact instead of truncating it. */
+  .toolbarRight > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: fit-content;
+  }
+
+  .addUserBtn,
+  .secondaryBtn {
     padding: 0.55rem 0.75rem;
     font-size: 0.8125rem;
     gap: 0.35rem;
