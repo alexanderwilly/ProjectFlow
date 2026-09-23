@@ -411,6 +411,16 @@ export class UserService {
       throw err;
     }
 
+    // Administrators are peers, not subordinates: one admin may not edit
+    // another's profile, email, password or access. Editing yourself is fine.
+    if (existing.is_admin && existing.id !== actorUserId) {
+      const err: any = new Error(
+        `${existing.full_name} is an administrator. Administrators can only edit their own account.`
+      );
+      err.statusCode = 403;
+      throw err;
+    }
+
     const updates: Record<string, any> = {};
     const authUpdates: Record<string, any> = {};
 
@@ -511,23 +521,18 @@ export class UserService {
       throw new Error("You cannot change your own administrator access.");
     }
 
-    if (nextIsAdmin) {
-      const blockers = await this.describeProjectCommitments(userId);
-      if (blockers.length > 0) {
-        throw new Error(
-          `This user cannot be made an administrator while they ${blockers.join(", ")}. Hand that over first.`
-        );
-      }
-      return;
+    // Only promotion can reach here: updateUser already refuses any edit to
+    // another admin, and the line above refuses self-edits of the flag, so
+    // there is no path left that demotes an administrator.
+    if (!nextIsAdmin) {
+      throw new Error("Administrator access can only be removed by another administrator directly in Supabase.");
     }
 
-    const { count } = await this.supabaseClient
-      .from("users")
-      .select("id", { count: "exact", head: true })
-      .eq("is_admin", true);
-
-    if ((count ?? 0) <= 1) {
-      throw new Error("This is the only administrator left — promote someone else first.");
+    const blockers = await this.describeProjectCommitments(userId);
+    if (blockers.length > 0) {
+      throw new Error(
+        `This user cannot be made an administrator while they ${blockers.join(", ")}. Hand that over first.`
+      );
     }
   }
 
@@ -578,15 +583,16 @@ export class UserService {
       throw new Error("You cannot delete your own account.");
     }
 
+    // Only admins reach this endpoint, so "cannot delete yourself" plus
+    // "cannot delete another admin" means no administrator account is
+    // deletable from the app at all. Removing one is a deliberate act for the
+    // Supabase dashboard, not a two-click operation in the user list.
     if (existing.is_admin) {
-      const { count } = await this.supabaseClient
-        .from("users")
-        .select("id", { count: "exact", head: true })
-        .eq("is_admin", true);
-
-      if ((count ?? 0) <= 1) {
-        throw new Error("This is the only administrator left — promote someone else first.");
-      }
+      const err: any = new Error(
+        `${existing.full_name} is an administrator. Administrator accounts cannot be deleted here.`
+      );
+      err.statusCode = 403;
+      throw err;
     }
 
     const blockers = await this.describeDeletionBlockers(userId);

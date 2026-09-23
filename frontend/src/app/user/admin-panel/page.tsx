@@ -465,6 +465,13 @@ export default function AdminPanelPage() {
                   workloadLabel: "Low Load",
                 };
 
+                // Administrators are peers: you may edit yourself, but never
+                // another admin, and no admin account can be deleted here.
+                // The API enforces both — these just stop a doomed click.
+                const isSelf = user.id === currentUserId;
+                const canEdit = isSelf || !user.is_admin;
+                const canDelete = !isSelf && !user.is_admin;
+
                 return (
                   <tr key={user.id}>
                     {/* Full Name with Avatar */}
@@ -534,7 +541,14 @@ export default function AdminPanelPage() {
                               is_admin: user.is_admin,
                             })
                           }
-                          title="Edit this user"
+                          disabled={!canEdit}
+                          title={
+                            canEdit
+                              ? isSelf
+                                ? "Edit your own account"
+                                : "Edit this user"
+                              : "Administrators can only edit their own account"
+                          }
                         >
                           <Pencil size={13} />
                           <span>Edit</span>
@@ -544,10 +558,12 @@ export default function AdminPanelPage() {
                           type="button"
                           className={styles.rowDeleteBtn}
                           onClick={() => setDeletingUser(user)}
-                          disabled={user.id === currentUserId}
+                          disabled={!canDelete}
                           title={
-                            user.id === currentUserId
+                            isSelf
                               ? "You cannot delete your own account"
+                              : user.is_admin
+                              ? "Administrator accounts cannot be deleted here"
                               : "Delete this user"
                           }
                         >

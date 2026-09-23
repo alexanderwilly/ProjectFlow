@@ -239,6 +239,8 @@ export default function EditUserModal({
                 <span className={styles.toggleHint}>
                   {isSelf
                     ? "You cannot change your own administrator access."
+                    : isAdmin
+                    ? "Granting this is one-way here: once they are an administrator, no other administrator can edit, demote or delete their account. Removing it again means going into Supabase directly."
                     : "Administrators manage users and projects. They cannot be project leaders, job PICs or project members, so this cannot be granted while the user holds any project role."}
                 </span>
               </span>
