@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import styles from "./InviteMemberModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface User {
   id: string;
@@ -87,6 +88,9 @@ export default function InviteMemberModal({
       setIsSubmitting(false);
     }
   }, [isOpen, availableUsers]);
+
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
 
   if (!isOpen) return null;
 

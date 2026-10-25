@@ -5,8 +5,9 @@ import { X, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
-import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
+import { parseIntegerField, type NumericFieldValue, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./EditDeliverableModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface EditDeliverableFormData {
   id: string;
@@ -68,6 +69,9 @@ export default function EditDeliverableModal({
     }
   }, [isOpen, initialData]);
 
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
+
   if (!isOpen) return null;
 
   // Handle form submission
@@ -84,8 +88,8 @@ export default function EditDeliverableModal({
       toast.error("Please enter a Workload Weight.");
       return;
     }
-    if (weightNum <= 0 || weightNum > 100) {
-      toast.error("Please enter a valid workload weight percentage between 1 and 100.");
+    if (!Number.isInteger(weightNum) || weightNum <= 0 || weightNum > 100) {
+      toast.error("Workload weight must be a whole-number percentage between 1 and 100.");
       return;
     }
 
@@ -213,6 +217,7 @@ export default function EditDeliverableModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. State Machine & Scene Transition Manager"
+              maxLength={NAME_MAX_LENGTH}
               required
               autoFocus
               disabled={isSubmitting || isDeleting}

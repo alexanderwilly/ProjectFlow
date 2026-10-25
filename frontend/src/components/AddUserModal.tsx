@@ -3,8 +3,9 @@
 import React, { useState, useEffect } from "react";
 import { X, Eye, EyeOff } from "lucide-react";
 import { toast } from "react-toastify";
-import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
+import { parseIntegerField, type NumericFieldValue, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./AddUserModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface AddUserFormData {
   full_name: string;
@@ -42,6 +43,9 @@ export default function AddUserModal({
     }
   }, [isOpen]);
 
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -67,8 +71,8 @@ export default function AddUserModal({
       toast.error("Please enter a Skill Level.");
       return;
     }
-    if (parsedSkillLevel < 1 || parsedSkillLevel > 20) {
-      toast.error("Skill level must be an integer between 1 and 20.");
+    if (!Number.isInteger(parsedSkillLevel) || parsedSkillLevel < 1 || parsedSkillLevel > 20) {
+      toast.error("Skill level must be a whole number between 1 and 20.");
       return;
     }
 
@@ -130,6 +134,7 @@ export default function AddUserModal({
               type="text"
               className={styles.input}
               placeholder="e.g. John Doe"
+              maxLength={NAME_MAX_LENGTH}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               disabled={isSubmitting}
@@ -148,6 +153,7 @@ export default function AddUserModal({
               type="email"
               className={styles.input}
               placeholder="e.g. john.doe@example.com"
+              maxLength={NAME_MAX_LENGTH}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={isSubmitting}

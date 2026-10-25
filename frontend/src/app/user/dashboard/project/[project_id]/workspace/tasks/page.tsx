@@ -23,6 +23,7 @@ import { uploadClaimAttachments } from "@/lib/attachments";
 import { useProjectLock } from "@/contexts/ProjectLockContext";
 import { lockTooltip, resolveLockReason } from "@/lib/locks";
 import styles from "./tasks.module.css";
+import { NAME_MAX_LENGTH } from "@/lib/forms";
 
 export interface WorkspaceSubtask {
   id: string;
@@ -906,6 +907,7 @@ export default function MyTasksWorkspacePage() {
                                                           type="text"
                                                           className={styles.inlineEditInput}
                                                           value={editingSubtaskName}
+                                                          maxLength={NAME_MAX_LENGTH}
                                                           onChange={(e) =>
                                                             setEditingSubtaskName(e.target.value)
                                                           }
@@ -1007,6 +1009,7 @@ export default function MyTasksWorkspacePage() {
                                                     type="text"
                                                     className={styles.newSubtaskInput}
                                                     placeholder="Enter subtask name..."
+                                                    maxLength={NAME_MAX_LENGTH}
                                                     value={newSubtaskName}
                                                     onChange={(e) =>
                                                       setNewSubtaskName(e.target.value)

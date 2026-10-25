@@ -6,8 +6,9 @@ import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
 import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
-import { parseIntegerField, parseNumericField, type NumericFieldValue } from "@/lib/forms";
+import { parseIntegerField, parseNumericField, type NumericFieldValue, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./EditJobModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface EditJobFormData {
   job_code: string;
@@ -119,6 +120,9 @@ export default function EditJobModal({
     }
   }, [isOpen, initialData]);
 
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
+
   if (!isOpen) return null;
 
   // Selected PIC info for warning check
@@ -155,8 +159,8 @@ export default function EditJobModal({
       toast.error("Please enter a Minimal Job Level.");
       return;
     }
-    if (parsedMinimalJobLevel < 1 || parsedMinimalJobLevel > 20) {
-      toast.error("Minimal Job Level must be between 1 and 20.");
+    if (!Number.isInteger(parsedMinimalJobLevel) || parsedMinimalJobLevel < 1 || parsedMinimalJobLevel > 20) {
+      toast.error("Minimal Job Level must be a whole number between 1 and 20.");
       return;
     }
     const parsedEstimatedHours = parseNumericField(estimatedHours);
@@ -166,6 +170,10 @@ export default function EditJobModal({
     }
     if (parsedEstimatedHours <= 0) {
       toast.error("Billable Hours must be greater than 0.");
+      return;
+    }
+    if (!Number.isInteger(parsedEstimatedHours)) {
+      toast.error("Billable Hours must be a whole number.");
       return;
     }
     if (isPicBelowMinLevel) {
@@ -349,6 +357,7 @@ export default function EditJobModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Core Game Engine Architecture"
+                maxLength={NAME_MAX_LENGTH}
                 disabled={isSubmitting}
                 required
                 autoFocus
@@ -421,7 +430,7 @@ export default function EditJobModal({
               <input
                 type="number"
                 min={1}
-                step={0.5}
+                step={1}
                 className={styles.input}
                 value={estimatedHours}
                 onChange={(e) => setEstimatedHours(e.target.value)}

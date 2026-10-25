@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import AttachmentPicker from "@/components/AttachmentPicker";
 import { parseNumericField, type NumericFieldValue } from "@/lib/forms";
 import styles from "./SubmitClaimModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface SubmitClaimPayload {
   taskId: string;
@@ -55,6 +56,9 @@ export default function SubmitClaimModal({
       setIsSubmitting(false);
     }
   }, [isOpen]);
+
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
 
   if (!isOpen || !task) return null;
 

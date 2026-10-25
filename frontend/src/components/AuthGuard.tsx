@@ -3,16 +3,27 @@
 import { useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import ServerUnavailable from '@/components/ServerUnavailable';
 
 export default function AuthGuard({ children }: { children: ReactNode }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, serverUnavailable, retrySession } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (!isLoading && !user) {
+    // Only a confirmed sign-out goes to the sign-in page; an outage stays here
+    // so the user can retry and keep their place.
+    if (!isLoading && !user && !serverUnavailable) {
       router.replace('/sign-in');
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading, serverUnavailable, router]);
+
+  if (!isLoading && serverUnavailable) {
+    return (
+      <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <ServerUnavailable onRetry={retrySession} />
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (

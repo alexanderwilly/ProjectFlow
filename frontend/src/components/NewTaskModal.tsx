@@ -5,8 +5,9 @@ import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
-import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
+import { parseIntegerField, type NumericFieldValue, CODE_MAX_LENGTH, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./NewTaskModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface NewTaskFormData {
   task_code: string;
@@ -26,6 +27,8 @@ interface NewTaskModalProps {
   deliverableCode: string;
   deliverableName: string;
   defaultTaskCode: string;
+  /** Earliest allowed start: tasks sit inside their job's timeline. */
+  jobStartDate?: string;
   projectEndDate?: string;
   enrolledUsers?: ProjectEnrolledUser[];
   onSuccess?: () => void | Promise<void>;
@@ -41,6 +44,7 @@ export default function NewTaskModal({
   deliverableCode,
   deliverableName,
   defaultTaskCode,
+  jobStartDate,
   projectEndDate,
   enrolledUsers = [],
   onSuccess,
@@ -48,6 +52,8 @@ export default function NewTaskModal({
 }: NewTaskModalProps) {
   // Get today's ISO date string
   const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
+  // A new task can't start in the past or before its job starts.
+  const earliestStart = jobStartDate && jobStartDate > todayStr ? jobStartDate : todayStr;
 
   // Compute default end date (today + 7 days, capped at projectEndDate if applicable)
   const defaultEndDateStr = useMemo(() => {
@@ -63,7 +69,7 @@ export default function NewTaskModal({
   // Form State
   const [taskCode, setTaskCode] = useState(defaultTaskCode);
   const [name, setName] = useState("");
-  const [startDate, setStartDate] = useState(todayStr);
+  const [startDate, setStartDate] = useState(earliestStart);
   const [endDate, setEndDate] = useState(defaultEndDateStr);
   const [weight, setWeight] = useState<NumericFieldValue>("");
   const [assigneeUid, setAssigneeUid] = useState("");
@@ -74,14 +80,17 @@ export default function NewTaskModal({
     if (isOpen) {
       setTaskCode(defaultTaskCode);
       setName("");
-      setStartDate(todayStr);
-      setEndDate(defaultEndDateStr);
+      setStartDate(earliestStart);
+      setEndDate(defaultEndDateStr < earliestStart ? earliestStart : defaultEndDateStr);
       setWeight("");
       setIsSubmitting(false);
       // No preselected assignee: choosing who does the work is deliberate.
       setAssigneeUid("");
     }
-  }, [isOpen, defaultTaskCode, todayStr, defaultEndDateStr, enrolledUsers]);
+  }, [isOpen, defaultTaskCode, earliestStart, defaultEndDateStr, enrolledUsers]);
+
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
 
   if (!isOpen) return null;
 
@@ -114,6 +123,11 @@ export default function NewTaskModal({
       return;
     }
 
+    if (jobStartDate && startDate < jobStartDate) {
+      toast.error(`Start Date cannot be before the job starts (${jobStartDate}).`);
+      return;
+    }
+
     if (endDate < startDate) {
       toast.error("End Date must be on or after Start Date.");
       return;
@@ -129,8 +143,8 @@ export default function NewTaskModal({
       toast.error("Please enter a Task Weight.");
       return;
     }
-    if (parsedWeight < 1 || parsedWeight > 10) {
-      toast.error("Task weight must be an integer between 1 and 10.");
+    if (!Number.isInteger(parsedWeight) || parsedWeight < 1 || parsedWeight > 10) {
+      toast.error("Task weight must be a whole number between 1 and 10.");
       return;
     }
 
@@ -215,6 +229,7 @@ export default function NewTaskModal({
                 value={taskCode}
                 onChange={(e) => setTaskCode(e.target.value)}
                 placeholder="e.g. TASK1"
+                maxLength={CODE_MAX_LENGTH}
                 required
               />
             </div>
@@ -248,6 +263,7 @@ export default function NewTaskModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Implement Finite State Machine Router"
+                maxLength={NAME_MAX_LENGTH}
                 required
                 autoFocus
               />
@@ -262,7 +278,7 @@ export default function NewTaskModal({
                 type="date"
                 className={styles.input}
                 value={startDate}
-                min={todayStr}
+                min={earliestStart}
                 max={projectEndDate || undefined}
                 onChange={(e) => {
                   setStartDate(e.target.value);
@@ -283,7 +299,7 @@ export default function NewTaskModal({
                 type="date"
                 className={styles.input}
                 value={endDate}
-                min={startDate || todayStr}
+                min={startDate || earliestStart}
                 max={projectEndDate || undefined}
                 onChange={(e) => setEndDate(e.target.value)}
                 required

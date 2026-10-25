@@ -6,6 +6,8 @@ import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
 import styles from "./EditProjectModal.module.css";
+import { NAME_MAX_LENGTH } from "@/lib/forms";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface EditProjectFormData {
   name: string;
@@ -89,6 +91,9 @@ export default function EditProjectModal({
         });
     }
   }, [isOpen, initialData]);
+
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
 
   if (!isOpen) return null;
 
@@ -228,6 +233,7 @@ export default function EditProjectModal({
               type="text"
               className={styles.input}
               placeholder="e.g. CyberSentinel AI Threat Detection"
+              maxLength={NAME_MAX_LENGTH}
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={isSubmitting || isDeleting}

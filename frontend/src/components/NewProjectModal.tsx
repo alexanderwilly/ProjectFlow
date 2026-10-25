@@ -5,6 +5,8 @@ import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import styles from "./NewProjectModal.module.css";
+import { NAME_MAX_LENGTH } from "@/lib/forms";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface NewProjectFormData {
   name: string;
@@ -73,6 +75,9 @@ export default function NewProjectModal({
         });
     }
   }, [isOpen, todayStr, defaultEndDateStr]);
+
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -165,6 +170,7 @@ export default function NewProjectModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Arcane Sweeper"
+              maxLength={NAME_MAX_LENGTH}
               required
               autoFocus
             />

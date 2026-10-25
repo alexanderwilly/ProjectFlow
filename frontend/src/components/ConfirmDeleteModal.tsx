@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React from "react";
 import { AlertTriangle, Trash2, X } from "lucide-react";
 import styles from "./ConfirmDeleteModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface ConfirmDeleteModalProps {
   isOpen: boolean;
@@ -31,16 +32,8 @@ export default function ConfirmDeleteModal({
   confirmBtnText = "Delete Job",
   isDeleting = false,
 }: ConfirmDeleteModalProps) {
-  // Handle ESC key to close
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen && !isDeleting) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, isDeleting, onClose]);
+  // Escape closes only this dialog, even when it sits over an edit modal.
+  useEscapeKey(onClose, isOpen && !isDeleting);
 
   if (!isOpen) return null;
 

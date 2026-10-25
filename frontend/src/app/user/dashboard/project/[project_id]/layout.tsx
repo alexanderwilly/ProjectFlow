@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import LeftNavigationBar from "@/components/LeftNavigationBar";
 import ProjectReadOnlyBanner from "@/components/ProjectReadOnlyBanner";
+import ServerUnavailable from "@/components/ServerUnavailable";
 import { ProjectLockProvider } from "@/contexts/ProjectLockContext";
 import type { ProjectLock } from "@/lib/locks";
 import styles from "./layout.module.css";
@@ -30,6 +31,9 @@ export default async function ProjectLayout({
   // Resolved from the same /access call that guards the route, so the lock can
   // never drift from what the API will actually enforce on a write.
   let lock: ProjectLock | null = null;
+  // An unreachable backend says nothing about project access, so it shows the
+  // outage notice (with a retry) instead of "forbidden".
+  let serverUnavailable = false;
 
   try {
     const res = await fetch(`${backendUrl}/api/projects/${project_id}/access`, {
@@ -43,20 +47,28 @@ export default async function ProjectLayout({
       redirect("/sign-in");
     }
 
-    if (!res.ok) {
-      // 403 Forbidden or 404 Project Not Found -> redirect to forbidden page
-      redirect("/user/forbidden");
-    }
+    if (res.status >= 500) {
+      serverUnavailable = true;
+    } else {
+      if (!res.ok) {
+        // 403 Forbidden or 404 Project Not Found -> redirect to forbidden page
+        redirect("/user/forbidden");
+      }
 
-    const body = await res.json();
-    lock = body?.data?.lock ?? null;
+      const body = await res.json();
+      lock = body?.data?.lock ?? null;
+    }
   } catch (error: any) {
     // Next.js redirection throws an error with digest starting with NEXT_REDIRECT
     if (error?.digest?.startsWith("NEXT_REDIRECT")) {
       throw error;
     }
     console.error("Project access verification error:", error);
-    redirect("/user/forbidden");
+    serverUnavailable = true;
+  }
+
+  if (serverUnavailable) {
+    return <ServerUnavailable />;
   }
 
   return (

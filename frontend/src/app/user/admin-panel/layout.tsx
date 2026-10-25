@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import ServerUnavailable from "@/components/ServerUnavailable";
 
 /**
  * Guards the admin panel: only administrators (is_admin = true) may access the admin panel.
@@ -19,6 +20,10 @@ export default async function AdminPanelLayout({
 
   const backendUrl = process.env.BACKEND_INTERNAL_URL || "http://localhost:8000";
 
+  // An unreachable backend says nothing about whether this user is an admin,
+  // so it shows the outage notice (with a retry) instead of "forbidden".
+  let serverUnavailable = false;
+
   try {
     const res = await fetch(`${backendUrl}/api/auth/me`, {
       headers: {
@@ -31,15 +36,19 @@ export default async function AdminPanelLayout({
       redirect("/sign-in");
     }
 
-    if (!res.ok) {
-      redirect("/user/forbidden");
-    }
+    if (res.status >= 500) {
+      serverUnavailable = true;
+    } else {
+      if (!res.ok) {
+        redirect("/user/forbidden");
+      }
 
-    const body = await res.json();
-    const isAdmin = !!body?.data?.is_admin;
+      const body = await res.json();
+      const isAdmin = !!body?.data?.is_admin;
 
-    if (!isAdmin) {
-      redirect("/user/forbidden");
+      if (!isAdmin) {
+        redirect("/user/forbidden");
+      }
     }
   } catch (error: any) {
     // Next.js redirection throws an error with digest starting with NEXT_REDIRECT
@@ -47,7 +56,11 @@ export default async function AdminPanelLayout({
       throw error;
     }
     console.error("Admin panel access verification error:", error);
-    redirect("/user/forbidden");
+    serverUnavailable = true;
+  }
+
+  if (serverUnavailable) {
+    return <ServerUnavailable />;
   }
 
   return <>{children}</>;

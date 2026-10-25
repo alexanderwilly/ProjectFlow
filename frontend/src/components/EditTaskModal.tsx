@@ -6,8 +6,9 @@ import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
 import { ProjectEnrolledUser } from "@/components/NewJobModal";
 import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
-import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
+import { parseIntegerField, type NumericFieldValue, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./EditTaskModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface EditTaskFormData {
   id: string;
@@ -36,6 +37,8 @@ interface EditTaskModalProps {
     weight: number;
     assignee_uid: string;
   };
+  /** Earliest allowed start: tasks sit inside their job's timeline. */
+  jobStartDate?: string;
   projectEndDate?: string;
   enrolledUsers?: ProjectEnrolledUser[];
   onSuccess?: () => void | Promise<void>;
@@ -51,6 +54,7 @@ export default function EditTaskModal({
   deliverableCode,
   deliverableName,
   initialData,
+  jobStartDate,
   projectEndDate,
   enrolledUsers = [],
   onSuccess,
@@ -84,6 +88,9 @@ export default function EditTaskModal({
     }
   }, [isOpen, initialData]);
 
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
+
   if (!isOpen) return null;
 
   // Form Submit Handler
@@ -110,6 +117,11 @@ export default function EditTaskModal({
       return;
     }
 
+    if (jobStartDate && startDate < jobStartDate) {
+      toast.error(`Start Date cannot be before the job starts (${jobStartDate}).`);
+      return;
+    }
+
     if (projectEndDate && endDate > projectEndDate) {
       toast.error(
         `End Date cannot exceed overall project deadline (${projectEndDate}).`
@@ -122,8 +134,8 @@ export default function EditTaskModal({
       toast.error("Please enter a Task Weight.");
       return;
     }
-    if (parsedWeight < 1 || parsedWeight > 10) {
-      toast.error("Task weight must be an integer between 1 and 10.");
+    if (!Number.isInteger(parsedWeight) || parsedWeight < 1 || parsedWeight > 10) {
+      toast.error("Task weight must be a whole number between 1 and 10.");
       return;
     }
 
@@ -284,6 +296,7 @@ export default function EditTaskModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Implement Finite State Machine Router"
+                maxLength={NAME_MAX_LENGTH}
                 required
                 autoFocus
                 disabled={isSubmitting || isDeleting}
@@ -299,6 +312,7 @@ export default function EditTaskModal({
                 type="date"
                 className={styles.input}
                 value={startDate}
+                min={jobStartDate || undefined}
                 max={projectEndDate || undefined}
                 onChange={(e) => {
                   setStartDate(e.target.value);

@@ -4,8 +4,9 @@ import React, { useEffect, useState } from "react";
 import { X, Mail, Award, KeyRound, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
-import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
+import { parseIntegerField, type NumericFieldValue, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./EditUserModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface EditableUser {
   id: string;
@@ -52,6 +53,9 @@ export default function EditUserModal({
     }
   }, [isOpen, user]);
 
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
+
   if (!isOpen || !user) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -73,8 +77,8 @@ export default function EditUserModal({
       toast.error("Please enter a Skill Level.");
       return;
     }
-    if (parsedSkillLevel < 1 || parsedSkillLevel > 20) {
-      toast.error("Skill level must be an integer between 1 and 20.");
+    if (!Number.isInteger(parsedSkillLevel) || parsedSkillLevel < 1 || parsedSkillLevel > 20) {
+      toast.error("Skill level must be a whole number between 1 and 20.");
       return;
     }
 
@@ -139,6 +143,7 @@ export default function EditUserModal({
             </label>
             <input
               id="editUserName"
+              maxLength={NAME_MAX_LENGTH}
               type="text"
               className={styles.input}
               value={fullName}
@@ -156,6 +161,7 @@ export default function EditUserModal({
               <Mail size={16} className={styles.inputIcon} />
               <input
                 id="editUserEmail"
+                maxLength={NAME_MAX_LENGTH}
                 type="email"
                 className={styles.input}
                 value={email}

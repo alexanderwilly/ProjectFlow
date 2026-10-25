@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, type KeyboardEvent, type AriaAttributes } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -143,6 +143,21 @@ export default function DashboardPage() {
   };
 
   // Handle sorting logic
+  // Sortable headers work from the keyboard too: Tab to a header, then Enter or Space.
+  const sortableProps = (field: SortField) => ({
+    onClick: () => handleSort(field),
+    onKeyDown: (e: KeyboardEvent<HTMLTableCellElement>) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handleSort(field);
+      }
+    },
+    tabIndex: 0,
+    'aria-sort': (sortField === field
+      ? sortDirection === 'asc' ? 'ascending' : 'descending'
+      : 'none') as AriaAttributes['aria-sort'],
+  });
+
   const handleSort = (field: SortField) => {
     if (sortField === field) {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
@@ -344,7 +359,7 @@ export default function DashboardPage() {
             {/* Interactive Headers */}
             <div
               className={`${styles.colTitle} ${styles.sortableHeader}`}
-              onClick={() => handleSort('title')}
+              {...sortableProps('title')}
               title="Sort by Project Name"
             >
               <span>PROJECT</span>
@@ -352,7 +367,7 @@ export default function DashboardPage() {
             </div>
             <div
               className={`${styles.colLeader} ${styles.sortableHeader}`}
-              onClick={() => handleSort('projectLeader')}
+              {...sortableProps('projectLeader')}
               title="Sort by Project Leader"
             >
               <span>PROJECT LEADER</span>
@@ -360,7 +375,7 @@ export default function DashboardPage() {
             </div>
             <div
               className={`${styles.colDate} ${styles.sortableHeader}`}
-              onClick={() => handleSort('startDate')}
+              {...sortableProps('startDate')}
               title="Sort by Start Date"
             >
               <span>START DATE</span>
@@ -368,7 +383,7 @@ export default function DashboardPage() {
             </div>
             <div
               className={`${styles.colDate} ${styles.sortableHeader}`}
-              onClick={() => handleSort('endDate')}
+              {...sortableProps('endDate')}
               title="Sort by End Date"
             >
               <span>END DATE</span>

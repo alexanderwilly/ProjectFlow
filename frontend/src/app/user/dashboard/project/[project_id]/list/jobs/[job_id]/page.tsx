@@ -27,6 +27,7 @@ import EditDeliverableModal from "@/components/EditDeliverableModal";
 import EditTaskModal from "@/components/EditTaskModal";
 import { useProjectLock } from "@/contexts/ProjectLockContext";
 import { lockTooltip, resolveLockReason } from "@/lib/locks";
+import { nextFreeCode } from "@/lib/forms";
 import styles from "./job-detail.module.css";
 
 export interface EnrichedDeliverableTask {
@@ -192,11 +193,6 @@ export default function JobDetailPage() {
   const allDeliverables: EnrichedJobDeliverable[] = useMemo(() => {
     return jobDetail?.deliverables || [];
   }, [jobDetail]);
-
-  // Total tasks across all deliverables in this job
-  const totalTasksInJob = useMemo(() => {
-    return allDeliverables.reduce((sum, d) => sum + d.tasks.length, 0);
-  }, [allDeliverables]);
 
   const jobProgress = jobDetail?.jobProgress ?? 0;
 
@@ -635,7 +631,7 @@ export default function JobDetailPage() {
         jobId={jobId}
         jobCode={jobDetail.job_code}
         jobTitle={jobDetail.title}
-        defaultDeliverableCode={`OUT${allDeliverables.length + 1}`}
+        defaultDeliverableCode={nextFreeCode("OUT", allDeliverables.map((d) => d.deliverable_code))}
         onSuccess={fetchJobDetail}
       />
 
@@ -649,7 +645,8 @@ export default function JobDetailPage() {
           deliverableId={activeDeliverableForTask.id}
           deliverableCode={activeDeliverableForTask.deliverable_code}
           deliverableName={activeDeliverableForTask.name}
-          defaultTaskCode={`TASK${totalTasksInJob + 1}`}
+          defaultTaskCode={nextFreeCode("TASK", allDeliverables.flatMap((d) => d.tasks.map((t) => t.task_code)))}
+          jobStartDate={jobDetail?.start_date || undefined}
           projectEndDate={effectiveTaskMaxDate}
           enrolledUsers={enrolledMembers}
           onSuccess={fetchJobDetail}
@@ -714,6 +711,7 @@ export default function JobDetailPage() {
           deliverableId={editingTask.deliverable.id}
           deliverableCode={editingTask.deliverable.deliverable_code}
           deliverableName={editingTask.deliverable.name}
+          jobStartDate={jobDetail?.start_date || undefined}
           projectEndDate={effectiveTaskMaxDate}
           initialData={{
             id: editingTask.task.id,

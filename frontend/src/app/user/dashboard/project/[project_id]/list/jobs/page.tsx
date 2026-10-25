@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, type KeyboardEvent, type AriaAttributes } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -24,6 +24,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import NewJobModal, { NewJobFormData, ProjectEnrolledUser } from "@/components/NewJobModal";
 import { useProjectLock } from "@/contexts/ProjectLockContext";
 import { lockTooltip, resolveLockReason } from "@/lib/locks";
+import { nextFreeCode } from "@/lib/forms";
 import styles from "./jobs.module.css";
 
 export interface EnrichedJob {
@@ -131,6 +132,21 @@ export default function JobListPage() {
   };
 
   // Handle Sort Toggle
+  // Sortable headers work from the keyboard too: Tab to a header, then Enter or Space.
+  const sortableProps = (field: SortField) => ({
+    onClick: () => handleSort(field),
+    onKeyDown: (e: KeyboardEvent<HTMLTableCellElement>) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleSort(field);
+      }
+    },
+    tabIndex: 0,
+    "aria-sort": (sortField === field
+      ? sortDirection === "asc" ? "ascending" : "descending"
+      : "none") as AriaAttributes["aria-sort"],
+  });
+
   const handleSort = (field: SortField) => {
     if (sortField === field) {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
@@ -352,7 +368,7 @@ export default function JobListPage() {
                 {/* Sortable: PIC */}
                 <th
                   className={`${styles.th} ${styles.sortableHeader}`}
-                  onClick={() => handleSort("pic")}
+                  {...sortableProps("pic")}
                   title="Sort by PIC"
                 >
                   <div className={styles.sortContent}>
@@ -365,7 +381,7 @@ export default function JobListPage() {
                 <th
                   className={`${styles.th} ${styles.sortableHeader}`}
                   style={{ textAlign: "center" }}
-                  onClick={() => handleSort("level")}
+                  {...sortableProps("level")}
                   title="Sort by Min Level"
                 >
                   <div className={styles.sortContent} style={{ justifyContent: "center", width: "100%" }}>
@@ -377,7 +393,7 @@ export default function JobListPage() {
                 {/* Sortable: Billable Hours */}
                 <th
                   className={`${styles.th} ${styles.sortableHeader}`}
-                  onClick={() => handleSort("est_hours")}
+                  {...sortableProps("est_hours")}
                   title="Sort by Billable Hours"
                 >
                   <div className={styles.sortContent}>
@@ -389,7 +405,7 @@ export default function JobListPage() {
                 {/* Sortable: Remaining Hours */}
                 <th
                   className={`${styles.th} ${styles.sortableHeader}`}
-                  onClick={() => handleSort("rem_hours")}
+                  {...sortableProps("rem_hours")}
                   title="Sort by Remaining Hours"
                 >
                   <div className={styles.sortContent}>
@@ -688,7 +704,7 @@ export default function JobListPage() {
         onClose={() => setIsNewJobModalOpen(false)}
         projectId={projectId}
         projectName={projectName}
-        defaultJobCode={`JOB${jobs.length + 1}`}
+        defaultJobCode={nextFreeCode("JOB", jobs.map((j) => j.job_code))}
         projectStartDate={projectInfo?.start_date}
         projectEndDate={projectInfo?.end_date}
         enrolledUsers={enrolledMembers}

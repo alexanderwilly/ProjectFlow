@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, type KeyboardEvent, type AriaAttributes } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
@@ -161,6 +161,21 @@ export default function AdminPanelPage() {
   };
 
   // Handle Sorting
+  // Sortable headers work from the keyboard too: Tab to a header, then Enter or Space.
+  const sortableProps = (field: SortField) => ({
+    onClick: () => handleSort(field),
+    onKeyDown: (e: KeyboardEvent<HTMLTableCellElement>) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleSort(field);
+      }
+    },
+    tabIndex: 0,
+    "aria-sort": (sortField === field
+      ? sortDirection === "asc" ? "ascending" : "descending"
+      : "none") as AriaAttributes["aria-sort"],
+  });
+
   const handleSort = (field: SortField) => {
     if (sortField === field) {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
@@ -337,7 +352,7 @@ export default function AdminPanelPage() {
               {/* Full Name Column */}
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
-                onClick={() => handleSort("full_name")}
+                {...sortableProps("full_name")}
                 title="Sort by Full Name"
               >
                 <div className={styles.sortContent}>
@@ -349,7 +364,7 @@ export default function AdminPanelPage() {
               {/* Email Column */}
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
-                onClick={() => handleSort("email")}
+                {...sortableProps("email")}
                 title="Sort by Email"
               >
                 <div className={styles.sortContent}>
@@ -362,7 +377,7 @@ export default function AdminPanelPage() {
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
                 style={{ width: "130px" }}
-                onClick={() => handleSort("skill_level")}
+                {...sortableProps("skill_level")}
                 title="Sort by Skill Level"
               >
                 <div className={styles.sortContent}>
@@ -375,7 +390,7 @@ export default function AdminPanelPage() {
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
                 style={{ width: "170px" }}
-                onClick={() => handleSort("workload_level")}
+                {...sortableProps("workload_level")}
                 title="Sort by Workload Classification"
               >
                 <div className={styles.sortContent}>
@@ -388,7 +403,7 @@ export default function AdminPanelPage() {
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
                 style={{ width: "190px" }}
-                onClick={() => handleSort("remaining_hours")}
+                {...sortableProps("remaining_hours")}
                 title="Sort by Allocated Tasks Remaining Hours"
               >
                 <div className={styles.sortContent}>

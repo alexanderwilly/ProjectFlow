@@ -19,6 +19,7 @@ import {
   type ParsedUserRow,
 } from "@/lib/userTemplate";
 import styles from "./BulkUploadUsersModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 interface BulkUploadUsersModalProps {
   isOpen: boolean;
@@ -56,6 +57,9 @@ export default function BulkUploadUsersModal({
       setResult(null);
     }
   }, [isOpen]);
+
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isUploading);
 
   if (!isOpen) return null;
 

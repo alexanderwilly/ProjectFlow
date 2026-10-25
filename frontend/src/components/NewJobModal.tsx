@@ -3,8 +3,9 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { X, AlertCircle, Calendar } from "lucide-react";
 import { toast } from "react-toastify";
-import { parseIntegerField, parseNumericField, type NumericFieldValue } from "@/lib/forms";
+import { parseIntegerField, parseNumericField, type NumericFieldValue, CODE_MAX_LENGTH, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./NewJobModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface ProjectEnrolledUser {
   id: string;
@@ -99,6 +100,9 @@ export default function NewJobModal({
   }, [isOpen, defaultJobCode, defaultStartDate, defaultEndDate, enrolledUsers]);
 
   // Hide job modal
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen);
+
   if (!isOpen) return null;
 
   // Selected PIC info for warning check
@@ -138,8 +142,8 @@ export default function NewJobModal({
       toast.error("Please enter a Minimal Job Level.");
       return;
     }
-    if (parsedMinimalJobLevel < 1 || parsedMinimalJobLevel > 20) {
-      toast.error("Minimal Job Level must be between 1 and 20.");
+    if (!Number.isInteger(parsedMinimalJobLevel) || parsedMinimalJobLevel < 1 || parsedMinimalJobLevel > 20) {
+      toast.error("Minimal Job Level must be a whole number between 1 and 20.");
       return;
     }
     const parsedEstimatedHours = parseNumericField(estimatedHours);
@@ -149,6 +153,10 @@ export default function NewJobModal({
     }
     if (parsedEstimatedHours <= 0) {
       toast.error("Billable Hours must be greater than 0.");
+      return;
+    }
+    if (!Number.isInteger(parsedEstimatedHours)) {
+      toast.error("Billable Hours must be a whole number.");
       return;
     }
     // The PIC owns the job, so they must be qualified for it. Task assignees
@@ -241,6 +249,7 @@ export default function NewJobModal({
                 value={jobCode}
                 onChange={(e) => setJobCode(e.target.value)}
                 placeholder="e.g. JOB1"
+                maxLength={CODE_MAX_LENGTH}
                 required
               />
             </div>
@@ -274,6 +283,7 @@ export default function NewJobModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Core Game Engine Architecture"
+                maxLength={NAME_MAX_LENGTH}
                 required
                 autoFocus
               />
@@ -340,7 +350,7 @@ export default function NewJobModal({
               <input
                 type="number"
                 min={1}
-                step={0.5}
+                step={1}
                 className={styles.input}
                 value={estimatedHours}
                 onChange={(e) => setEstimatedHours(e.target.value)}
