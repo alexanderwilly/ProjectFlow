@@ -180,12 +180,50 @@
   transition: all 0.15s ease;
 }
 
-.cancelBtn:hover {
+.cancelBtn:hover:not(:disabled) {
   background-color: #f8fafc;
   color: #0f172a;
 }
 
+.cancelBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btnDelete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.6rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #dc2626;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  margin-right: auto;
+}
+
+.btnDelete:hover:not(:disabled) {
+  background-color: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.btnDelete:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .submitBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   padding: 0.6rem 1.25rem;
   font-size: 0.875rem;
   font-weight: 600;
@@ -198,13 +236,86 @@
   box-shadow: 0 1px 2px rgba(13, 110, 253, 0.2);
 }
 
-.submitBtn:hover {
+.submitBtn:hover:not(:disabled) {
   background-color: #0b5ed7;
   border-color: #0b5ed7;
+}
+
+.submitBtn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  background-color: #60a5fa;
+  border-color: #60a5fa;
+}
+
+.btnSpinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 640px) {
   .datesRow {
     grid-template-columns: 1fr;
   }
+
+  .modalFooter {
+    flex-direction: column-reverse;
+    gap: 0.75rem;
+  }
+
+  .cancelBtn,
+  .submitBtn,
+  .btnDelete {
+    width: 100%;
+    margin-right: 0;
+    text-align: center;
+  }
+}
+
+.toggleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background-color: #f8fafc;
+  cursor: pointer;
+}
+
+.toggleInput {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: #0d6efd;
+  cursor: pointer;
+}
+
+.toggleText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: #1e293b;
+}
+
+.toggleHint {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.4;
 }

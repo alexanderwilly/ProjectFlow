@@ -1,10 +1,19 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { X, AlertCircle, Clock } from "lucide-react";
+import { X, AlertCircle, Calendar } from "lucide-react";
 import { toast } from "react-toastify";
-import { getProjectEnrolledUsers, User } from "@/lib/data/jobs";
+import { parseIntegerField, parseNumericField, type NumericFieldValue, CODE_MAX_LENGTH, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./NewJobModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+
+export interface ProjectEnrolledUser {
+  id: string;
+  full_name: string;
+  email: string;
+  skill_level: number;
+  role?: string;
+}
 
 export interface NewJobFormData {
   job_code: string;
@@ -13,6 +22,8 @@ export interface NewJobFormData {
   type: "quantitative" | "qualitative";
   minimal_job_level: number;
   estimated_hours: number;
+  start_date: string;
+  end_date: string;
 }
 
 interface NewJobModalProps {
@@ -21,6 +32,9 @@ interface NewJobModalProps {
   projectId: string;
   projectName: string;
   defaultJobCode: string;
+  projectStartDate?: string;
+  projectEndDate?: string;
+  enrolledUsers?: ProjectEnrolledUser[];
   onSubmit: (data: NewJobFormData) => void;
 }
 
@@ -30,21 +44,44 @@ export default function NewJobModal({
   projectId,
   projectName,
   defaultJobCode,
+  projectStartDate,
+  projectEndDate,
+  enrolledUsers = [],
   onSubmit,
 }: NewJobModalProps) {
+  // Today date reference
+  const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
+
+  // Compute default start date
+  const defaultStartDate = useMemo(() => {
+    if (projectStartDate && projectStartDate > todayStr) {
+      return projectStartDate;
+    }
+    return todayStr;
+  }, [projectStartDate, todayStr]);
+
+  // Compute default end date (start date + 14 days, capped at projectEndDate if set)
+  const defaultEndDate = useMemo(() => {
+    const d = new Date(defaultStartDate);
+    d.setDate(d.getDate() + 14);
+    const calculated = d.toISOString().split("T")[0];
+    if (projectEndDate && calculated > projectEndDate) {
+      return projectEndDate;
+    }
+    return calculated;
+  }, [defaultStartDate, projectEndDate]);
+
   // Form State
   const [jobCode, setJobCode] = useState(defaultJobCode);
   const [title, setTitle] = useState("");
   const [picUid, setPicUid] = useState("");
   const [type, setType] = useState<"quantitative" | "qualitative">("quantitative");
-  const [minimalJobLevel, setMinimalJobLevel] = useState<number>(10);
-  const [estimatedHours, setEstimatedHours] = useState<number>(40);
-
-  // Load enrolled users for this project
-  const enrolledUsers: User[] = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectEnrolledUsers(projectId);
-  }, [projectId]);
+  // Empty by default and held as raw input, so the box can be cleared instead
+  // of snapping to a number the user never chose.
+  const [minimalJobLevel, setMinimalJobLevel] = useState<NumericFieldValue>("");
+  const [estimatedHours, setEstimatedHours] = useState<NumericFieldValue>("");
+  const [startDate, setStartDate] = useState(defaultStartDate);
+  const [endDate, setEndDate] = useState(defaultEndDate);
 
   // Reset form or set defaults on open
   useEffect(() => {
@@ -52,28 +89,38 @@ export default function NewJobModal({
       setJobCode(defaultJobCode);
       setTitle("");
       setType("quantitative");
-      setMinimalJobLevel(10);
-      setEstimatedHours(40);
-
-      if (enrolledUsers.length > 0) {
-        setPicUid(enrolledUsers[0].id);
-      } else {
-        setPicUid("");
-      }
+      setMinimalJobLevel("");
+      setEstimatedHours("");
+      setStartDate(defaultStartDate);
+      setEndDate(defaultEndDate);
+      // No preselected PIC: picking one is a deliberate choice, and the level
+      // rule means the first member in the list is often not eligible anyway.
+      setPicUid("");
     }
-  }, [isOpen, defaultJobCode, enrolledUsers]);
+  }, [isOpen, defaultJobCode, defaultStartDate, defaultEndDate, enrolledUsers]);
 
   // Hide job modal
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen);
+
   if (!isOpen) return null;
 
   // Selected PIC info for warning check
   const selectedPic = enrolledUsers.find((u) => u.id === picUid);
-  const isPicBelowMinLevel = selectedPic
-    ? selectedPic.skill_level < minimalJobLevel
-    : false;
+  const parsedMinimalJobLevel = parseIntegerField(minimalJobLevel);
+  const isPicBelowMinLevel =
+    selectedPic && parsedMinimalJobLevel !== null
+      ? selectedPic.skill_level < parsedMinimalJobLevel
+      : false;
 
-  // Working days calculation (8 hrs/day)
-  const workingDays = (estimatedHours / 8).toFixed(1);
+  // Duration in calendar days from start and end dates
+  const durationDays = (() => {
+    if (!startDate || !endDate) return 0;
+    const s = new Date(startDate).getTime();
+    const e = new Date(endDate).getTime();
+    if (isNaN(s) || isNaN(e) || e < s) return 0;
+    return Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+  })();
 
   // Form Submit Handler
   const handleSubmit = (e: React.FormEvent) => {
@@ -91,12 +138,53 @@ export default function NewJobModal({
       toast.error("Please select a Person in Charge (PIC).");
       return;
     }
-    if (minimalJobLevel < 1 || minimalJobLevel > 20) {
-      toast.error("Minimal Job Level must be between 1 and 20.");
+    if (parsedMinimalJobLevel === null) {
+      toast.error("Please enter a Minimal Job Level.");
       return;
     }
-    if (estimatedHours <= 0) {
-      toast.error("Estimated Hours must be greater than 0.");
+    if (!Number.isInteger(parsedMinimalJobLevel) || parsedMinimalJobLevel < 1 || parsedMinimalJobLevel > 20) {
+      toast.error("Minimal Job Level must be a whole number between 1 and 20.");
+      return;
+    }
+    const parsedEstimatedHours = parseNumericField(estimatedHours);
+    if (parsedEstimatedHours === null) {
+      toast.error("Please enter the Billable Hours.");
+      return;
+    }
+    if (parsedEstimatedHours <= 0) {
+      toast.error("Billable Hours must be greater than 0.");
+      return;
+    }
+    if (!Number.isInteger(parsedEstimatedHours)) {
+      toast.error("Billable Hours must be a whole number.");
+      return;
+    }
+    // The PIC owns the job, so they must be qualified for it. Task assignees
+    // inside the job are not level-gated.
+    if (isPicBelowMinLevel) {
+      toast.error(
+        `${selectedPic?.full_name} is level ${selectedPic?.skill_level} and cannot be the PIC of a level ${parsedMinimalJobLevel} job.`
+      );
+      return;
+    }
+    if (!startDate) {
+      toast.error("Please select a Start Date.");
+      return;
+    }
+    if (!endDate) {
+      toast.error("Please select an End Date.");
+      return;
+    }
+    if (endDate < startDate) {
+      toast.error("End Date must be on or after Start Date.");
+      return;
+    }
+    if (projectStartDate && startDate < projectStartDate) {
+      toast.error(`Start Date cannot be earlier than project start date (${projectStartDate}).`);
+      return;
+    }
+    if (projectEndDate && endDate > projectEndDate) {
+      toast.error(`End Date cannot exceed overall project deadline (${projectEndDate}).`);
       return;
     }
 
@@ -105,14 +193,14 @@ export default function NewJobModal({
       title: title.trim(),
       pic_uid: picUid,
       type,
-      minimal_job_level: minimalJobLevel,
-      estimated_hours: Number(estimatedHours),
+      minimal_job_level: parsedMinimalJobLevel,
+      estimated_hours: parsedEstimatedHours,
+      start_date: startDate,
+      end_date: endDate,
     };
 
-    // Trigger Toastify notification
-    toast.success(`Job "${jobCode.trim()}" created successfully!`);
-
-    // Submit and close
+    // No success toast here: the caller reports the real outcome once the API
+    // has answered, so announcing it now would lie whenever the request fails.
     onSubmit(newJob);
     onClose();
   };
@@ -161,6 +249,7 @@ export default function NewJobModal({
                 value={jobCode}
                 onChange={(e) => setJobCode(e.target.value)}
                 placeholder="e.g. JOB1"
+                maxLength={CODE_MAX_LENGTH}
                 required
               />
             </div>
@@ -194,6 +283,7 @@ export default function NewJobModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Core Game Engine Architecture"
+                maxLength={NAME_MAX_LENGTH}
                 required
                 autoFocus
               />
@@ -210,23 +300,26 @@ export default function NewJobModal({
                 onChange={(e) => setPicUid(e.target.value)}
                 required
               >
-                {enrolledUsers.length === 0 ? (
-                  <option value="" disabled>
-                    No assigned users found in this project
+                {/* Always present, so an unselected PIC shows as unselected
+                    rather than the browser falling back to the first member. */}
+                <option value="" disabled>
+                  {enrolledUsers.length === 0
+                    ? "No assigned users found in this project"
+                    : "-- Select a Person in Charge --"}
+                </option>
+                {enrolledUsers.map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.full_name} - (Level {user.skill_level})
                   </option>
-                ) : (
-                  enrolledUsers.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.full_name} - (Level {user.skill_level})
-                    </option>
-                  ))
-                )}
+                ))}
               </select>
               {isPicBelowMinLevel && (
                 <div className={styles.warningNote}>
                   <AlertCircle size={14} />
                   <span>
-                    Selected PIC (Level {selectedPic?.skill_level}) is below the Minimal Job Level ({minimalJobLevel}).
+                    {selectedPic?.full_name} is level {selectedPic?.skill_level}, below this
+                    job&apos;s minimal level of {parsedMinimalJobLevel}. Pick a PIC at level{" "}
+                    {parsedMinimalJobLevel} or above, or lower the minimal job level.
                   </span>
                 </div>
               )}
@@ -243,38 +336,69 @@ export default function NewJobModal({
                 max={20}
                 className={styles.input}
                 value={minimalJobLevel}
-                onChange={(e) =>
-                  setMinimalJobLevel(
-                    Math.max(1, Math.min(20, parseInt(e.target.value) || 1))
-                  )
-                }
+                placeholder="e.g. 10"
+                onChange={(e) => setMinimalJobLevel(e.target.value)}
                 required
               />
             </div>
 
-            {/* Estimated Hours */}
+            {/* Billable Hours */}
             <div className={styles.formGroup}>
               <label className={styles.label}>
-                Estimated Hours <span className={styles.requiredStar}>*</span>
+                Billable Hours <span className={styles.requiredStar}>*</span>
               </label>
               <input
                 type="number"
                 min={1}
-                step={0.5}
+                step={1}
                 className={styles.input}
                 value={estimatedHours}
-                onChange={(e) =>
-                  setEstimatedHours(
-                    Math.max(1, parseFloat(e.target.value) || 1)
-                  )
-                }
+                onChange={(e) => setEstimatedHours(e.target.value)}
+                placeholder="e.g. 40"
+                required
+              />
+
+            </div>
+
+            {/* Start Date */}
+            <div className={styles.formGroup}>
+              <label className={styles.label}>
+                Start Date <span className={styles.requiredStar}>*</span>
+              </label>
+              <input
+                type="date"
+                className={styles.input}
+                value={startDate}
+                min={projectStartDate || todayStr}
+                max={projectEndDate || undefined}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  if (endDate < e.target.value) {
+                    setEndDate(e.target.value);
+                  }
+                }}
+                required
+              />
+            </div>
+
+            {/* End Date */}
+            <div className={styles.formGroup}>
+              <label className={styles.label}>
+                End Date <span className={styles.requiredStar}>*</span>
+              </label>
+              <input
+                type="date"
+                className={styles.input}
+                value={endDate}
+                min={startDate || projectStartDate || todayStr}
+                max={projectEndDate || undefined}
+                onChange={(e) => setEndDate(e.target.value)}
                 required
               />
               <div className={styles.helperRow}>
-                <span>1 working day = 8 hrs</span>
                 <span className={styles.helperPill}>
-                  <Clock size={11} />
-                  {workingDays} days
+                  <Calendar size={11} />
+                  {durationDays} {durationDays === 1 ? "day" : "days"} timeline
                 </span>
               </div>
             </div>
@@ -289,7 +413,16 @@ export default function NewJobModal({
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isPicBelowMinLevel}
+              title={
+                isPicBelowMinLevel
+                  ? "The selected PIC is below this job's minimal level"
+                  : "Create Job"
+              }
+            >
               Create Job
             </button>
           </div>

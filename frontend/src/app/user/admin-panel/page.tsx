@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, type KeyboardEvent, type AriaAttributes } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Search,
   Plus,
@@ -11,32 +13,47 @@ import {
   ArrowDown,
   Award,
   Mail,
-  Users,
   UserX,
   Clock,
+  AlertCircle,
+  Upload,
+  Download,
+  Pencil,
+  Trash2,
 } from "lucide-react";
-import usersData from "@/db/users.json";
+import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
 import AddUserModal, { AddUserFormData } from "@/components/AddUserModal";
-import {
-  getUserOverallWorkload,
-  UserOverallWorkload,
-  WorkloadLevel,
-} from "@/lib/data/team";
+import BulkUploadUsersModal from "@/components/BulkUploadUsersModal";
+import EditUserModal, { EditableUser } from "@/components/EditUserModal";
+import ConfirmDeleteModal from "@/components/ConfirmDeleteModal";
 import styles from "./admin-panel.module.css";
 
-interface AdminUser {
+export type WorkloadLevel = "low" | "moderate" | "high";
+
+export interface UserOverallWorkload {
+  userId: string;
+  totalTasks: number;
+  completedTasks: number;
+  openedTasks: number;
+  totalEstimatedHours: number;
+  completedHours: number;
+  remainingHours: number;
+  progressPercentage: number;
+  workloadLevel: WorkloadLevel;
+  workloadLabel: string;
+}
+
+export interface AdminUserWithWorkload {
   id: string;
   full_name: string;
   email: string;
   skill_level: number;
-}
-
-interface AdminUserWithWorkload extends AdminUser {
+  is_admin?: boolean;
   workload: UserOverallWorkload;
 }
 
 type SortField =
-  | "id"
   | "full_name"
   | "email"
   | "skill_level"
@@ -46,49 +63,119 @@ type SortField =
 type SortDirection = "asc" | "desc";
 
 export default function AdminPanelPage() {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [sortField, setSortField] = useState<SortField>("id");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
-  const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
-  const [customUsers, setCustomUsers] = useState<AdminUser[]>([]);
+  const router = useRouter();
+  const { user, isLoading: isAuthLoading } = useAuth();
 
-  // Base users from users.json
-  const initialUsers: AdminUser[] = useMemo(() => {
-    return usersData as AdminUser[];
+  const [users, setUsers] = useState<AdminUserWithWorkload[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortField, setSortField] = useState<SortField>("full_name");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const currentUserId = user?.id;
+  const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
+  const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+  const [editingUser, setEditingUser] = useState<EditableUser | null>(null);
+  const [deletingUser, setDeletingUser] = useState<AdminUserWithWorkload | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Route guard: if authenticated user is not an admin, redirect to forbidden
+  useEffect(() => {
+    if (!isAuthLoading && user && !user.is_admin) {
+      router.replace("/user/forbidden");
+    }
+  }, [isAuthLoading, user, router]);
+
+  // Fetch users and calculated workload from backend API
+  const fetchUsers = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get("/users");
+      const list = res.data?.data || [];
+      setUsers(list);
+    } catch (err: any) {
+      console.error("Failed to load users:", err);
+      setError(
+        err.response?.data?.message ||
+        "Failed to load user directory. Please try again."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
-  // Combined users list with calculated workload
-  const allUsers: AdminUserWithWorkload[] = useMemo(() => {
-    const rawList = [...initialUsers, ...customUsers];
-    return rawList.map((user) => {
-      const workload = getUserOverallWorkload(user.id);
-      return {
-        ...user,
-        workload,
-      };
-    });
-  }, [initialUsers, customUsers]);
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
 
   // Handle Add User
-  const handleAddUser = (formData: AddUserFormData) => {
-    // Generate next sequential user ID (e.g. u9, u10)
-    const existingNumIds = allUsers
-      .map((u) => parseInt(u.id.replace(/\D/g, ""), 10))
-      .filter((n) => !isNaN(n));
-    const nextNum = existingNumIds.length > 0 ? Math.max(...existingNumIds) + 1 : allUsers.length + 1;
-    const nextId = `u${nextNum}`;
+  const handleAddUser = async (formData: AddUserFormData) => {
+    try {
+      await api.post("/users", formData);
+      toast.success(`User "${formData.full_name}" added successfully!`);
+      await fetchUsers();
+    } catch (err: any) {
+      const msg =
+        err.response?.data?.message ||
+        "Failed to create user. Please try again.";
+      toast.error(msg);
+      throw err;
+    }
+  };
 
-    const newUser: AdminUser = {
-      id: nextId,
-      full_name: formData.full_name,
-      email: formData.email,
-      skill_level: formData.skill_level,
-    };
+  const handleDownloadTemplate = async () => {
+    if (isDownloadingTemplate) return;
+    setIsDownloadingTemplate(true);
+    try {
+      const res = await api.get("/users/template-url");
+      const url = res.data?.data?.url;
+      if (!url) throw new Error("No download link was returned.");
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err: unknown) {
+      const apiMessage = (err as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message;
+      toast.error(apiMessage || (err as Error)?.message || "Failed to download the template.");
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  };
 
-    setCustomUsers((prev) => [...prev, newUser]);
+  const handleDeleteUser = async () => {
+    if (!deletingUser || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await api.delete(`/users/${deletingUser.id}`);
+      toast.success(`User "${deletingUser.full_name}" deleted successfully!`);
+      setDeletingUser(null);
+      await fetchUsers();
+    } catch (err: unknown) {
+      const apiMessage = (err as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message;
+      toast.error(apiMessage || (err as Error)?.message || "Failed to delete user.");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   // Handle Sorting
+  // Sortable headers work from the keyboard too: Tab to a header, then Enter or Space.
+  const sortableProps = (field: SortField) => ({
+    onClick: () => handleSort(field),
+    onKeyDown: (e: KeyboardEvent<HTMLTableCellElement>) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleSort(field);
+      }
+    },
+    tabIndex: 0,
+    "aria-sort": (sortField === field
+      ? sortDirection === "asc" ? "ascending" : "descending"
+      : "none") as AriaAttributes["aria-sort"],
+  });
+
   const handleSort = (field: SortField) => {
     if (sortField === field) {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
@@ -111,7 +198,7 @@ export default function AdminPanelPage() {
   };
 
   // Helper for Workload Pill styling
-  const getWorkloadPillClass = (level: WorkloadLevel) => {
+  const getWorkloadPillClass = (level?: WorkloadLevel) => {
     switch (level) {
       case "low":
         return styles.workloadPillLow;
@@ -127,29 +214,30 @@ export default function AdminPanelPage() {
   // Filtered and Sorted Users
   const filteredAndSortedUsers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    let result = allUsers.filter((u) => {
+    let result = users.filter((u) => {
       if (!q) return true;
+      const fullName = (u.full_name || "").toLowerCase();
+      const email = (u.email || "").toLowerCase();
+      const id = (u.id || "").toLowerCase();
+      const skillLevelStr = String(u.skill_level || "");
+      const workloadLabel = (u.workload?.workloadLabel || "").toLowerCase();
+      const workloadLevel = (u.workload?.workloadLevel || "").toLowerCase();
+      const remHours = u.workload?.remainingHours ?? 0;
+
       return (
-        u.full_name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.id.toLowerCase().includes(q) ||
-        String(u.skill_level).includes(q) ||
-        u.workload.workloadLabel.toLowerCase().includes(q) ||
-        u.workload.workloadLevel.toLowerCase().includes(q) ||
-        `${u.workload.remainingHours}h`.toLowerCase().includes(q) ||
-        `${u.workload.remainingHours} hrs`.toLowerCase().includes(q)
+        fullName.includes(q) ||
+        email.includes(q) ||
+        id.includes(q) ||
+        skillLevelStr.includes(q) ||
+        workloadLabel.includes(q) ||
+        workloadLevel.includes(q) ||
+        `${remHours}h`.includes(q) ||
+        `${remHours} hrs`.includes(q)
       );
     });
 
     if (sortField) {
       result = [...result].sort((a, b) => {
-        // Custom numeric ID sort if field is 'id' (e.g. u1, u2, u10)
-        if (sortField === "id") {
-          const aNum = parseInt(a.id.replace(/\D/g, ""), 10) || 0;
-          const bNum = parseInt(b.id.replace(/\D/g, ""), 10) || 0;
-          return sortDirection === "asc" ? aNum - bNum : bNum - aNum;
-        }
-
         // Workload level rank sort
         if (sortField === "workload_level") {
           const rank: Record<WorkloadLevel, number> = {
@@ -157,20 +245,20 @@ export default function AdminPanelPage() {
             moderate: 2,
             high: 3,
           };
-          const aRank = rank[a.workload.workloadLevel] || 0;
-          const bRank = rank[b.workload.workloadLevel] || 0;
+          const aRank = rank[a.workload?.workloadLevel || "low"] || 0;
+          const bRank = rank[b.workload?.workloadLevel || "low"] || 0;
           return sortDirection === "asc" ? aRank - bRank : bRank - aRank;
         }
 
         // Remaining hours sort
         if (sortField === "remaining_hours") {
-          const aHours = a.workload.remainingHours;
-          const bHours = b.workload.remainingHours;
+          const aHours = a.workload?.remainingHours ?? 0;
+          const bHours = b.workload?.remainingHours ?? 0;
           return sortDirection === "asc" ? aHours - bHours : bHours - aHours;
         }
 
-        let aVal: string | number = a[sortField];
-        let bVal: string | number = b[sortField];
+        const aVal = a[sortField];
+        const bVal = b[sortField];
 
         if (typeof aVal === "string" && typeof bVal === "string") {
           return sortDirection === "asc"
@@ -179,13 +267,13 @@ export default function AdminPanelPage() {
         }
 
         return sortDirection === "asc"
-          ? (aVal as number) - (bVal as number)
-          : (bVal as number) - (aVal as number);
+          ? (Number(aVal) || 0) - (Number(bVal) || 0)
+          : (Number(bVal) || 0) - (Number(aVal) || 0);
       });
     }
 
     return result;
-  }, [allUsers, searchQuery, sortField, sortDirection]);
+  }, [users, searchQuery, sortField, sortDirection]);
 
   return (
     <div className={styles.container}>
@@ -200,7 +288,7 @@ export default function AdminPanelPage() {
         <div className={styles.titleRow}>
           <h1 className={styles.pageTitle}>Admin Panel</h1>
           <span className={styles.countPill}>
-            {allUsers.length} Users
+            {users.length} Users
           </span>
         </div>
         <p className={styles.pageSubtitle}>
@@ -226,6 +314,27 @@ export default function AdminPanelPage() {
         <div className={styles.toolbarRight}>
           <button
             type="button"
+            className={styles.secondaryBtn}
+            onClick={handleDownloadTemplate}
+            disabled={isDownloadingTemplate}
+            title="Download the bulk-upload spreadsheet template"
+          >
+            <Download size={16} />
+            <span>{isDownloadingTemplate ? "Preparing..." : "Download Template"}</span>
+          </button>
+
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => setIsBulkUploadOpen(true)}
+            title="Import users from a filled-in template"
+          >
+            <Upload size={16} />
+            <span>Bulk Upload</span>
+          </button>
+
+          <button
+            type="button"
             className={styles.addUserBtn}
             onClick={() => setIsAddUserModalOpen(true)}
           >
@@ -240,23 +349,10 @@ export default function AdminPanelPage() {
         <table className={styles.table}>
           <thead className={styles.tableHeader}>
             <tr>
-              {/* ID Column */}
-              <th
-                className={`${styles.th} ${styles.sortableHeader}`}
-                style={{ width: "90px" }}
-                onClick={() => handleSort("id")}
-                title="Sort by ID"
-              >
-                <div className={styles.sortContent}>
-                  <span>ID</span>
-                  {renderSortIcon("id")}
-                </div>
-              </th>
-
               {/* Full Name Column */}
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
-                onClick={() => handleSort("full_name")}
+                {...sortableProps("full_name")}
                 title="Sort by Full Name"
               >
                 <div className={styles.sortContent}>
@@ -268,7 +364,7 @@ export default function AdminPanelPage() {
               {/* Email Column */}
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
-                onClick={() => handleSort("email")}
+                {...sortableProps("email")}
                 title="Sort by Email"
               >
                 <div className={styles.sortContent}>
@@ -281,7 +377,7 @@ export default function AdminPanelPage() {
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
                 style={{ width: "130px" }}
-                onClick={() => handleSort("skill_level")}
+                {...sortableProps("skill_level")}
                 title="Sort by Skill Level"
               >
                 <div className={styles.sortContent}>
@@ -294,7 +390,7 @@ export default function AdminPanelPage() {
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
                 style={{ width: "170px" }}
-                onClick={() => handleSort("workload_level")}
+                {...sortableProps("workload_level")}
                 title="Sort by Workload Classification"
               >
                 <div className={styles.sortContent}>
@@ -307,7 +403,7 @@ export default function AdminPanelPage() {
               <th
                 className={`${styles.th} ${styles.sortableHeader}`}
                 style={{ width: "190px" }}
-                onClick={() => handleSort("remaining_hours")}
+                {...sortableProps("remaining_hours")}
                 title="Sort by Allocated Tasks Remaining Hours"
               >
                 <div className={styles.sortContent}>
@@ -315,44 +411,91 @@ export default function AdminPanelPage() {
                   {renderSortIcon("remaining_hours")}
                 </div>
               </th>
+
+              {/* Actions */}
+              <th className={styles.th} style={{ width: "150px", textAlign: "right" }}>
+                <span>Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody className={styles.tableBody}>
-            {filteredAndSortedUsers.length === 0 ? (
+            {isLoading ? (
+              /* Loading Buffer State */
+              <tr>
+                <td colSpan={6}>
+                  <div className={styles.loadingContainer}>
+                    <div className={styles.loadingSpinner} />
+                    <p className={styles.loadingText}>
+                      Loading user directory and calculating workload...
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            ) : error ? (
+              /* Error State */
+              <tr>
+                <td colSpan={6}>
+                  <div className={styles.errorContainer}>
+                    <AlertCircle size={32} color="#dc2626" />
+                    <p className={styles.errorText}>{error}</p>
+                    <button
+                      type="button"
+                      className={styles.retryBtn}
+                      onClick={fetchUsers}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ) : filteredAndSortedUsers.length === 0 ? (
+              /* Empty State */
               <tr>
                 <td colSpan={6}>
                   <div className={styles.emptyState}>
                     <UserX size={36} className={styles.emptyIcon} />
                     <p className={styles.emptyTitle}>No users found</p>
                     <p className={styles.emptySubtext}>
-                      Try adjusting your search query or add a new user to the directory.
+                      {searchQuery
+                        ? `No users matched "${searchQuery}". Try a different search term.`
+                        : "No users exist in the directory yet. Click Add User to register the first account."}
                     </p>
                   </div>
                 </td>
               </tr>
             ) : (
               filteredAndSortedUsers.map((user) => {
-                const initials = user.full_name
+                const initials = (user.full_name || "User")
                   .split(" ")
+                  .filter(Boolean)
                   .map((n) => n[0])
                   .slice(0, 2)
                   .join("")
-                  .toUpperCase();
+                  .toUpperCase() || "U";
+
+                const workload = user.workload || {
+                  totalTasks: 0,
+                  remainingHours: 0,
+                  workloadLevel: "low",
+                  workloadLabel: "Low Load",
+                };
+
+                // Administrators are peers: you may edit yourself, but never
+                // another admin, and no admin account can be deleted here.
+                // The API enforces both — these just stop a doomed click.
+                const isSelf = user.id === currentUserId;
+                const canEdit = isSelf || !user.is_admin;
+                const canDelete = !isSelf && !user.is_admin;
 
                 return (
                   <tr key={user.id}>
-                    {/* User ID */}
-                    <td className={styles.td}>
-                      <span className={styles.idBadge}>{user.id}</span>
-                    </td>
-
                     {/* Full Name with Avatar */}
                     <td className={styles.td}>
                       <div className={styles.userCell}>
-                        <div className={styles.userAvatar}>
-                          {initials}
-                        </div>
-                        <span className={styles.userName}>{user.full_name}</span>
+                        <div className={styles.userAvatar}>{initials}</div>
+                        <span className={styles.userName}>
+                          {user.full_name}
+                        </span>
                       </div>
                     </td>
 
@@ -374,9 +517,13 @@ export default function AdminPanelPage() {
 
                     {/* Workload Classification */}
                     <td className={styles.td}>
-                      <div className={`${styles.workloadPill} ${getWorkloadPillClass(user.workload.workloadLevel)}`}>
+                      <div
+                        className={`${styles.workloadPill} ${getWorkloadPillClass(
+                          workload.workloadLevel
+                        )}`}
+                      >
                         <span className={styles.statusDot} />
-                        <span>{user.workload.workloadLabel}</span>
+                        <span>{workload.workloadLabel}</span>
                       </div>
                     </td>
 
@@ -385,11 +532,58 @@ export default function AdminPanelPage() {
                       <div className={styles.hoursCell}>
                         <span className={styles.hoursBadge}>
                           <Clock size={13} className={styles.clockIcon} />
-                          <span>{user.workload.remainingHours} hrs</span>
+                          <span>{workload.remainingHours} hrs</span>
                         </span>
                         <span className={styles.hoursSubtext}>
-                          {user.workload.totalTasks} {user.workload.totalTasks === 1 ? "task" : "tasks"}
+                          {workload.totalTasks}{" "}
+                          {workload.totalTasks === 1 ? "task" : "tasks"}
                         </span>
+                      </div>
+                    </td>
+
+                    {/* Actions */}
+                    <td className={styles.td} style={{ textAlign: "right" }}>
+                      <div className={styles.rowActions}>
+                        <button
+                          type="button"
+                          className={styles.rowEditBtn}
+                          onClick={() =>
+                            setEditingUser({
+                              id: user.id,
+                              full_name: user.full_name,
+                              email: user.email,
+                              skill_level: user.skill_level,
+                              is_admin: user.is_admin,
+                            })
+                          }
+                          disabled={!canEdit}
+                          title={
+                            canEdit
+                              ? isSelf
+                                ? "Edit your own account"
+                                : "Edit this user"
+                              : "Administrators can only edit their own account"
+                          }
+                        >
+                          <Pencil size={13} />
+                          <span>Edit</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className={styles.rowDeleteBtn}
+                          onClick={() => setDeletingUser(user)}
+                          disabled={!canDelete}
+                          title={
+                            isSelf
+                              ? "You cannot delete your own account"
+                              : user.is_admin
+                              ? "Administrator accounts cannot be deleted here"
+                              : "Delete this user"
+                          }
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -406,7 +600,36 @@ export default function AdminPanelPage() {
         onClose={() => setIsAddUserModalOpen(false)}
         onSubmit={handleAddUser}
       />
+
+      {/* Bulk Upload Modal */}
+      <BulkUploadUsersModal
+        isOpen={isBulkUploadOpen}
+        onClose={() => setIsBulkUploadOpen(false)}
+        onImported={fetchUsers}
+      />
+
+      {/* Edit User Modal */}
+      <EditUserModal
+        isOpen={!!editingUser}
+        onClose={() => setEditingUser(null)}
+        user={editingUser}
+        isSelf={!!editingUser && editingUser.id === currentUserId}
+        onSuccess={fetchUsers}
+      />
+
+      {/* Delete confirmation. The API refuses the delete while the user still
+          holds live work, and surfaces exactly what is in the way. */}
+      <ConfirmDeleteModal
+        isOpen={!!deletingUser}
+        onClose={() => setDeletingUser(null)}
+        onConfirm={handleDeleteUser}
+        title="Delete User"
+        itemType="user"
+        itemCode={deletingUser?.email || ""}
+        itemName={deletingUser?.full_name || ""}
+        confirmBtnText="Delete User"
+        isDeleting={isDeleting}
+      />
     </div>
   );
 }
-

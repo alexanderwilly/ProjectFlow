@@ -12,43 +12,53 @@ import {
   XCircle,
   Percent,
   MessageSquareQuote,
-  Send,
+  Link2,
+  ClipboardList,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { EnrichedValidation } from "@/lib/data/validations";
+import AttachmentPicker from "@/components/AttachmentPicker";
+import AttachmentList from "@/components/AttachmentList";
+import { parseIntegerField, type NumericFieldValue } from "@/lib/forms";
 import styles from "./ValidateTaskModal.module.css";
 
 interface ValidateTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
+  projectId: string;
   validation: EnrichedValidation | null;
   onSubmit?: (data: {
     validationId: string;
     decision: "approved" | "rejected";
     revisedProgress: number;
     reason: string;
-  }) => void;
+    files: File[];
+  }) => void | Promise<void>;
 }
 
 export default function ValidateTaskModal({
   isOpen,
   onClose,
+  projectId,
   validation,
   onSubmit,
 }: ValidateTaskModalProps) {
   // Form State
-  const [decision, setDecision] = useState<"approved" | "rejected">("approved");
-  const [progress, setProgress] = useState<number>(100);
+  const [decision, setDecision] = useState<"approved" | "rejected">("rejected");
+  const [progress, setProgress] = useState<NumericFieldValue>(100);
   const [note, setNote] = useState<string>("");
+  const [files, setFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Initialize/reset form state when validation changes or modal opens
   useEffect(() => {
     if (validation) {
-      setDecision("approved");
+      // Defaults to Reject so approving a task is always a deliberate click.
+      setDecision("rejected");
       setProgress(validation.task_current_progress ?? 100);
       setNote("");
+      setFiles([]);
       setErrorMsg(null);
       setIsSubmitting(false);
     }
@@ -96,7 +106,7 @@ export default function ValidateTaskModal({
   };
 
   // Handle Submit
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -108,7 +118,15 @@ export default function ValidateTaskModal({
       return;
     }
 
-    if (progress < 0 || progress > 100) {
+    const parsedProgress = parseIntegerField(progress);
+    if (parsedProgress === null) {
+      const msg = "Please enter a progress percentage.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+
+    if (parsedProgress < 0 || parsedProgress > 100) {
       const msg = "Progress percentage must be between 0% and 100%.";
       setErrorMsg(msg);
       toast.error(msg);
@@ -123,15 +141,23 @@ export default function ValidateTaskModal({
         : `Task "${validation.task_name}" rejection submitted with revised progress (${progress}%).`;
 
     if (onSubmit) {
-      onSubmit({
-        validationId: validation.id,
-        decision,
-        revisedProgress: decision === "approved" ? 100 : progress,
-        reason: note.trim(),
-      });
-      toast.success(successMessage);
-      setIsSubmitting(false);
-      onClose();
+      try {
+        await onSubmit({
+          validationId: validation.id,
+          decision,
+          revisedProgress: decision === "approved" ? 100 : parsedProgress,
+          reason: note.trim(),
+          files: decision === "rejected" ? files : [],
+        });
+        toast.success(successMessage);
+        onClose();
+      } catch (err: any) {
+        const msg = err.response?.data?.message || err.message || "Failed to submit validation decision.";
+        setErrorMsg(msg);
+        toast.error(msg);
+      } finally {
+        setIsSubmitting(false);
+      }
     } else {
       // Simulating action feedback
       setTimeout(() => {
@@ -143,6 +169,12 @@ export default function ValidateTaskModal({
   };
 
   const hierarchyCode = `${validation.job_code}/${validation.deliverable_code}/${validation.task_code}`;
+  const claimHistory = validation.claimHistory || [];
+  // The claim that opened this validation is the last one in the window.
+  const claimedProgress =
+    claimHistory.length > 0
+      ? claimHistory[claimHistory.length - 1].claimed_progress
+      : validation.task_current_progress ?? 100;
 
   return (
     <div className={styles.modalOverlay} onClick={onClose}>
@@ -242,13 +274,15 @@ export default function ValidateTaskModal({
                 </span>
               </div>
 
-              {/* Claimed Progress */}
+              {/* Claimed Progress — taken from the claim, not assumed */}
               <div className={styles.detailsRow}>
                 <span className={styles.detailsLabel}>Claimed Progress:</span>
                 <span className={styles.detailsValue}>
                   <span className={styles.claimedProgressBadge}>
                     <Percent size={12} />
-                    <span>100% (Completed)</span>
+                    <span>
+                      {claimedProgress}%{claimedProgress >= 100 ? " (Completed)" : ""}
+                    </span>
                   </span>
                 </span>
               </div>
@@ -263,6 +297,67 @@ export default function ValidateTaskModal({
                   </div>
                 </span>
               </div>
+            </div>
+
+            {/* Claim trail for THIS attempt — everything the assignee logged
+                since the previous rejection. Without it the reviewer is
+                deciding on a single 100% claim with no context. */}
+            <div className={styles.inputSection}>
+              <div className={styles.sectionHeader}>
+                <ClipboardList size={16} color="#0f172a" />
+                <span className={styles.sectionTitle}>
+                  Claim History{claimHistory.length > 0 ? ` (${claimHistory.length})` : ""}
+                </span>
+              </div>
+
+              {claimHistory.length === 0 ? (
+                <p className={styles.claimEmpty}>
+                  No claims recorded for this attempt.
+                </p>
+              ) : (
+                <div className={styles.claimList}>
+                  {claimHistory.map((claim) => (
+                    <div key={claim.id} className={styles.claimCard}>
+                      <div className={styles.claimCardHeader}>
+                        <span className={styles.claimNoBadge}>
+                          Claim #{claim.claim_no ?? "-"}
+                        </span>
+                        <span className={styles.claimProgressBadge}>
+                          {claim.claimed_progress}%
+                        </span>
+                        <span className={styles.claimDuration}>
+                          {claim.claimed_duration} min
+                        </span>
+                        <span className={styles.claimDate}>
+                          {formatDateTime(claim.created_at)}
+                        </span>
+                      </div>
+
+                      <p className={styles.claimNote}>
+                        {claim.description || "No work description provided."}
+                      </p>
+
+                      {claim.proof_link && (
+                        <a
+                          className={styles.claimProofLink}
+                          href={claim.proof_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <Link2 size={13} />
+                          <span>{claim.proof_link}</span>
+                        </a>
+                      )}
+
+                      <AttachmentList
+                        projectId={projectId}
+                        attachments={claim.attachments}
+                        compact
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Error Message */}
@@ -338,7 +433,7 @@ export default function ValidateTaskModal({
                     max="100"
                     value={progress}
                     disabled={decision === "approved"}
-                    onChange={(e) => setProgress(Number(e.target.value))}
+                    onChange={(e) => setProgress(e.target.value)}
                     className={`${styles.numberInput} ${decision === "approved" ? styles.numberInputDisabled : ""
                       }`}
                   />
@@ -372,6 +467,20 @@ export default function ValidateTaskModal({
                   onChange={(e) => setNote(e.target.value)}
                 />
               </div>
+
+              {/* Supporting evidence for a rejection — annotated screenshots,
+                  a marked-up document, whatever justifies the decision. */}
+              {decision === "rejected" && (
+                <div className={styles.fieldGroup}>
+                  <AttachmentPicker
+                    label="Supporting Evidence (Optional)"
+                    hint="Attach the images or documents that explain the rejection — up to 10 MB each."
+                    files={files}
+                    onChange={setFiles}
+                    disabled={isSubmitting}
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -395,7 +504,13 @@ export default function ValidateTaskModal({
               className={styles.btnSubmit}
               disabled={isSubmitting}
             >
-              <span>{isSubmitting ? "Submitting..." : "Submit"}</span>
+              <span>
+                {isSubmitting
+                  ? decision === "rejected" && files.length > 0
+                    ? "Uploading evidence..."
+                    : "Submitting..."
+                  : "Submit"}
+              </span>
             </button>
           </div>
         </form>

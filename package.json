@@ -1,0 +1,37 @@
+{
+  "name": "projectflow-backend",
+  "version": "1.0.0",
+  "description": "ProjectFlow API (backend/: Express + MySQL; supabase/functions/api: legacy Supabase Edge Function)",
+  "main": "backend/index.ts",
+  "scripts": {
+    "dev": "tsx watch backend/index.ts",
+    "dev:supabase": "tsx watch supabase/functions/api/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.116.0",
+    "bcryptjs": "^3.0.3",
+    "body-parser": "^2.3.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "helmet": "^8.3.0",
+    "mysql2": "^3.24.6"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.1.2",
+    "deno": "^2.9.6",
+    "exceljs": "^4.4.0",
+    "tsx": "^4.23.13",
+    "typescript": "^7.0.2"
+  }
+}

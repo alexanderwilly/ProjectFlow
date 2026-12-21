@@ -3,18 +3,29 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { X } from "lucide-react";
 import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
 import styles from "./NewProjectModal.module.css";
+import { NAME_MAX_LENGTH } from "@/lib/forms";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface NewProjectFormData {
   name: string;
   start_date: string;
   end_date: string;
+  project_leader_uid: string;
 }
 
 interface NewProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: NewProjectFormData) => void;
+}
+
+interface SelectableUser {
+  id: string;
+  full_name: string;
+  email: string;
+  is_admin?: boolean;
 }
 
 export default function NewProjectModal({
@@ -35,15 +46,38 @@ export default function NewProjectModal({
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(defaultEndDateStr);
+  const [projectLeaderUid, setProjectLeaderUid] = useState("");
+  const [users, setUsers] = useState<SelectableUser[]>([]);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
 
-  // Reset form when modal opens
+  // Reset form and fetch users when modal opens
   useEffect(() => {
     if (isOpen) {
       setName("");
       setStartDate(todayStr);
       setEndDate(defaultEndDateStr);
+      setProjectLeaderUid("");
+
+      setIsLoadingUsers(true);
+      api
+        .get("/users")
+        .then((res) => {
+          const list = res.data?.data || [];
+          // Filter out admins since admins cannot be project leaders
+          const nonAdmins = list.filter((u: any) => !u.is_admin);
+          setUsers(nonAdmins);
+        })
+        .catch((err) => {
+          console.error("Failed to load users for project leader selection:", err);
+        })
+        .finally(() => {
+          setIsLoadingUsers(false);
+        });
     }
   }, [isOpen, todayStr, defaultEndDateStr]);
+
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -76,14 +110,17 @@ export default function NewProjectModal({
       return;
     }
 
+    if (!projectLeaderUid) {
+      toast.error("Please select a Project Leader.");
+      return;
+    }
+
     const newProject: NewProjectFormData = {
       name: name.trim(),
       start_date: startDate,
       end_date: endDate,
+      project_leader_uid: projectLeaderUid,
     };
-
-    // Trigger confirmation toast
-    toast.success(`Project "${name.trim()}" created successfully!`);
 
     // Submit and close modal
     onSubmit(newProject);
@@ -133,9 +170,33 @@ export default function NewProjectModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Arcane Sweeper"
+              maxLength={NAME_MAX_LENGTH}
               required
               autoFocus
             />
+          </div>
+
+          {/* Project Leader Selection */}
+          <div className={`${styles.formGroup} ${styles.fullWidth}`}>
+            <label className={styles.label}>
+              Project Leader <span className={styles.requiredStar}>*</span>
+            </label>
+            <select
+              className={styles.input}
+              value={projectLeaderUid}
+              onChange={(e) => setProjectLeaderUid(e.target.value)}
+              required
+              disabled={isLoadingUsers}
+            >
+              <option value="">
+                {isLoadingUsers ? "Loading eligible users..." : "-- Select Project Leader --"}
+              </option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.full_name} ({u.email})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className={styles.formGrid}>

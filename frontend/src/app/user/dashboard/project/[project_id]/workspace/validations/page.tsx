@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { useParams } from "next/navigation";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { useParams, useRouter } from "next/navigation";
 import {
   ShieldCheck,
   Search,
@@ -15,9 +15,9 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import currentUser from "@/db/current_user.json";
-import projectsData from "@/db/projects.json";
-import { getUserProjectValidations, EnrichedValidation } from "@/lib/data/validations";
+import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
+import { EnrichedValidation } from "@/lib/data/validations";
 import ValidationDetailsModal from "@/components/ValidationDetailsModal";
 import styles from "./validations.module.css";
 
@@ -26,11 +26,15 @@ const ITEMS_PER_PAGE = 5;
 
 export default function MyValidationsWorkspacePage() {
   const params = useParams();
+  const router = useRouter();
   const projectId = (params?.project_id as string) || "";
 
-  // Get project details
-  const project = projectsData.find((p) => p.id === projectId);
-  const projectName = project ? project.name : `Project ${projectId}`;
+  // Data states
+  const [validations, setValidations] = useState<EnrichedValidation[]>([]);
+  const [projectName, setProjectName] = useState("");
+  const [userName, setUserName] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Filter, Sort & Search states
   const [searchQuery, setSearchQuery] = useState("");
@@ -43,11 +47,36 @@ export default function MyValidationsWorkspacePage() {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Load validations for current user in this project
-  const userValidations = useMemo(() => {
-    if (!projectId || !currentUser?.id) return [];
-    return getUserProjectValidations(projectId, currentUser.id);
-  }, [projectId]);
+  // Fetch validations from backend API
+  const fetchValidations = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get(`/projects/${projectId}/workspace/validations`);
+      const data = res.data?.data;
+      if (data) {
+        setValidations(data.validations || []);
+        setProjectName(data.projectName || `Project ${projectId}`);
+        setUserName(data.currentUser?.full_name || "User");
+      }
+    } catch (err: any) {
+      console.error("Failed to load workspace validations:", err);
+      const msg = err.response?.data?.message || "Failed to load validations.";
+      setError(msg);
+      if (err.response?.status === 403 || err.response?.status === 404) {
+        router.push("/user/forbidden");
+      } else {
+        toast.error(msg);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [projectId, router]);
+
+  useEffect(() => {
+    fetchValidations();
+  }, [fetchValidations]);
 
   // Handle Sort Toggle on Submitted Date
   const handleSortToggle = () => {
@@ -62,16 +91,16 @@ export default function MyValidationsWorkspacePage() {
 
   // Filtered & Sorted validations
   const filteredValidations = useMemo(() => {
-    const list = userValidations.filter((val) => {
+    const list = validations.filter((val) => {
       if (!searchQuery.trim()) return true;
 
       const query = searchQuery.toLowerCase();
       const hierarchyCode = `${val.job_code}/${val.deliverable_code}/${val.task_code}`.toLowerCase();
-      const matchesName = val.task_name.toLowerCase().includes(query);
+      const matchesName = (val.task_name || "").toLowerCase().includes(query);
       const matchesCode = hierarchyCode.includes(query);
-      const matchesDeliverable = val.deliverable_name.toLowerCase().includes(query);
-      const matchesValidator = val.validator_name.toLowerCase().includes(query);
-      const matchesStatus = val.status.toLowerCase().includes(query);
+      const matchesDeliverable = (val.deliverable_name || "").toLowerCase().includes(query);
+      const matchesValidator = (val.validator_name || "").toLowerCase().includes(query);
+      const matchesStatus = (val.status || "").toLowerCase().includes(query);
 
       return (
         matchesName ||
@@ -87,7 +116,7 @@ export default function MyValidationsWorkspacePage() {
       const timeB = new Date(b.submitted_at).getTime() || 0;
       return sortOrder === "asc" ? timeA - timeB : timeB - timeA;
     });
-  }, [userValidations, searchQuery, sortOrder]);
+  }, [validations, searchQuery, sortOrder]);
 
   // Reset page when search changes
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -177,10 +206,10 @@ export default function MyValidationsWorkspacePage() {
           <h1 className={styles.pageTitle}>
             <ShieldCheck size={26} color="#0d6efd" />
             <span>My Validations</span>
-            <span className={styles.countBadge}>{userValidations.length} Validations</span>
+            <span className={styles.countBadge}>{validations.length} Validations</span>
           </h1>
           <p className={styles.pageSubtitle}>
-            Validation history and review status for <strong>{currentUser.full_name}</strong> in {projectName}
+            Validation history and review status for <strong>{userName || "User"}</strong> in {projectName}
           </p>
         </div>
       </div>
@@ -199,8 +228,15 @@ export default function MyValidationsWorkspacePage() {
         </div>
       </div>
 
-      {/* Validations Table Container */}
-      <div className={styles.tableContainer}>
+      {/* Validations Table Container or Loading */}
+      {isLoading ? (
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading validations...</p>
+          <p className={styles.loadingSubtext}>Fetching review status from server</p>
+        </div>
+      ) : (
+        <div className={styles.tableContainer}>
         {filteredValidations.length === 0 ? (
           <div className={styles.emptyState}>
             <AlertCircle size={36} className={styles.emptyIcon} />
@@ -378,10 +414,12 @@ export default function MyValidationsWorkspacePage() {
             </div>
           </>
         )}
-      </div>
+        </div>
+      )}
 
       {/* Validation Details Modal */}
       <ValidationDetailsModal
+        projectId={projectId}
         isOpen={isDetailsModalOpen}
         onClose={() => setIsDetailsModalOpen(false)}
         validation={selectedValidation}

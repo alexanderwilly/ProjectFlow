@@ -1,0 +1,11 @@
+{
+  "imports": {
+    "express": "npm:express@5.2.1",
+    "body-parser": "npm:body-parser@2.3.0",
+    "cors": "npm:cors@2.8.6",
+    "helmet": "npm:helmet@8.3.0",
+    "cookie-parser": "npm:cookie-parser@1.4.7",
+    "dotenv": "npm:dotenv@17.4.2",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.116.0"
+  }
+}

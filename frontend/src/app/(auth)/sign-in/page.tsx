@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-toastify';
 import { Eye, EyeOff } from 'lucide-react';
-import { api } from '@/app/api/axios';
+import { api, apiErrorMessage } from '@/app/api/axios';
 import { useAuth } from '@/contexts/AuthContext';
 import styles from './sign-in.module.css';
 
@@ -44,13 +44,8 @@ export default function LoginPage() {
         toast.success(res.data.message || 'Login successful!');
         router.push('/user/dashboard');
       }
-    } catch (err: any) {
-      const errorMessage =
-        err.response?.data?.message ||
-        err.response?.data?.error ||
-        err.message ||
-        'Login failed. Please verify your credentials.';
-      toast.error(errorMessage);
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, 'Login failed. Please verify your credentials.'));
     } finally {
       setIsSubmitting(false);
     }

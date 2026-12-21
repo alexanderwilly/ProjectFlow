@@ -1,19 +1,22 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { X, Clock, Calendar, ChevronLeft, FileCheck2, FileText } from "lucide-react";
+import { X, Clock, Calendar, ChevronLeft, FileCheck2, FileText, Link2, Paperclip } from "lucide-react";
 import { EnrichedClaim } from "@/lib/data/claims";
+import AttachmentList from "@/components/AttachmentList";
 import styles from "./ClaimDetailsModal.module.css";
 
 interface ClaimDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  projectId: string;
   claim: EnrichedClaim | null;
 }
 
 export default function ClaimDetailsModal({
   isOpen,
   onClose,
+  projectId,
   claim,
 }: ClaimDetailsModalProps) {
   // Close on Escape key press
@@ -192,6 +195,36 @@ export default function ClaimDetailsModal({
                 {claim.description ? claim.description : "No description provided for this claim."}
               </p>
             </div>
+          </div>
+
+          {/* Evidence submitted with the claim */}
+          <div className={styles.descriptionSection}>
+            <div className={styles.sectionHeader}>
+              <Paperclip size={15} color="#475569" />
+              <span className={styles.sectionTitle}>Supporting Evidence</span>
+            </div>
+
+            {claim.proof_link && (
+              <a
+                className={styles.proofLink}
+                href={claim.proof_link}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Link2 size={14} />
+                <span>{claim.proof_link}</span>
+              </a>
+            )}
+
+            <AttachmentList
+              projectId={projectId}
+              attachments={claim.attachments}
+              emptyText={
+                claim.proof_link
+                  ? undefined
+                  : "No proof link or attachments were submitted with this claim."
+              }
+            />
           </div>
         </div>
 

@@ -31,56 +31,56 @@
 
 ---
 
-## 🚀 Getting Started (Frontend Setup)
+## 🚀 Getting Started (Local Development)
 
 ### Prerequisites
-Make sure you have the following installed on your machine:
 - **Node.js**: `v18.17.0` or later (Node.js `v20+` recommended)
 - **npm**, **yarn**, **pnpm**, or **bun**
 
----
-
-### Step 1: Clone the Repository
+### Step 1: Clone and install
 ```bash
 git clone https://github.com/alexanderwilly/ProjectFlow.git
 cd ProjectFlow
+npm install          # API dependencies (repo root)
+cd frontend && npm install && cd ..
 ```
 
----
+### Step 2: Configure environment
+Copy `.env.example` to `.env` (API) and `frontend/.env.example` to `frontend/.env.local`,
+then fill in the Supabase credentials.
 
-### Step 2: Navigate to the Frontend Directory
+### Step 3: Run both servers
 ```bash
-cd frontend
+npm run dev          # API on http://localhost:8000 (repo root)
+cd frontend && npm run dev   # UI on http://localhost:3000
 ```
+
+The UI calls the API through a same-origin `/api/*` rewrite, so the auth cookie stays
+first-party in every environment.
 
 ---
 
-### Step 3: Install Dependencies
-```bash
-npm install
-# or
-yarn install
-# or
-pnpm install
-```
+## ☁️ Deployment
 
----
-
-### Step 4: Run the Development Server
-```bash
-npm run dev
-```
-
-The application will be running locally at:
-👉 **[http://localhost:3000](http://localhost:3000)**
-
----
+| Piece | Platform | URL |
+| :--- | :--- | :--- |
+| Frontend (Next.js) | Vercel | https://projectflow-inky.vercel.app |
+| API (Express on Deno) | Supabase Edge Function | [REDACTED] |
 
 ## 📂 Project Structure
 
 ```text
 ProjectFlow/
 ├── README.md                     # Project overview and setup documentation
+├── package.json                  # API dependencies and dev script
+├── supabase/
+│   ├── config.toml               # Edge Function configuration (verify_jwt, project ref)
+│   └── functions/api/            # The Express API, deployed as one Edge Function
+│       ├── index.ts              # Routes and middleware wiring
+│       ├── deno.json             # Import map pinning npm dependencies
+│       ├── db/                   # Supabase client
+│       ├── middleware/           # requireAuth, requireProjectLeader
+│       └── services/             # Auth, user, and project business logic
 └── frontend/
     ├── public/                   # Static assets
     ├── src/
@@ -105,6 +105,8 @@ ProjectFlow/
     │   │   ├── tasks.json
     │   │   └── users.json
     │   └── lib/                  # Helper utilities, data transformers, and types
+    ├── next.config.ts            # /api/* rewrite to the backend
+    ├── vercel.json               # Vercel function region (sin1)
     ├── package.json              # Project dependencies and npm scripts
     └── tsconfig.json             # TypeScript configuration
 ```

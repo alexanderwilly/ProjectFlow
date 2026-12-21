@@ -3,8 +3,11 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { X } from "lucide-react";
 import { toast } from "react-toastify";
-import { getProjectEnrolledUsers, User } from "@/lib/data/jobs";
+import { api } from "@/app/api/axios";
+import { ProjectEnrolledUser } from "@/components/NewJobModal";
+import { parseIntegerField, type NumericFieldValue, CODE_MAX_LENGTH, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./NewTaskModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface NewTaskFormData {
   task_code: string;
@@ -19,25 +22,38 @@ interface NewTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   projectId: string;
+  jobId?: string;
+  deliverableId?: string;
   deliverableCode: string;
   deliverableName: string;
   defaultTaskCode: string;
+  /** Earliest allowed start: tasks sit inside their job's timeline. */
+  jobStartDate?: string;
   projectEndDate?: string;
-  onSubmit: (data: NewTaskFormData) => void;
+  enrolledUsers?: ProjectEnrolledUser[];
+  onSuccess?: () => void | Promise<void>;
+  onSubmit?: (data: NewTaskFormData) => void;
 }
 
 export default function NewTaskModal({
   isOpen,
   onClose,
   projectId,
+  jobId,
+  deliverableId,
   deliverableCode,
   deliverableName,
   defaultTaskCode,
+  jobStartDate,
   projectEndDate,
+  enrolledUsers = [],
+  onSuccess,
   onSubmit,
 }: NewTaskModalProps) {
   // Get today's ISO date string
   const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
+  // A new task can't start in the past or before its job starts.
+  const earliestStart = jobStartDate && jobStartDate > todayStr ? jobStartDate : todayStr;
 
   // Compute default end date (today + 7 days, capped at projectEndDate if applicable)
   const defaultEndDateStr = useMemo(() => {
@@ -53,37 +69,33 @@ export default function NewTaskModal({
   // Form State
   const [taskCode, setTaskCode] = useState(defaultTaskCode);
   const [name, setName] = useState("");
-  const [startDate, setStartDate] = useState(todayStr);
+  const [startDate, setStartDate] = useState(earliestStart);
   const [endDate, setEndDate] = useState(defaultEndDateStr);
-  const [weight, setWeight] = useState<number>(5);
+  const [weight, setWeight] = useState<NumericFieldValue>("");
   const [assigneeUid, setAssigneeUid] = useState("");
-
-  // Load enrolled users for this project
-  const enrolledUsers: User[] = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectEnrolledUsers(projectId);
-  }, [projectId]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset form when modal opens
   useEffect(() => {
     if (isOpen) {
       setTaskCode(defaultTaskCode);
       setName("");
-      setStartDate(todayStr);
-      setEndDate(defaultEndDateStr);
-      setWeight(5);
-      if (enrolledUsers.length > 0) {
-        setAssigneeUid(enrolledUsers[0].id);
-      } else {
-        setAssigneeUid("");
-      }
+      setStartDate(earliestStart);
+      setEndDate(defaultEndDateStr < earliestStart ? earliestStart : defaultEndDateStr);
+      setWeight("");
+      setIsSubmitting(false);
+      // No preselected assignee: choosing who does the work is deliberate.
+      setAssigneeUid("");
     }
-  }, [isOpen, defaultTaskCode, todayStr, defaultEndDateStr, enrolledUsers]);
+  }, [isOpen, defaultTaskCode, earliestStart, defaultEndDateStr, enrolledUsers]);
+
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
 
   if (!isOpen) return null;
 
   // Form Submit Handler
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!taskCode.trim()) {
@@ -111,6 +123,11 @@ export default function NewTaskModal({
       return;
     }
 
+    if (jobStartDate && startDate < jobStartDate) {
+      toast.error(`Start Date cannot be before the job starts (${jobStartDate}).`);
+      return;
+    }
+
     if (endDate < startDate) {
       toast.error("End Date must be on or after Start Date.");
       return;
@@ -121,8 +138,13 @@ export default function NewTaskModal({
       return;
     }
 
-    if (weight < 1 || weight > 10) {
-      toast.error("Task weight must be an integer between 1 and 10.");
+    const parsedWeight = parseIntegerField(weight);
+    if (parsedWeight === null) {
+      toast.error("Please enter a Task Weight.");
+      return;
+    }
+    if (!Number.isInteger(parsedWeight) || parsedWeight < 1 || parsedWeight > 10) {
+      toast.error("Task weight must be a whole number between 1 and 10.");
       return;
     }
 
@@ -131,21 +153,36 @@ export default function NewTaskModal({
       return;
     }
 
-    const newTask: NewTaskFormData = {
+    const payload: NewTaskFormData = {
       task_code: taskCode.trim(),
       name: name.trim(),
       start_date: startDate,
       end_date: endDate,
-      weight: Math.round(weight),
+      weight: parsedWeight,
       assignee_uid: assigneeUid,
     };
 
-    // Trigger Toastify notification
-    toast.success(`Task "${taskCode.trim()}" created successfully!`);
-
-    // Submit and close
-    onSubmit(newTask);
-    onClose();
+    if (projectId && jobId && deliverableId) {
+      setIsSubmitting(true);
+      try {
+        await api.post(
+          `/projects/${projectId}/jobs/${jobId}/deliverables/${deliverableId}/tasks`,
+          payload
+        );
+        toast.success(`Task "${taskCode.trim()}" created successfully!`);
+        if (onSuccess) await onSuccess();
+        onClose();
+      } catch (err: any) {
+        console.error("Failed to create task:", err);
+        toast.error(err.response?.data?.message || "Failed to create task.");
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else {
+      toast.success(`Task "${taskCode.trim()}" created successfully!`);
+      if (onSubmit) onSubmit(payload);
+      onClose();
+    }
   };
 
   return (
@@ -192,6 +229,7 @@ export default function NewTaskModal({
                 value={taskCode}
                 onChange={(e) => setTaskCode(e.target.value)}
                 placeholder="e.g. TASK1"
+                maxLength={CODE_MAX_LENGTH}
                 required
               />
             </div>
@@ -208,9 +246,8 @@ export default function NewTaskModal({
                 step={1}
                 className={styles.input}
                 value={weight}
-                onChange={(e) =>
-                  setWeight(Math.max(1, Math.min(10, parseInt(e.target.value) || 1)))
-                }
+                placeholder="e.g. 5"
+                onChange={(e) => setWeight(e.target.value)}
                 required
               />
             </div>
@@ -226,6 +263,7 @@ export default function NewTaskModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Implement Finite State Machine Router"
+                maxLength={NAME_MAX_LENGTH}
                 required
                 autoFocus
               />
@@ -240,7 +278,7 @@ export default function NewTaskModal({
                 type="date"
                 className={styles.input}
                 value={startDate}
-                min={todayStr}
+                min={earliestStart}
                 max={projectEndDate || undefined}
                 onChange={(e) => {
                   setStartDate(e.target.value);
@@ -261,7 +299,7 @@ export default function NewTaskModal({
                 type="date"
                 className={styles.input}
                 value={endDate}
-                min={startDate || todayStr}
+                min={startDate || earliestStart}
                 max={projectEndDate || undefined}
                 onChange={(e) => setEndDate(e.target.value)}
                 required
@@ -279,17 +317,19 @@ export default function NewTaskModal({
                 onChange={(e) => setAssigneeUid(e.target.value)}
                 required
               >
-                {enrolledUsers.length === 0 ? (
-                  <option value="" disabled>
-                    No assigned users found in this project
+                {/* Always present, so an unselected assignee shows as
+                    unselected rather than the browser falling back to the
+                    first member in the list. */}
+                <option value="" disabled>
+                  {enrolledUsers.length === 0
+                    ? "No assigned users found in this project"
+                    : "-- Select an Assignee --"}
+                </option>
+                {enrolledUsers.map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.full_name} - (Level {user.skill_level})
                   </option>
-                ) : (
-                  enrolledUsers.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.full_name} - (Level {user.skill_level})
-                    </option>
-                  ))
-                )}
+                ))}
               </select>
             </div>
           </div>
@@ -300,11 +340,23 @@ export default function NewTaskModal({
               type="button"
               className={styles.btnCancel}
               onClick={onClose}
+              disabled={isSubmitting}
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
-              Create Task
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className={styles.btnSpinner} />
+                  <span>Creating...</span>
+                </>
+              ) : (
+                "Create Task"
+              )}
             </button>
           </div>
         </form>

@@ -3,7 +3,10 @@
 import React, { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { toast } from "react-toastify";
+import { api } from "@/app/api/axios";
+import { parseIntegerField, type NumericFieldValue, CODE_MAX_LENGTH, NAME_MAX_LENGTH } from "@/lib/forms";
 import styles from "./NewDeliverableModal.module.css";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export interface NewDeliverableFormData {
   deliverable_code: string;
@@ -17,7 +20,10 @@ interface NewDeliverableModalProps {
   jobCode: string;
   jobTitle: string;
   defaultDeliverableCode: string;
-  onSubmit: (data: NewDeliverableFormData) => void;
+  projectId?: string;
+  jobId?: string;
+  onSuccess?: () => void | Promise<void>;
+  onSubmit?: (data: NewDeliverableFormData) => void;
 }
 
 export default function NewDeliverableModal({
@@ -26,25 +32,33 @@ export default function NewDeliverableModal({
   jobCode,
   jobTitle,
   defaultDeliverableCode,
+  projectId,
+  jobId,
+  onSuccess,
   onSubmit,
 }: NewDeliverableModalProps) {
   const [deliverableCode, setDeliverableCode] = useState(defaultDeliverableCode);
   const [name, setName] = useState("");
-  const [workloadWeight, setWorkloadWeight] = useState<number | string>(20);
+  const [workloadWeight, setWorkloadWeight] = useState<NumericFieldValue>("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset form when modal opens
   useEffect(() => {
     if (isOpen) {
       setDeliverableCode(defaultDeliverableCode);
       setName("");
-      setWorkloadWeight(0);
+      setWorkloadWeight("");
+      setIsSubmitting(false);
     }
   }, [isOpen, defaultDeliverableCode]);
+
+  // Escape closes the dialog (not while a save is in flight).
+  useEscapeKey(onClose, isOpen && !isSubmitting);
 
   if (!isOpen) return null;
 
   // Handle form submission
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!deliverableCode.trim()) {
@@ -57,24 +71,40 @@ export default function NewDeliverableModal({
       return;
     }
 
-    const weightNum = Number(workloadWeight);
-    if (isNaN(weightNum) || weightNum <= 0 || weightNum > 100) {
-      toast.error("Please enter a valid workload weight percentage between 1 and 100.");
+    const weightNum = parseIntegerField(workloadWeight);
+    if (weightNum === null) {
+      toast.error("Please enter a Workload Weight.");
+      return;
+    }
+    if (!Number.isInteger(weightNum) || weightNum <= 0 || weightNum > 100) {
+      toast.error("Workload weight must be a whole-number percentage between 1 and 100.");
       return;
     }
 
-    const newDeliverable: NewDeliverableFormData = {
+    const payload: NewDeliverableFormData = {
       deliverable_code: deliverableCode.trim(),
       name: name.trim(),
       workload_weight: weightNum,
     };
 
-    // Trigger confirmation toast
-    toast.success(`Deliverable "${deliverableCode.trim()}" created successfully!`);
-
-    // Submit and close modal
-    onSubmit(newDeliverable);
-    onClose();
+    if (projectId && jobId) {
+      setIsSubmitting(true);
+      try {
+        await api.post(`/projects/${projectId}/jobs/${jobId}/deliverables`, payload);
+        toast.success(`Deliverable "${deliverableCode.trim()}" created successfully!`);
+        if (onSuccess) await onSuccess();
+        onClose();
+      } catch (err: any) {
+        console.error("Failed to create deliverable:", err);
+        toast.error(err.response?.data?.message || "Failed to create deliverable.");
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else {
+      toast.success(`Deliverable "${deliverableCode.trim()}" created successfully!`);
+      if (onSubmit) onSubmit(payload);
+      onClose();
+    }
   };
 
   return (
@@ -120,6 +150,7 @@ export default function NewDeliverableModal({
               value={deliverableCode}
               onChange={(e) => setDeliverableCode(e.target.value)}
               placeholder="e.g. OUT1"
+              maxLength={CODE_MAX_LENGTH}
               required
             />
           </div>
@@ -135,6 +166,7 @@ export default function NewDeliverableModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. State Machine & Scene Transition Manager"
+              maxLength={NAME_MAX_LENGTH}
               required
               autoFocus
             />
@@ -167,11 +199,23 @@ export default function NewDeliverableModal({
               type="button"
               className={styles.btnCancel}
               onClick={onClose}
+              disabled={isSubmitting}
             >
               Cancel
             </button>
-            <button type="submit" className={styles.btnSubmit}>
-              Create Deliverable
+            <button
+              type="submit"
+              className={styles.btnSubmit}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className={styles.btnSpinner} />
+                  <span>Creating...</span>
+                </>
+              ) : (
+                "Create Deliverable"
+              )}
             </button>
           </div>
         </form>

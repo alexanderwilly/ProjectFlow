@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { useParams } from "next/navigation";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -17,73 +17,144 @@ import {
   Plus,
   PlusCircle,
 } from "lucide-react";
-import {
-  getEnrichedJobDetail,
-  EnrichedDeliverable,
-  EnrichedTask,
-  calculateJobProgress,
-  calculateValidatedProgress,
-  User,
-} from "@/lib/data/jobs";
-import projectsData from "@/db/projects.json";
-import usersData from "@/db/users.json";
-import currentUser from "@/db/current_user.json";
-import NewDeliverableModal, { NewDeliverableFormData } from "@/components/NewDeliverableModal";
-import NewTaskModal, { NewTaskFormData } from "@/components/NewTaskModal";
-import EditJobModal, { EditJobFormData } from "@/components/EditJobModal";
-import EditDeliverableModal, { EditDeliverableFormData } from "@/components/EditDeliverableModal";
-import EditTaskModal, { EditTaskFormData } from "@/components/EditTaskModal";
+import { api } from "@/app/api/axios";
+import { useAuth } from "@/contexts/AuthContext";
+import { ProjectEnrolledUser } from "@/components/NewJobModal";
+import NewDeliverableModal from "@/components/NewDeliverableModal";
+import NewTaskModal from "@/components/NewTaskModal";
+import EditJobModal from "@/components/EditJobModal";
+import EditDeliverableModal from "@/components/EditDeliverableModal";
+import EditTaskModal from "@/components/EditTaskModal";
+import { useProjectLock } from "@/contexts/ProjectLockContext";
+import { lockTooltip, resolveLockReason } from "@/lib/locks";
+import { nextFreeCode } from "@/lib/forms";
 import styles from "./job-detail.module.css";
+
+export interface EnrichedDeliverableTask {
+  id: string;
+  deliverable_id: string;
+  task_code: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  weight: number;
+  progress: number;
+  status: string;
+  assignee_uid: string;
+  created_at?: string;
+  modified_at?: string;
+  assignee: ProjectEnrolledUser;
+}
+
+export interface EnrichedJobDeliverable {
+  id: string;
+  job_id: string;
+  deliverable_code: string;
+  name: string;
+  workload_weight: number;
+  start_date?: string;
+  end_date?: string;
+  created_at?: string;
+  modified_at?: string;
+  tasks: EnrichedDeliverableTask[];
+  totalWeight: number;
+  totalProgress: number;
+}
+
+export interface JobDetailData {
+  id: string;
+  project_id: string;
+  projectName: string;
+  job_code: string;
+  title: string;
+  pic_uid: string;
+  type: "quantitative" | "qualitative";
+  minimal_job_level: number;
+  estimated_hours: number;
+  start_date: string;
+  end_date: string;
+  startDate: string;
+  endDate: string;
+  created_at?: string;
+  modified_at?: string;
+  pic: ProjectEnrolledUser;
+  picMeetsMinLevel: boolean;
+  remainingHours: number;
+  jobProgress: number;
+  isProjectLeader: boolean;
+  isJobPic: boolean;
+  canManageDeliverablesAndTasks: boolean;
+  userRole?: string;
+  deliverables: EnrichedJobDeliverable[];
+  totalTasks: number;
+  isOverdue?: boolean;
+}
+
+export interface JobDetailResponse {
+  project: {
+    id: string;
+    name: string;
+    start_date: string;
+    end_date: string;
+    project_leader_uid: string;
+    isProjectLeader: boolean;
+  };
+  job: JobDetailData;
+  enrolledMembers: ProjectEnrolledUser[];
+}
 
 export default function JobDetailPage() {
   const params = useParams();
+  const router = useRouter();
+  const { user } = useAuth();
   const projectId = (params?.project_id as string) || "";
   const jobId = (params?.job_id as string) || "";
 
-  // Project details for end date constraint
-  const project = projectsData.find((p) => p.id === projectId);
-
-  // Check if current user is Project Leader
-  const isProjectLeader = useMemo(() => {
-    if (!project || !currentUser) return false;
-    return project.project_leader_uid === currentUser.id;
-  }, [project]);
-  const projectEndDate = useMemo(() => {
-    if (!project?.end_date) return undefined;
-    const monthMap: Record<string, string> = {
-      jan: "01", peb: "02", feb: "02", mar: "03", apr: "04",
-      mei: "05", may: "05", jun: "06", jul: "07", agt: "08",
-      aug: "08", sep: "09", okt: "10", oct: "10", nop: "11",
-      nov: "11", des: "12", dec: "12"
-    };
-    const parts = project.end_date.trim().split(" ");
-    if (parts.length === 3) {
-      const day = parts[0].padStart(2, "0");
-      const monthKey = parts[1].toLowerCase().slice(0, 3);
-      const month = monthMap[monthKey] || "01";
-      const year = parts[2];
-      return `${year}-${month}-${day}`;
-    }
-    return undefined;
-  }, [project]);
+  // Data fetching state
+  const [data, setData] = useState<JobDetailResponse | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
   // State to track collapsed deliverables (default: all expanded)
   const [collapsedDeliverables, setCollapsedDeliverables] = useState<Record<string, boolean>>({});
   const [isNewDeliverableModalOpen, setIsNewDeliverableModalOpen] = useState(false);
   const [isEditJobModalOpen, setIsEditJobModalOpen] = useState(false);
-  const [jobOverrides, setJobOverrides] = useState<Partial<EditJobFormData> | null>(null);
-  const [customDeliverables, setCustomDeliverables] = useState<EnrichedDeliverable[]>([]);
-  const [customTasks, setCustomTasks] = useState<Record<string, EnrichedTask[]>>({});
-  const [activeDeliverableForTask, setActiveDeliverableForTask] = useState<EnrichedDeliverable | null>(null);
+  const [activeDeliverableForTask, setActiveDeliverableForTask] = useState<EnrichedJobDeliverable | null>(null);
 
   // Edit Deliverable and Edit Task modal states
-  const [editingDeliverable, setEditingDeliverable] = useState<EnrichedDeliverable | null>(null);
+  const [editingDeliverable, setEditingDeliverable] = useState<EnrichedJobDeliverable | null>(null);
   const [editingTask, setEditingTask] = useState<{
-    deliverable: EnrichedDeliverable;
-    task: EnrichedTask;
+    deliverable: EnrichedJobDeliverable;
+    task: EnrichedDeliverableTask;
   } | null>(null);
-  const [deliverableOverrides, setDeliverableOverrides] = useState<Record<string, Partial<EditDeliverableFormData>>>({});
-  const [taskOverrides, setTaskOverrides] = useState<Record<string, Partial<EditTaskFormData>>>({});
+
+  // Fetch job detail from backend
+  const fetchJobDetail = useCallback(async () => {
+    if (!projectId || !jobId) return;
+
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await api.get(`/projects/${projectId}/jobs/${jobId}`);
+      setData(res.data?.data || null);
+    } catch (err: any) {
+      console.error("Failed to fetch job detail:", err);
+      if (err.response?.status === 403 || err.response?.status === 404) {
+        router.replace("/user/forbidden");
+        return;
+      }
+      setError(
+        err.response?.data?.message ||
+        "Failed to load job details from database. Please try again."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [projectId, jobId, router]);
+
+  useEffect(() => {
+    fetchJobDetail();
+  }, [fetchJobDetail]);
 
   // Toggle single deliverable accordion
   const toggleDeliverable = (deliverableId: string) => {
@@ -93,193 +164,40 @@ export default function JobDetailPage() {
     }));
   };
 
-  // Load raw enriched job detail
-  const rawJobDetail = useMemo(() => {
-    if (!jobId) return null;
-    return getEnrichedJobDetail(projectId, jobId);
-  }, [projectId, jobId]);
+  const project = data?.project;
+  const jobDetail = data?.job || null;
+  const enrolledMembers = useMemo(() => data?.enrolledMembers || [], [data]);
 
-  // Derived job detail with applied user edits
-  const jobDetail = useMemo(() => {
-    if (!rawJobDetail) return null;
-    if (!jobOverrides) return rawJobDetail;
+  // Role permissions (Admins have read-only view of jobs, deliverables, and tasks)
+  const isProjectLeader = !user?.is_admin && !!jobDetail?.isProjectLeader;
+  const isJobPic = !user?.is_admin && !!jobDetail?.isJobPic;
+  const canManageDeliverablesAndTasks = !user?.is_admin && !!jobDetail?.canManageDeliverablesAndTasks;
 
-    const pic = jobOverrides.pic_uid
-      ? (usersData as User[]).find((u) => u.id === jobOverrides.pic_uid) || rawJobDetail.pic
-      : rawJobDetail.pic;
+  // Editing the job is how the leader extends an overdue job's deadline, so it
+  // answers to the project lock only. Everything under the job — deliverables
+  // and tasks — is additionally frozen once the job itself is past due.
+  const lock = useProjectLock();
+  const jobEditLockReason = resolveLockReason(lock);
+  const wbsLockReason = resolveLockReason(lock, { jobOverdue: !!jobDetail?.isOverdue });
 
-    const estimatedHours = jobOverrides.estimated_hours ?? rawJobDetail.estimated_hours;
-    const validatedProgress = rawJobDetail.validatedProgress;
-    const remainingHours = Math.max(0, Math.round(estimatedHours * (1 - validatedProgress / 100)));
-    const minimalJobLevel = jobOverrides.minimal_job_level ?? rawJobDetail.minimal_job_level;
-    const picMeetsMinLevel = pic.skill_level >= minimalJobLevel;
+  // Project end date and job end date constraint
+  const projectEndDate = project?.end_date;
+  const effectiveTaskMaxDate = useMemo(() => {
+    const jobEnd = jobDetail?.end_date || jobDetail?.endDate;
+    if (jobEnd && projectEndDate) {
+      return jobEnd < projectEndDate ? jobEnd : projectEndDate;
+    }
+    return jobEnd || projectEndDate;
+  }, [jobDetail?.end_date, jobDetail?.endDate, projectEndDate]);
 
-    return {
-      ...rawJobDetail,
-      title: jobOverrides.title ?? rawJobDetail.title,
-      type: jobOverrides.type ?? rawJobDetail.type,
-      pic_uid: jobOverrides.pic_uid ?? rawJobDetail.pic_uid,
-      pic,
-      minimal_job_level: minimalJobLevel,
-      estimated_hours: estimatedHours,
-      remainingHours,
-      picMeetsMinLevel,
-    };
-  }, [rawJobDetail, jobOverrides]);
-
-  // Check if current user is Job PIC
-  const isJobPic = useMemo(() => {
-    if (!jobDetail || !currentUser) return false;
-    return jobDetail.pic_uid === currentUser.id;
+  const allDeliverables: EnrichedJobDeliverable[] = useMemo(() => {
+    return jobDetail?.deliverables || [];
   }, [jobDetail]);
 
-  // Permission to edit/delete deliverables and tasks: Project Leader OR Job PIC
-  const canManageDeliverablesAndTasks = isProjectLeader || isJobPic;
-
-  // Combine raw deliverables, user-created deliverables, newly added tasks, and applied edits
-  const allDeliverables: EnrichedDeliverable[] = useMemo(() => {
-    const base = [...(jobDetail?.deliverables || []), ...customDeliverables];
-    return base.map((d) => {
-      const delivOverride = deliverableOverrides[d.id];
-      const extraTasks = customTasks[d.id] || [];
-      const initialTasks = [...d.tasks, ...extraTasks];
-
-      const updatedTasks = initialTasks.map((t) => {
-        const tOverride = taskOverrides[t.id];
-        if (!tOverride) return t;
-
-        const assignee = tOverride.assignee_uid
-          ? (usersData as User[]).find((u) => u.id === tOverride.assignee_uid) || t.assignee
-          : t.assignee;
-
-        return {
-          ...t,
-          name: tOverride.name ?? t.name,
-          start_date: tOverride.start_date ?? t.start_date,
-          end_date: tOverride.end_date ?? t.end_date,
-          weight: tOverride.weight ?? t.weight,
-          assignee_uid: tOverride.assignee_uid ?? t.assignee_uid,
-          assignee,
-        };
-      });
-
-      const totalWeight = updatedTasks.reduce((sum, t) => sum + (t.weight || 0), 0);
-      const totalProgress = calculateJobProgress(updatedTasks);
-
-      return {
-        ...d,
-        name: delivOverride?.name ?? d.name,
-        workload_weight: delivOverride?.workload_weight ?? d.workload_weight,
-        tasks: updatedTasks,
-        totalWeight,
-        totalProgress,
-      };
-    });
-  }, [jobDetail, customDeliverables, customTasks, deliverableOverrides, taskOverrides]);
-
-  // Total tasks across all deliverables in this job
-  const totalTasksInJob = useMemo(() => {
-    return allDeliverables.reduce((sum, d) => sum + d.tasks.length, 0);
-  }, [allDeliverables]);
-
-  const allTasksInJob = useMemo(() => {
-    return allDeliverables.flatMap((d) => d.tasks);
-  }, [allDeliverables]);
-
-  const jobProgress = useMemo(() => {
-    return calculateJobProgress(allTasksInJob);
-  }, [allTasksInJob]);
-
-  // Handle Create Deliverable
-  const handleCreateDeliverable = (formData: NewDeliverableFormData) => {
-    const newDeliverable: EnrichedDeliverable = {
-      id: `d_new_${Date.now()}`,
-      job_id: jobId,
-      deliverable_code: formData.deliverable_code,
-      name: formData.name,
-      workload_weight: formData.workload_weight,
-      created_at: new Date().toISOString(),
-      modified_at: new Date().toISOString(),
-      tasks: [],
-      totalWeight: 0,
-      totalProgress: 0,
-    };
-
-    setCustomDeliverables((prev) => [...prev, newDeliverable]);
-  };
-
-  // Handle Create Task
-  const handleCreateTask = (formData: NewTaskFormData) => {
-    if (!activeDeliverableForTask) return;
-    const assignee = (usersData as User[]).find((u) => u.id === formData.assignee_uid) || {
-      id: formData.assignee_uid,
-      full_name: "Assigned User",
-      email: "",
-      skill_level: 0,
-    };
-
-    const newTask: EnrichedTask = {
-      id: `t_new_${Date.now()}`,
-      deliverable_id: activeDeliverableForTask.id,
-      task_code: formData.task_code,
-      name: formData.name,
-      start_date: formData.start_date,
-      end_date: formData.end_date,
-      weight: formData.weight,
-      progress: 0,
-      status: "Pending Start",
-      assignee_uid: formData.assignee_uid,
-      created_at: new Date().toISOString(),
-      modified_at: new Date().toISOString(),
-      assignee,
-    };
-
-    setCustomTasks((prev) => ({
-      ...prev,
-      [activeDeliverableForTask.id]: [
-        ...(prev[activeDeliverableForTask.id] || []),
-        newTask,
-      ],
-    }));
-  };
-
-  // Handle Edit Job Submit
-  const handleEditJobSubmit = (formData: EditJobFormData) => {
-    setJobOverrides(formData);
-  };
-
-  // Handle Edit Deliverable Submit
-  const handleEditDeliverableSubmit = (formData: EditDeliverableFormData) => {
-    setDeliverableOverrides((prev) => ({
-      ...prev,
-      [formData.id]: formData,
-    }));
-  };
-
-  // Handle Edit Task Submit
-  const handleEditTaskSubmit = (formData: EditTaskFormData) => {
-    setTaskOverrides((prev) => ({
-      ...prev,
-      [formData.id]: formData,
-    }));
-  };
-
-  if (!jobDetail) {
-    return (
-      <div className={styles.container}>
-        <Link href={`/user/dashboard/project/${projectId}/list/jobs`} className={styles.backLink}>
-          <ArrowLeft size={16} /> Back to Job List
-        </Link>
-        <div style={{ background: "#ffffff", padding: "3rem", borderRadius: "0.75rem", border: "1px solid #e5e7eb", textAlign: "center" }}>
-          <h2 style={{ fontSize: "1.25rem", color: "#1f2937", marginBottom: "0.5rem" }}>Job Not Found</h2>
-          <p style={{ color: "#6b7280" }}>The requested job does not exist for this project.</p>
-        </div>
-      </div>
-    );
-  }
+  const jobProgress = jobDetail?.jobProgress ?? 0;
 
   // Format date helper
-  const formatDate = (dateStr: string) => {
+  const formatDate = (dateStr?: string) => {
     if (!dateStr) return "-";
     try {
       const d = new Date(dateStr);
@@ -307,6 +225,41 @@ export default function JobDetailPage() {
         return styles.statusPendingStart;
     }
   };
+
+  // 1. Loading State
+  if (isLoading) {
+    return (
+      <div className={styles.container}>
+        <Link href={`/user/dashboard/project/${projectId}/list/jobs`} className={styles.backLink}>
+          <ArrowLeft size={16} /> Back to Job List
+        </Link>
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading job details & deliverables...</p>
+          <p className={styles.loadingSubtext}>Fetching latest data from database</p>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Error State
+  if (error || !jobDetail) {
+    return (
+      <div className={styles.container}>
+        <Link href={`/user/dashboard/project/${projectId}/list/jobs`} className={styles.backLink}>
+          <ArrowLeft size={16} /> Back to Job List
+        </Link>
+        <div className={styles.errorContainer}>
+          <p className={styles.errorText}>
+            {error || "Job details could not be loaded."}
+          </p>
+          <button type="button" className={styles.retryBtn} onClick={fetchJobDetail}>
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.container}>
@@ -354,8 +307,9 @@ export default function JobDetailPage() {
             {isProjectLeader && (
               <button
                 type="button"
-                className={styles.actionBtn}
-                title="Edit Job Details"
+                className={`${styles.actionBtn} ${jobEditLockReason ? "lockedAction" : ""}`}
+                disabled={!!jobEditLockReason}
+                title={jobEditLockReason ? lockTooltip(jobEditLockReason) : "Edit Job Details"}
                 onClick={() => setIsEditJobModalOpen(true)}
               >
                 <Pencil size={15} />
@@ -397,9 +351,9 @@ export default function JobDetailPage() {
                 </div>
               </div>
 
-              {/* Estimated Hours */}
+              {/* Billable Hours */}
               <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Estimated Hours</span>
+                <span className={styles.detailLabel}>Billable Hours</span>
                 <div className={styles.detailValue}>
                   <Clock size={16} color="#64748b" />
                   <span>{jobDetail.estimated_hours} hrs</span>
@@ -443,12 +397,26 @@ export default function JobDetailPage() {
               <div className={styles.picRow}>
                 <div className={styles.picAvatar}>
                   {jobDetail.pic.full_name
-                    .split(" ")
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join("")}
+                    ? jobDetail.pic.full_name
+                      .split(" ")
+                      .map((n) => n[0])
+                      .slice(0, 2)
+                      .join("")
+                      .toUpperCase()
+                    : "U"}
                 </div>
                 <span className={styles.picName}>{jobDetail.pic.full_name}</span>
+              </div>
+            </div>
+
+            {/* Job Timeline */}
+            <div className={styles.detailItem}>
+              <span className={styles.detailLabel}>Job Timeline</span>
+              <div className={styles.detailValue} style={{ fontSize: "0.875rem", color: "#1e293b", fontWeight: 600 }}>
+                <Calendar size={15} color="#0284c7" />
+                <span>
+                  {formatDate(jobDetail.start_date || jobDetail.startDate)} - {formatDate(jobDetail.end_date || jobDetail.endDate)}
+                </span>
               </div>
             </div>
 
@@ -483,154 +451,170 @@ export default function JobDetailPage() {
         </h2>
 
         <div className={styles.deliverablesList}>
-          {allDeliverables.map((deliverable) => {
-            const isExpanded = !collapsedDeliverables[deliverable.id];
+          {allDeliverables.length === 0 ? (
+            <div className={styles.emptyDeliverablesCard}>
+              <Layers size={38} className={styles.emptyDeliverablesIcon} />
+              <p className={styles.emptyDeliverablesTitle}>No deliverables or tasks assigned</p>
+              <p className={styles.emptyDeliverablesSubtext}>
+                {canManageDeliverablesAndTasks
+                  ? "Get started by adding the first deliverable for this job below."
+                  : "There are currently no deliverables or tasks assigned to this job."}
+              </p>
+            </div>
+          ) : (
+            allDeliverables.map((deliverable) => {
+              const isExpanded = !collapsedDeliverables[deliverable.id];
 
-            return (
-              <div key={deliverable.id} className={styles.deliverableCard}>
-                {/* Deliverable Banner (Clickable to Collapse / Expand) */}
-                <div
-                  className={styles.deliverableBanner}
-                  onClick={() => toggleDeliverable(deliverable.id)}
-                  title={isExpanded ? "Click to collapse" : "Click to expand"}
-                >
-                  <div className={styles.bannerLeft}>
-                    <ChevronRight
-                      size={18}
-                      className={`${styles.chevronIcon} ${isExpanded ? styles.chevronIconExpanded : ""
-                        }`}
-                    />
-                    <div className={styles.deliverableTitle}>
-                      <span>{deliverable.deliverable_code}:</span>
-                      <span>{deliverable.name}</span>
+              return (
+                <div key={deliverable.id} className={styles.deliverableCard}>
+                  {/* Deliverable Banner (Clickable to Collapse / Expand) */}
+                  <div
+                    className={styles.deliverableBanner}
+                    onClick={() => toggleDeliverable(deliverable.id)}
+                    title={isExpanded ? "Click to collapse" : "Click to expand"}
+                  >
+                    <div className={styles.bannerLeft}>
+                      <ChevronRight
+                        size={18}
+                        className={`${styles.chevronIcon} ${isExpanded ? styles.chevronIconExpanded : ""
+                          }`}
+                      />
+                      <div className={styles.deliverableTitle}>
+                        <span>{deliverable.deliverable_code}:</span>
+                        <span>{deliverable.name}</span>
+                      </div>
+                    </div>
+
+                    <div className={styles.bannerRight}>
+                      <span className={`${styles.bannerPill} ${styles.bannerPillWeight}`}>
+                        Total Weight: {deliverable.totalWeight}
+                      </span>
+                      <span className={`${styles.bannerPill} ${styles.bannerPillProgress}`}>
+                        Progress: {deliverable.totalProgress}%
+                      </span>
+                      {canManageDeliverablesAndTasks && (
+                        <button
+                          type="button"
+                          className={`${styles.bannerEditBtn} ${wbsLockReason ? "lockedAction" : ""}`}
+                          disabled={!!wbsLockReason}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingDeliverable(deliverable);
+                          }}
+                          title={wbsLockReason ? lockTooltip(wbsLockReason) : "Edit Deliverable"}
+                          aria-label="Edit Deliverable"
+                        >
+                          <Pencil size={13} />
+                          <span>Edit</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  <div className={styles.bannerRight}>
-                    <span className={`${styles.bannerPill} ${styles.bannerPillWeight}`}>
-                      Total Weight: {deliverable.totalWeight}
-                    </span>
-                    <span className={`${styles.bannerPill} ${styles.bannerPillProgress}`}>
-                      Progress: {deliverable.totalProgress}%
-                    </span>
-                    {canManageDeliverablesAndTasks && (
-                      <button
-                        type="button"
-                        className={styles.bannerEditBtn}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingDeliverable(deliverable);
-                        }}
-                        title="Edit Deliverable"
-                        aria-label="Edit Deliverable"
-                      >
-                        <Pencil size={13} />
-                        <span>Edit</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Layer 3 - Tasks Table (Shown when expanded) */}
-                {isExpanded && (
-                  <div className={styles.tasksTableContainer}>
-                    <table className={styles.tasksTable}>
-                      <thead>
-                        <tr className={styles.tableHeaderRow}>
-                          <th className={`${styles.th} ${styles.colNo}`}>NO</th>
-                          <th className={`${styles.th} ${styles.colTask}`}>TASK</th>
-                          <th className={`${styles.th} ${styles.colStart}`}>START</th>
-                          <th className={`${styles.th} ${styles.colEnd}`}>END</th>
-                          <th className={`${styles.th} ${styles.colWeight}`}>WEIGHT</th>
-                          <th className={`${styles.th} ${styles.colProgress}`}>PROGRESS</th>
-                          <th className={`${styles.th} ${styles.colCode}`}>CODE</th>
-                          <th className={`${styles.th} ${styles.colAssignee}`}>ASSIGNED TO</th>
-                          <th className={`${styles.th} ${styles.colAction}`} style={{ textAlign: "right" }}></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {deliverable.tasks.length === 0 ? (
-                          <tr>
-                            <td colSpan={9} className={styles.emptyTasks}>
-                              No tasks yet.
-                            </td>
+                  {/* Layer 3 - Tasks Table (Shown when expanded) */}
+                  {isExpanded && (
+                    <div className={styles.tasksTableContainer}>
+                      <table className={styles.tasksTable}>
+                        <thead>
+                          <tr className={styles.tableHeaderRow}>
+                            <th className={`${styles.th} ${styles.colNo}`}>NO</th>
+                            <th className={`${styles.th} ${styles.colTask}`}>TASK</th>
+                            <th className={`${styles.th} ${styles.colStart}`}>START</th>
+                            <th className={`${styles.th} ${styles.colEnd}`}>END</th>
+                            <th className={`${styles.th} ${styles.colWeight}`}>WEIGHT</th>
+                            <th className={`${styles.th} ${styles.colProgress}`}>PROGRESS</th>
+                            <th className={`${styles.th} ${styles.colCode}`}>CODE</th>
+                            <th className={`${styles.th} ${styles.colAssignee}`}>ASSIGNED TO</th>
+                            <th className={`${styles.th} ${styles.colAction}`} style={{ textAlign: "right" }}></th>
                           </tr>
-                        ) : (
-                          deliverable.tasks.map((task, index) => (
-                            <tr key={task.id} className={styles.taskRow}>
-                              <td className={`${styles.td} ${styles.colNo}`}>{index + 1}</td>
-                              <td className={`${styles.td} ${styles.colTask}`}>{task.name}</td>
-                              <td className={`${styles.td} ${styles.colStart}`}>
-                                {formatDate(task.start_date)}
-                              </td>
-                              <td className={`${styles.td} ${styles.colEnd}`}>
-                                {formatDate(task.end_date)}
-                              </td>
-                              <td className={`${styles.td} ${styles.colWeight}`}>{task.weight}</td>
-                              <td className={`${styles.td} ${styles.colProgress}`}>
-                                <span
-                                  className={`${styles.statusBadge} ${getStatusClass(
-                                    task.status
-                                  )}`}
-                                >
-                                  {task.progress}% {task.status}
-                                </span>
-                              </td>
-                              <td className={`${styles.td} ${styles.colCode}`}>
-                                <span className={styles.taskCodePill}>{task.task_code}</span>
-                              </td>
-                              <td className={`${styles.td} ${styles.colAssignee}`}>
-                                <div className={styles.assigneePill}>
-                                  <UserIcon size={13} className={styles.assigneeIcon} />
-                                  <span>{task.assignee.full_name}</span>
-                                </div>
-                              </td>
-                              <td className={`${styles.td} ${styles.colAction}`} style={{ textAlign: "right" }}>
-                                {canManageDeliverablesAndTasks && (
-                                  <button
-                                    type="button"
-                                    className={styles.taskEditBtn}
-                                    title="Edit Task"
-                                    aria-label="Edit Task"
-                                    onClick={() => setEditingTask({ deliverable, task })}
-                                  >
-                                    <Pencil size={12} />
-                                    <span>Edit</span>
-                                  </button>
-                                )}
+                        </thead>
+                        <tbody>
+                          {deliverable.tasks.length === 0 ? (
+                            <tr>
+                              <td colSpan={9} className={styles.emptyTasks}>
+                                No tasks yet.
                               </td>
                             </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                    {/* Add New Task Button */}
-                    {canManageDeliverablesAndTasks && (
-                      <div className={styles.addTaskContainer}>
-                        <button
-                          type="button"
-                          className={styles.addTaskBtn}
-                          onClick={() => setActiveDeliverableForTask(deliverable)}
-                          title="Add New Task"
-                        >
-                          <PlusCircle size={16} />
-                          <span>Add New Task</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                          ) : (
+                            deliverable.tasks.map((task, index) => (
+                              <tr key={task.id} className={styles.taskRow}>
+                                <td className={`${styles.td} ${styles.colNo}`}>{index + 1}</td>
+                                <td className={`${styles.td} ${styles.colTask}`}>{task.name}</td>
+                                <td className={`${styles.td} ${styles.colStart}`}>
+                                  {formatDate(task.start_date)}
+                                </td>
+                                <td className={`${styles.td} ${styles.colEnd}`}>
+                                  {formatDate(task.end_date)}
+                                </td>
+                                <td className={`${styles.td} ${styles.colWeight}`}>{task.weight}</td>
+                                <td className={`${styles.td} ${styles.colProgress}`}>
+                                  <span
+                                    className={`${styles.statusBadge} ${getStatusClass(
+                                      task.status
+                                    )}`}
+                                  >
+                                    {task.progress}% {task.status}
+                                  </span>
+                                </td>
+                                <td className={`${styles.td} ${styles.colCode}`}>
+                                  <span className={styles.taskCodePill}>{task.task_code}</span>
+                                </td>
+                                <td className={`${styles.td} ${styles.colAssignee}`}>
+                                  <div className={styles.assigneePill}>
+                                    <UserIcon size={13} className={styles.assigneeIcon} />
+                                    <span>{task.assignee.full_name}</span>
+                                  </div>
+                                </td>
+                                <td className={`${styles.td} ${styles.colAction}`} style={{ textAlign: "right" }}>
+                                  {canManageDeliverablesAndTasks && (
+                                    <button
+                                      type="button"
+                                      className={`${styles.taskEditBtn} ${wbsLockReason ? "lockedAction" : ""}`}
+                                      disabled={!!wbsLockReason}
+                                      title={wbsLockReason ? lockTooltip(wbsLockReason) : "Edit Task"}
+                                      aria-label="Edit Task"
+                                      onClick={() => setEditingTask({ deliverable, task })}
+                                    >
+                                      <Pencil size={12} />
+                                      <span>Edit</span>
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                      {/* Add New Task Button */}
+                      {canManageDeliverablesAndTasks && (
+                        <div className={styles.addTaskContainer}>
+                          <button
+                            type="button"
+                            className={`${styles.addTaskBtn} ${wbsLockReason ? "lockedAction" : ""}`}
+                            disabled={!!wbsLockReason}
+                            onClick={() => setActiveDeliverableForTask(deliverable)}
+                            title={wbsLockReason ? lockTooltip(wbsLockReason) : "Add New Task"}
+                          >
+                            <PlusCircle size={16} />
+                            <span>Add New Task</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
 
           {/* Add New Deliverable Button */}
           {canManageDeliverablesAndTasks && (
             <button
               type="button"
-              className={styles.addDeliverableBtn}
+              className={`${styles.addDeliverableBtn} ${wbsLockReason ? "lockedAction" : ""}`}
+              disabled={!!wbsLockReason}
               onClick={() => setIsNewDeliverableModalOpen(true)}
-              title="Add New Deliverable"
+              title={wbsLockReason ? lockTooltip(wbsLockReason) : "Add New Deliverable"}
             >
               <Plus size={18} />
               <span>Add New Deliverable</span>
@@ -643,10 +627,12 @@ export default function JobDetailPage() {
       <NewDeliverableModal
         isOpen={isNewDeliverableModalOpen}
         onClose={() => setIsNewDeliverableModalOpen(false)}
+        projectId={projectId}
+        jobId={jobId}
         jobCode={jobDetail.job_code}
         jobTitle={jobDetail.title}
-        defaultDeliverableCode={`OUT${allDeliverables.length + 1}`}
-        onSubmit={handleCreateDeliverable}
+        defaultDeliverableCode={nextFreeCode("OUT", allDeliverables.map((d) => d.deliverable_code))}
+        onSuccess={fetchJobDetail}
       />
 
       {/* Create New Task Modal */}
@@ -655,11 +641,15 @@ export default function JobDetailPage() {
           isOpen={!!activeDeliverableForTask}
           onClose={() => setActiveDeliverableForTask(null)}
           projectId={projectId}
+          jobId={jobId}
+          deliverableId={activeDeliverableForTask.id}
           deliverableCode={activeDeliverableForTask.deliverable_code}
           deliverableName={activeDeliverableForTask.name}
-          defaultTaskCode={`TASK${totalTasksInJob + 1}`}
-          projectEndDate={projectEndDate}
-          onSubmit={handleCreateTask}
+          defaultTaskCode={nextFreeCode("TASK", allDeliverables.flatMap((d) => d.tasks.map((t) => t.task_code)))}
+          jobStartDate={jobDetail?.start_date || undefined}
+          projectEndDate={effectiveTaskMaxDate}
+          enrolledUsers={enrolledMembers}
+          onSuccess={fetchJobDetail}
         />
       )}
 
@@ -669,7 +659,11 @@ export default function JobDetailPage() {
           isOpen={isEditJobModalOpen}
           onClose={() => setIsEditJobModalOpen(false)}
           projectId={projectId}
+          jobId={jobDetail.id}
           projectName={jobDetail.projectName || project?.name || `Project ${projectId}`}
+          projectStartDate={project?.start_date}
+          projectEndDate={project?.end_date}
+          isJobOverdue={!!jobDetail.isOverdue}
           initialData={{
             job_code: jobDetail.job_code,
             title: jobDetail.title,
@@ -677,8 +671,14 @@ export default function JobDetailPage() {
             type: jobDetail.type,
             minimal_job_level: jobDetail.minimal_job_level,
             estimated_hours: jobDetail.estimated_hours,
+            start_date: jobDetail.start_date || jobDetail.startDate,
+            end_date: jobDetail.end_date || jobDetail.endDate,
           }}
-          onSubmit={handleEditJobSubmit}
+          enrolledUsers={enrolledMembers}
+          onSuccess={fetchJobDetail}
+          onDeleteSuccess={() => {
+            router.replace(`/user/dashboard/project/${projectId}/list/jobs`);
+          }}
         />
       )}
 
@@ -687,6 +687,8 @@ export default function JobDetailPage() {
         <EditDeliverableModal
           isOpen={!!editingDeliverable}
           onClose={() => setEditingDeliverable(null)}
+          projectId={projectId}
+          jobId={jobId}
           jobCode={jobDetail.job_code}
           jobTitle={jobDetail.title}
           initialData={{
@@ -695,7 +697,7 @@ export default function JobDetailPage() {
             name: editingDeliverable.name,
             workload_weight: editingDeliverable.workload_weight,
           }}
-          onSubmit={handleEditDeliverableSubmit}
+          onSuccess={fetchJobDetail}
         />
       )}
 
@@ -705,9 +707,12 @@ export default function JobDetailPage() {
           isOpen={!!editingTask}
           onClose={() => setEditingTask(null)}
           projectId={projectId}
+          jobId={jobId}
+          deliverableId={editingTask.deliverable.id}
           deliverableCode={editingTask.deliverable.deliverable_code}
           deliverableName={editingTask.deliverable.name}
-          projectEndDate={projectEndDate}
+          jobStartDate={jobDetail?.start_date || undefined}
+          projectEndDate={effectiveTaskMaxDate}
           initialData={{
             id: editingTask.task.id,
             task_code: editingTask.task.task_code,
@@ -717,7 +722,8 @@ export default function JobDetailPage() {
             weight: editingTask.task.weight,
             assignee_uid: editingTask.task.assignee_uid,
           }}
-          onSubmit={handleEditTaskSubmit}
+          enrolledUsers={enrolledMembers}
+          onSuccess={fetchJobDetail}
         />
       )}
     </div>

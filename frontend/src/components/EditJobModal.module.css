@@ -16,6 +16,7 @@
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
@@ -58,6 +59,7 @@
     transform: scale(0.95) translateY(10px);
     opacity: 0;
   }
+
   to {
     transform: scale(1) translateY(0);
     opacity: 1;
@@ -253,10 +255,46 @@
   box-sizing: border-box;
 }
 
-.btnCancel:hover {
+.btnCancel:hover:not(:disabled) {
   background-color: #f1f5f9;
   border-color: #94a3b8;
   color: #0f172a;
+}
+
+.btnCancel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btnDelete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #dc2626;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  min-height: 2.625rem;
+  box-sizing: border-box;
+  margin-right: auto;
+}
+
+.btnDelete:hover:not(:disabled) {
+  background-color: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.btnDelete:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .btnSubmit {
@@ -278,9 +316,37 @@
   box-sizing: border-box;
 }
 
-.btnSubmit:hover {
+.btnSubmit:hover:not(:disabled) {
   background-color: var(--primary-hover, #0b5ed7);
   border-color: var(--primary-hover, #0b5ed7);
+}
+
+.btnSubmit:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  background-color: #60a5fa;
+  border-color: #60a5fa;
+}
+
+.btnSpinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  display: inline-block;
+  margin-right: 0.5rem;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 640px) {
@@ -303,16 +369,50 @@
 
   .modalFooter {
     padding: 1rem 1.25rem;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-direction: column-reverse;
     gap: 0.75rem;
   }
 
   .btnCancel,
-  .btnSubmit {
+  .btnSubmit,
+  .btnDelete {
     width: 100%;
-    padding: 0.625rem 0.5rem;
-    font-size: 0.875rem;
+    margin-right: 0;
     text-align: center;
   }
+}
+
+.textarea {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.5rem;
+  border: 1px solid #cbd5e1;
+  font-size: 0.875rem;
+  color: #0f172a;
+  background-color: #ffffff;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.45;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.textarea:disabled {
+  background-color: #f8fafc;
+  color: #64748b;
+  border-color: #e2e8f0;
+  cursor: not-allowed;
+}
+
+/* Reason spans the full width of a two-column form grid. */
+.formGroupFull {
+  grid-column: 1 / -1;
 }

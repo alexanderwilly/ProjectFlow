@@ -36,11 +36,11 @@
   --workload-low: #10b981;
   --workload-low-bg: #d1fae5;
   --workload-low-border: #a7f3d0;
-  
+
   --workload-moderate: #f59e0b;
   --workload-moderate-bg: #fef3c7;
   --workload-moderate-border: #fde68a;
-  
+
   --workload-high: #ef4444;
   --workload-high-bg: #fee2e2;
   --workload-high-border: #fecaca;
@@ -94,4 +94,25 @@ a {
   html {
     color-scheme: dark;
   }
+}
+
+/*
+ * Keyboard focus. Many component styles remove the browser outline with
+ * `outline: none`, which left buttons and links with no visible focus at all.
+ * :focus-visible only matches keyboard (and similar) focus, so mouse clicks
+ * stay clean. !important is deliberate: this is an accessibility floor that
+ * component styles must not switch off.
+ */
+:is(a, button, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid #0d6efd !important;
+  outline-offset: 2px !important;
+}
+
+.lockedAction,
+.lockedAction:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.6);
+  box-shadow: none;
+  transform: none;
 }

@@ -141,4 +141,17 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
 
-*.json
+*.sql
+
+# Project config that must be versioned despite the blanket *.json rule above
+!tsconfig.json
+!supabase/functions/**/deno.json
+!vercel.json
+!database/mysql/*.sql
+
+# Local file storage written by backend/ (uploaded evidence, user template)
+storage/
+graphify-out/
+database/
+docs/
+frontend/src/db/

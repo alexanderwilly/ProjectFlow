@@ -3,6 +3,7 @@ import tasksData from "@/db/tasks.json";
 import deliverablesData from "@/db/deliverables.json";
 import jobsData from "@/db/jobs.json";
 import usersData from "@/db/users.json";
+import type { AttachmentRecord } from "@/lib/attachments";
 
 export interface Validation {
   id: string;
@@ -38,6 +39,23 @@ export interface EnrichedValidation extends Validation {
   assignee_name: string;
   validator_name: string;
   validator_email: string;
+  isJobOverdue?: boolean;
+  validation_no?: number | null;
+  claim_id?: string | null;
+  attachments?: AttachmentRecord[];
+  claimHistory?: ValidationClaimHistoryItem[];
+}
+
+export interface ValidationClaimHistoryItem {
+  id: string;
+  claim_no?: number | null;
+  claimed_progress: number;
+  claimed_duration: number;
+  description: string;
+  proof_link?: string | null;
+  assignee_name: string;
+  created_at: string;
+  attachments?: AttachmentRecord[];
 }
 
 /**

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useParams } from "next/navigation";
 import {
   CalendarCheck,
@@ -10,12 +10,13 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowRight,
+  Paperclip,
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import projectsData from "@/db/projects.json";
-import { getProjectClaims, EnrichedClaim } from "@/lib/data/claims";
+import { EnrichedClaim } from "@/lib/data/claims";
 import ClaimDetailsModal from "@/components/ClaimDetailsModal";
+import { api } from "@/app/api/axios";
 import styles from "./daily-work.module.css";
 
 type SortOrder = "asc" | "desc";
@@ -25,9 +26,11 @@ export default function DailyWorkLogPage() {
   const params = useParams();
   const projectId = (params?.project_id as string) || "";
 
-  // Get project information
-  const project = projectsData.find((p) => p.id === projectId);
-  const projectName = project ? project.name : `Project ${projectId}`;
+  // Project and claims state
+  const [projectClaims, setProjectClaims] = useState<EnrichedClaim[]>([]);
+  const [projectName, setProjectName] = useState<string>("");
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Filter, Sort & Search states
   const [searchQuery, setSearchQuery] = useState("");
@@ -40,10 +43,35 @@ export default function DailyWorkLogPage() {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Load all claims for this project across all team members
-  const projectClaims = useMemo(() => {
-    if (!projectId) return [];
-    return getProjectClaims(projectId);
+  // Load all claims for this project from backend API
+  useEffect(() => {
+    let isMounted = true;
+    async function loadData() {
+      if (!projectId) return;
+      setIsLoading(true);
+      setFetchError(null);
+      try {
+        const res = await api.get(`/projects/${projectId}/logs/daily-work`);
+        if (isMounted && res.data?.data) {
+          setProjectClaims(res.data.data.claims || []);
+          setProjectName(res.data.data.projectName || `Project ${projectId}`);
+        }
+      } catch (err: any) {
+        if (isMounted) {
+          console.error("Failed to load daily work logs:", err);
+          setFetchError(err.response?.data?.message || "Failed to load daily work logs");
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadData();
+    return () => {
+      isMounted = false;
+    };
   }, [projectId]);
 
   // Handle Sort Toggle on Submitted Date
@@ -144,7 +172,7 @@ export default function DailyWorkLogPage() {
             <span className={styles.countBadge}>{projectClaims.length} Claims</span>
           </h1>
           <p className={styles.pageSubtitle}>
-            Comprehensive log of daily progress claims submitted by all team members in <strong>{projectName}</strong>
+            Comprehensive log of daily progress claims submitted by all team members in <strong>{projectName || `Project ${projectId}`}</strong>
           </p>
         </div>
       </div>
@@ -164,20 +192,33 @@ export default function DailyWorkLogPage() {
       </div>
 
       {/* Claims Table Container */}
-      <div className={styles.tableContainer}>
-        {filteredClaims.length === 0 ? (
-          <div className={styles.emptyState}>
-            <AlertCircle size={36} className={styles.emptyIcon} />
-            <h3 className={styles.emptyTitle}>No Claims Found</h3>
-            <p className={styles.emptySubtitle}>
-              {searchQuery
-                ? "No claims match your search criteria."
-                : "There are no daily work claims submitted for this project yet."}
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className={styles.tableScroll}>
+      {isLoading ? (
+        <div className={styles.loadingContainer}>
+          <div className={styles.loadingSpinner} />
+          <p className={styles.loadingText}>Loading Daily Work Logs...</p>
+          <p className={styles.loadingSubtext}>Fetching project claims and activity history</p>
+        </div>
+      ) : fetchError ? (
+        <div className={styles.emptyState}>
+          <AlertCircle size={36} className={styles.emptyIcon} style={{ color: "#ef4444" }} />
+          <h3 className={styles.emptyTitle}>Failed to Load Claims</h3>
+          <p className={styles.emptySubtitle}>{fetchError}</p>
+        </div>
+      ) : (
+        <div className={styles.tableContainer}>
+          {filteredClaims.length === 0 ? (
+            <div className={styles.emptyState}>
+              <AlertCircle size={36} className={styles.emptyIcon} />
+              <h3 className={styles.emptyTitle}>No Claims Found</h3>
+              <p className={styles.emptySubtitle}>
+                {searchQuery
+                  ? "No claims match your search criteria."
+                  : "There are no daily work claims submitted for this project yet."}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className={styles.tableScroll}>
               <table className={styles.table}>
                 <thead>
                   <tr>
@@ -209,6 +250,8 @@ export default function DailyWorkLogPage() {
                 <tbody>
                   {paginatedClaims.map((claim) => {
                     const hierarchyCode = `${claim.job_code}/${claim.deliverable_code}/${claim.task_code}`;
+                    const evidenceCount =
+                      (claim.attachments?.length ?? 0) + (claim.proof_link ? 1 : 0);
 
                     return (
                       <tr key={claim.id} className={styles.tr}>
@@ -222,7 +265,18 @@ export default function DailyWorkLogPage() {
                         {/* 2. Task Name & Deliverable */}
                         <td className={styles.td}>
                           <div className={styles.taskCell}>
-                            <span className={styles.taskName}>{claim.task_name}</span>
+                            <span className={styles.taskName}>
+                              {claim.task_name}
+                              {evidenceCount > 0 && (
+                                <span
+                                  className={styles.evidenceBadge}
+                                  title={`${evidenceCount} piece(s) of supporting evidence`}
+                                >
+                                  <Paperclip size={11} />
+                                  <span>{evidenceCount}</span>
+                                </span>
+                              )}
+                            </span>
                             <span className={styles.taskContext}>{claim.deliverable_name}</span>
                           </div>
                         </td>
@@ -347,9 +401,11 @@ export default function DailyWorkLogPage() {
           </>
         )}
       </div>
+      )}
 
       {/* Claim Details Modal */}
       <ClaimDetailsModal
+        projectId={projectId}
         isOpen={isDetailsModalOpen}
         onClose={() => setIsDetailsModalOpen(false)}
         claim={selectedClaim}
