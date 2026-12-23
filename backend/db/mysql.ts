@@ -25,8 +25,11 @@ dotenv.config();
  * "YYYY-MM-DDTHH:MM:SS.ffffff+00:00" (UTC).
  */
 
+const dbHost = process.env.DB_HOST || "127.0.0.1";
+const isLocalDb = ["127.0.0.1", "localhost", "::1"].includes(dbHost);
+
 const pool: Pool = mysql.createPool({
-  host: process.env.DB_HOST || "127.0.0.1",
+  host: dbHost,
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || "",
   password: process.env.DB_PASSWORD || "",
@@ -36,6 +39,10 @@ const pool: Pool = mysql.createPool({
   // Values are converted in typeCast / toDbValue; this keeps any Date that
   // slips through interpreted as UTC as well.
   timezone: "Z",
+  // MySQL 8.4's caching_sha2_password needs the server's RSA key for the first
+  // login after a restart when the connection isn't TLS. Fetching it is only
+  // safe when the server is on this machine; a remote server should use `ssl`.
+  allowPublicKeyRetrieval: isLocalDb,
   typeCast(field, next) {
     if (field.type === "TINY" && field.length === 1) {
       const value = field.string();

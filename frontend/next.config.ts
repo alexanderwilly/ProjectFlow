@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   // The API package lives at the repo root, so pin tracing to this app.
   outputFileTracingRoot: __dirname,
+  // exceljs only runs in the browser (userTemplate.ts imports it on demand),
+  // but the server render still bundles its Node entry, which pulls in
+  // unzipper and its optional require('@aws-sdk/client-s3'). Loading it with
+  // plain Node require on the server avoids bundling that.
+  serverExternalPackages: ["exceljs"],
   async rewrites() {
     return [
       {
