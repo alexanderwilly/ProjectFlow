@@ -146,6 +146,12 @@
   box-sizing: border-box;
 }
 
+.leaderNote {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #475569;
+}
+
 .input:focus {
   outline: none;
   border-color: #3b82f6;

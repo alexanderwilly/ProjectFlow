@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "@/app/api/axios";
+import { useAuth } from "@/contexts/AuthContext";
 import styles from "./NewProjectModal.module.css";
 import { NAME_MAX_LENGTH } from "@/lib/forms";
 import { useEscapeKey } from "@/lib/useEscapeKey";
@@ -12,7 +13,8 @@ export interface NewProjectFormData {
   name: string;
   start_date: string;
   end_date: string;
-  project_leader_uid: string;
+  /** Only administrators choose a leader; everyone else leads what they create. */
+  project_leader_uid?: string;
 }
 
 interface NewProjectModalProps {
@@ -33,6 +35,9 @@ export default function NewProjectModal({
   onClose,
   onSubmit,
 }: NewProjectModalProps) {
+  const { user } = useAuth();
+  const isAdmin = !!user?.is_admin;
+
   // Get today's ISO date string
   const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
 
@@ -58,6 +63,9 @@ export default function NewProjectModal({
       setEndDate(defaultEndDateStr);
       setProjectLeaderUid("");
 
+      // The user list only feeds the administrator's leader dropdown.
+      if (!isAdmin) return;
+
       setIsLoadingUsers(true);
       api
         .get("/users")
@@ -74,7 +82,7 @@ export default function NewProjectModal({
           setIsLoadingUsers(false);
         });
     }
-  }, [isOpen, todayStr, defaultEndDateStr]);
+  }, [isOpen, isAdmin, todayStr, defaultEndDateStr]);
 
   // Escape closes the dialog (not while a save is in flight).
   useEscapeKey(onClose, isOpen);
@@ -110,7 +118,7 @@ export default function NewProjectModal({
       return;
     }
 
-    if (!projectLeaderUid) {
+    if (isAdmin && !projectLeaderUid) {
       toast.error("Please select a Project Leader.");
       return;
     }
@@ -119,7 +127,7 @@ export default function NewProjectModal({
       name: name.trim(),
       start_date: startDate,
       end_date: endDate,
-      project_leader_uid: projectLeaderUid,
+      ...(isAdmin ? { project_leader_uid: projectLeaderUid } : {}),
     };
 
     // Submit and close modal
@@ -179,24 +187,30 @@ export default function NewProjectModal({
           {/* Project Leader Selection */}
           <div className={`${styles.formGroup} ${styles.fullWidth}`}>
             <label className={styles.label}>
-              Project Leader <span className={styles.requiredStar}>*</span>
+              Project Leader {isAdmin && <span className={styles.requiredStar}>*</span>}
             </label>
-            <select
-              className={styles.input}
-              value={projectLeaderUid}
-              onChange={(e) => setProjectLeaderUid(e.target.value)}
-              required
-              disabled={isLoadingUsers}
-            >
-              <option value="">
-                {isLoadingUsers ? "Loading eligible users..." : "-- Select Project Leader --"}
-              </option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.full_name} ({u.email})
+            {isAdmin ? (
+              <select
+                className={styles.input}
+                value={projectLeaderUid}
+                onChange={(e) => setProjectLeaderUid(e.target.value)}
+                required
+                disabled={isLoadingUsers}
+              >
+                <option value="">
+                  {isLoadingUsers ? "Loading eligible users..." : "-- Select Project Leader --"}
                 </option>
-              ))}
-            </select>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.full_name} ({u.email})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className={styles.leaderNote}>
+                You ({user?.full_name}) will be the project leader.
+              </p>
+            )}
           </div>
 
           <div className={styles.formGrid}>

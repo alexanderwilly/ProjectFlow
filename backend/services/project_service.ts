@@ -17,7 +17,8 @@ export interface CreateProjectInput {
   name: string;
   start_date: string;
   end_date: string;
-  project_leader_uid: string;
+  /** Used only when an administrator creates the project. */
+  project_leader_uid?: string;
 }
 
 /**
@@ -64,6 +65,8 @@ export interface ProjectDashboardHeader {
   project_leader_name: string;
   project_leader_email?: string;
   isProjectLeader: boolean;
+  /** Whether this user may edit or delete the project (see canManageProject). */
+  canEditProject: boolean;
   userRole?: string;
 }
 
@@ -650,7 +653,30 @@ export class ProjectService {
   }
 
   /**
-   * Create a new project, setting the assigned user as project leader and enrolling them automatically.
+   * Whether the user may edit or delete the project: administrators and the
+   * project's current leader. Compares project_leader_uid rather than
+   * access.isLeader, which is also true for anyone enrolled with the "leader"
+   * role and would hand these rights to more people than the one leader.
+   */
+  private async canManageProject(
+    userId: string,
+    project?: { project_leader_uid?: string | null } | null
+  ): Promise<boolean> {
+    if (project?.project_leader_uid === userId) return true;
+
+    const { data: userProfile } = await this.db
+      .from("users")
+      .select("is_admin")
+      .eq("id", userId)
+      .maybeSingle();
+
+    return !!userProfile?.is_admin;
+  }
+
+  /**
+   * Create a new project and enroll its leader automatically. Administrators
+   * choose the leader; anyone else always leads the project they create, so a
+   * different project_leader_uid in their request is ignored.
    */
   async createProject(
     userId: string,
@@ -659,7 +685,14 @@ export class ProjectService {
     const name = input.name?.trim();
     const startDate = input.start_date;
     const endDate = input.end_date;
-    const leaderUid = input.project_leader_uid?.trim();
+
+    const { data: creator } = await this.db
+      .from("users")
+      .select("is_admin")
+      .eq("id", userId)
+      .maybeSingle();
+    const isAdmin = !!creator?.is_admin;
+    const leaderUid = isAdmin ? input.project_leader_uid?.trim() : userId;
 
     if (!name) {
       throw new Error("Project name is required.");
@@ -733,7 +766,7 @@ export class ProjectService {
       end_date: newProject.end_date,
       project_leader_uid: leaderUid,
       project_leader_name: leaderUser.full_name || "Unassigned",
-      role: "admin",
+      role: isAdmin ? "admin" : "leader",
     };
   }
 
@@ -777,8 +810,8 @@ export class ProjectService {
 
     const err: any = new Error(
       lock.isDisabled
-        ? "This project is disabled. Ask an administrator to re-enable it before making changes."
-        : `This project passed its deadline (${lock.endDate}). Ask an administrator to extend the project deadline before making changes.`
+        ? "This project is disabled. Ask the project leader or an administrator to re-enable it before making changes."
+        : `This project passed its deadline (${lock.endDate}). Ask the project leader or an administrator to extend the project deadline before making changes.`
     );
     err.statusCode = 403;
     throw err;
@@ -1025,6 +1058,7 @@ export class ProjectService {
       project_leader_name: leaderData?.full_name || "Unassigned",
       project_leader_email: leaderData?.email || "",
       isProjectLeader: !!access.isLeader,
+      canEditProject: await this.canManageProject(userId, project),
       userRole: access.role,
     };
 
@@ -1387,7 +1421,8 @@ export class ProjectService {
   }
 
   /**
-   * Update project details (name, end_date, project_leader_uid, is_disabled) - Admin only.
+   * Update project details (name, end_date, project_leader_uid, is_disabled) -
+   * administrators and the project leader.
    *
    * Deliberately exempt from assertProjectWritable: this is the only way to
    * clear a disabled or past-deadline lock, so it has to keep working while
@@ -1411,15 +1446,8 @@ export class ProjectService {
       throw err;
     }
 
-    // Verify user is an admin
-    const { data: userProfile } = await this.db
-      .from("users")
-      .select("is_admin")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (!userProfile?.is_admin) {
-      const err: any = new Error("Only administrators can edit project details.");
+    if (!(await this.canManageProject(userId, access.project))) {
+      const err: any = new Error("Only the project leader or an administrator can edit project details.");
       err.statusCode = 403;
       throw err;
     }
@@ -1561,7 +1589,7 @@ export class ProjectService {
 
   /**
    * Delete a project and all associated cascading resources (jobs, deliverables,
-   * tasks, validations, project enrollments) - Admin only.
+   * tasks, validations, project enrollments) - administrators and the project leader.
    */
   async deleteProject(userId: string, projectId: string): Promise<any> {
     const access = await this.checkProjectAccess(userId, projectId);
@@ -1571,15 +1599,8 @@ export class ProjectService {
       throw err;
     }
 
-    // Verify user is an admin
-    const { data: userProfile } = await this.db
-      .from("users")
-      .select("is_admin")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (!userProfile?.is_admin) {
-      const err: any = new Error("Access denied. Only administrators can delete this project.");
+    if (!(await this.canManageProject(userId, access.project))) {
+      const err: any = new Error("Access denied. Only the project leader or an administrator can delete this project.");
       err.statusCode = 403;
       throw err;
     }

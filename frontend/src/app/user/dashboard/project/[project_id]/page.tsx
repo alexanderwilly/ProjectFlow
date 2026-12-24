@@ -32,6 +32,8 @@ export interface ProjectDashboardHeader {
   project_leader_name: string;
   project_leader_email?: string;
   isProjectLeader: boolean;
+  /** Administrators and the project leader may edit or delete the project. */
+  canEditProject: boolean;
   userRole?: string;
 }
 
@@ -279,7 +281,7 @@ export default function ProjectDashboardPage() {
                 ? "Overdue Project"
                 : "Active Project"}
             </span>
-            {user?.is_admin && (
+            {project.canEditProject && (
               <button
                 type="button"
                 className={styles.editProjectBtn}
@@ -746,8 +748,8 @@ export default function ProjectDashboardPage() {
         </div>
       </div>
 
-      {/* Edit Project Modal (Admin only) */}
-      {user?.is_admin && (
+      {/* Edit Project Modal (administrators and the project leader) */}
+      {project.canEditProject && (
         <EditProjectModal
           isOpen={isEditProjectModalOpen}
           onClose={() => setIsEditProjectModalOpen(false)}
