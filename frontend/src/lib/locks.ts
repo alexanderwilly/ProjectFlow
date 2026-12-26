@@ -40,9 +40,9 @@ export const EMPTY_LOCK: ProjectLock = {
 export function lockTooltip(reason: LockReason): string {
   switch (reason) {
     case "disabled":
-      return "This project is disabled — ask an administrator to re-enable it.";
+      return "This project is disabled — ask the project leader or an administrator to re-enable it.";
     case "project_overdue":
-      return "This project passed its deadline — ask an administrator to extend it.";
+      return "This project passed its deadline — ask the project leader or an administrator to extend it.";
     case "job_overdue":
       return "This job passed its deadline — ask the project leader to extend it.";
     case "task_overdue":
@@ -74,13 +74,13 @@ export function lockBannerText(lock: ProjectLock): {
     return {
       title: "This project is disabled",
       detail:
-        "Everything is view-only. An administrator can re-enable it from Edit Project Details.",
+        "Everything is view-only. The project leader or an administrator can re-enable it from Edit Project Details.",
     };
   }
 
   return {
     title: `This project passed its deadline${lock.endDate ? ` on ${lock.endDate}` : ""}`,
     detail:
-      "Everything is view-only. An administrator must extend the project deadline before work can continue.",
+      "Everything is view-only. The project leader or an administrator must extend the project deadline before work can continue.",
   };
 }

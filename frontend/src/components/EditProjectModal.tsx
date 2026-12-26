@@ -323,7 +323,7 @@ export default function EditProjectModal({
             </div>
           </div>
 
-          {/* Project Status (Admin kill switch) */}
+          {/* Project Status (view-only switch) */}
           <div className={styles.formGroup}>
             <label className={styles.label}>
               <span>Project Status</span>
@@ -397,7 +397,7 @@ export default function EditProjectModal({
         onConfirm={handleConfirmDelete}
         title="Delete Project"
         itemType="project"
-        itemName={name}
+        itemName={initialData?.name}
         warningMessage="This will permanently delete this project along with all associated jobs, deliverables, tasks, and team enrollments. This action cannot be undone."
         confirmBtnText="Delete Project"
         isDeleting={isDeleting}

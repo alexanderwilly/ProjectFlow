@@ -75,12 +75,11 @@ export default function ConfirmDeleteModal({
             ) : (
               <>
                 Are you sure you want to delete this {itemType}
-                {itemCode ? (
+                {itemCode || itemName ? (
                   <>
                     :{" "}
                     <span className={styles.itemHighlight}>
-                      {itemCode}
-                      {itemName ? ` - ${itemName}` : ""}
+                      {[itemCode, itemName].filter(Boolean).join(" - ")}
                     </span>
                   </>
                 ) : null}

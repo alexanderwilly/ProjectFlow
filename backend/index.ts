@@ -342,9 +342,10 @@ app.get("/api/projects", requireAuth, async (req: AuthenticatedRequest, res: Res
 
 /**
  * POST /api/projects
- * Creates a new project and auto-enrolls the designated user as project leader - Admin only.
+ * Creates a new project and auto-enrolls its leader. Any signed-in user may
+ * create one and leads it; administrators choose the leader instead.
  */
-app.post("/api/projects", requireAuth, requireAdmin, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+app.post("/api/projects", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
   try {
     const userId = req.user!.id;
     const { name, start_date, end_date, project_leader_uid } = req.body;
@@ -476,9 +477,10 @@ app.get("/api/projects/:projectId/gantt", requireAuth, async (req: Authenticated
 
 /**
  * PATCH /api/projects/:projectId
- * Updates project details (name, end_date, project_leader_uid) - Admin only.
+ * Updates project details (name, end_date, project_leader_uid, is_disabled) -
+ * administrators and the project leader (checked in updateProject).
  */
-app.patch("/api/projects/:projectId", requireAuth, requireAdmin, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+app.patch("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
   try {
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;
@@ -506,9 +508,10 @@ app.patch("/api/projects/:projectId", requireAuth, requireAdmin, async (req: Aut
 
 /**
  * DELETE /api/projects/:projectId
- * Deletes a project and all associated cascading resources - Admin only.
+ * Deletes a project and all associated cascading resources - administrators
+ * and the project leader (checked in deleteProject).
  */
-app.delete("/api/projects/:projectId", requireAuth, requireAdmin, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
+app.delete("/api/projects/:projectId", requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<any> => {
   try {
     const userId = req.user!.id;
     const projectId = req.params.projectId as string;

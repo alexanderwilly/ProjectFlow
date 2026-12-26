@@ -259,17 +259,15 @@ export default function DashboardPage() {
             </Link>
           )}
 
-          {/* New Project Button (Admin Only) */}
-          {user?.is_admin && (
-            <button
-              type="button"
-              className={styles.newProjectBtn}
-              onClick={() => setIsNewProjectModalOpen(true)}
-            >
-              <Plus size={18} />
-              <span>New project</span>
-            </button>
-          )}
+          {/* New Project Button */}
+          <button
+            type="button"
+            className={styles.newProjectBtn}
+            onClick={() => setIsNewProjectModalOpen(true)}
+          >
+            <Plus size={18} />
+            <span>New project</span>
+          </button>
         </div>
       </div>
 
@@ -292,16 +290,16 @@ export default function DashboardPage() {
             <FolderKanban size={28} />
           </div>
           <h3 className={styles.emptyTitle}>
-            {searchQuery ? "No matching projects" : "No projects assigned"}
+            {searchQuery ? "No matching projects" : "No projects yet"}
           </h3>
           <p className={styles.emptySubtitle}>
             {searchQuery
               ? `No projects found matching "${searchQuery}". Try adjusting your search term.`
               : user?.is_admin
                 ? "No projects created yet. Create a new project to get started."
-                : "You are not assigned to any projects yet. Contact an administrator to get assigned."}
+                : "You are not in any projects yet. Create one to lead it yourself, or ask a project leader to invite you."}
           </p>
-          {!searchQuery && user?.is_admin && (
+          {!searchQuery && (
             <button
               type="button"
               className={styles.emptyActionBtn}
