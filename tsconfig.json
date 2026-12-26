@@ -12,6 +12,7 @@
   },
   "include": [
     "backend/**/*",
+    "mcp/**/*",
     "supabase/functions/api/**/*"
   ]
 }
